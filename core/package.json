@@ -1,0 +1,32 @@
+{
+  "name": "protocols-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build",
+    "check": "npm run typecheck && npm test && npm run build",
+    "test:browser": "vite build && node test/browser/run.mjs",
+    "test:folder": "vite build && xvfb-run -a -s '-screen 0 1000x800x24' node test/browser/folder.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.1",
+    "idb": "^8.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "fake-indexeddb": "^6.2.9",
+    "fast-check": "^5.0.1",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-node": "^6.0.0",
+    "vitest": "^5.1.2"
+  }
+}

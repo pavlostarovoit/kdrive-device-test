@@ -1,0 +1,118 @@
+import { describe, expect, test } from 'vitest';
+import { fromHex, toHex, utf8 } from '../src/bytes.ts';
+import { canonical } from '../src/canonical.ts';
+import { open, seal } from '../src/container.ts';
+import { changePassword, createVault, parseRecoveryKey, parseVault, placeVault, readVault, replaceVault, serializeVault, unlockVault } from './exports.ts';
+import { flip, MemoryFolder, PASSWORD, testVault } from './support.ts';
+
+const code = (c: string) => expect.objectContaining({ code: c });
+const content = { kind: 'journal' as const, text: 'Протокол №1\n', tail: fromHex('00ff10') };
+
+describe('vault', () => {
+  test('пароль і ключ відновлення відкривають той самий ключ даних', async () => {
+    const { vault, keys, recoveryKey } = await testVault();
+    const file = await seal(keys, content);
+    for (const secret of [{ password: PASSWORD }, { recoveryKey }, { recoveryKey: recoveryKey.toLowerCase().replaceAll('-', ' ') }]) {
+      expect(await open(await unlockVault(vault, secret), file)).toEqual(content);
+    }
+  });
+
+  test('Argon2id — типовий KDF; vault.json проходить запис і читання', async () => {
+    const { vault } = await createVault(PASSWORD);
+    expect(vault.password.kdf.name).toBe('argon2id');
+    const parsed = parseVault(new TextDecoder().decode(serializeVault(vault)));
+    expect(parsed).toEqual(vault);
+    await unlockVault(parsed, { password: PASSWORD });
+  });
+
+  test('різне кодування «й» та «ї» не змінює пароля', async () => {
+    const { vault } = await createVault('Їжак і йогурт'.normalize('NFC'), { kdf: 'pbkdf2-sha256' });
+    await unlockVault(vault, { password: 'Їжак і йогурт'.normalize('NFD') });
+  });
+
+  test('неправильні секрети відхиляються', async () => {
+    const { vault, recoveryKey } = await testVault();
+    await expect(unlockVault(vault, { password: `${PASSWORD}!` })).rejects.toEqual(code('wrong-secret'));
+    const typo = (recoveryKey[0] === 'A' ? 'B' : 'A') + recoveryKey.slice(1);
+    expect(() => parseRecoveryKey(typo)).toThrow(code('bad-recovery-key'));
+    await expect(createVault('короткий')).rejects.toEqual(code('weak-password'));
+  });
+
+  test('зміна пароля не потребує перешифрування; старий пароль більше не діє', async () => {
+    const { vault, keys, recoveryKey } = await testVault();
+    const file = await seal(keys, content);
+    const next = await changePassword(vault, { recoveryKey }, 'зовсім інший пароль');
+    expect(await open(await unlockVault(next, { password: 'зовсім інший пароль' }), file)).toEqual(content);
+    expect(await open(await unlockVault(next, { recoveryKey }), file)).toEqual(content);
+    await expect(unlockVault(next, { password: PASSWORD })).rejects.toEqual(code('wrong-secret'));
+  });
+
+  test('послаблені або надмірні параметри KDF відхиляються', async () => {
+    const { vault } = await testVault();
+    for (const iterations of [1000, 1e12]) {
+      const weak = { ...vault, password: { ...vault.password, kdf: { ...vault.password.kdf, iterations } } };
+      expect(() => parseVault(JSON.stringify(weak))).toThrow(code('invalid'));
+    }
+    expect(() => parseVault('{"format":"protoc')).toThrow(code('damaged'));
+  });
+
+  test('ключі неекспортовані', async () => {
+    const { keys } = await testVault();
+    expect([keys.encryption.extractable, keys.naming.extractable]).toEqual([false, false]);
+  });
+
+  test('друге сховище в тій самій папці не створюється', async () => {
+    const { vault } = await testVault();
+    const folder = new MemoryFolder();
+    expect(await readVault(folder)).toBeNull();
+    await placeVault(folder, vault);
+    expect(await readVault(folder)).toEqual(vault);
+    await expect(placeVault(folder, vault)).rejects.toEqual(code('vault-exists'));
+    folder.files.delete('vault.json');
+    folder.files.set('знімки/x.chg', utf8('…'));
+    await expect(placeVault(folder, vault)).rejects.toEqual(code('folder-not-empty'));
+    await placeVault(new MemoryFolder(), vault);
+    folder.files.set('vault.json', serializeVault((await createVault(PASSWORD, { kdf: 'pbkdf2-sha256' })).vault));
+    await expect(replaceVault(folder, vault)).rejects.toEqual(code('wrong-vault'));
+  });
+});
+
+describe('container', () => {
+  test('зміна будь-якого байта виявляється', async () => {
+    const { keys } = await testVault();
+    const file = await seal(keys, content);
+    for (let i = 0; i < file.length; i++) await expect(open(keys, flip(file, i)), `байт ${i}`).rejects.toThrow();
+  });
+
+  test('обрізання до будь-якої довжини виявляється', async () => {
+    const { keys } = await testVault();
+    const file = await seal(keys, content);
+    for (let i = 0; i < file.length; i++) {
+      await expect(open(keys, file.slice(0, i)), `довжина ${i}`).rejects.toEqual(expect.objectContaining({ name: 'CoreError' }));
+    }
+    await expect(open(keys, new Uint8Array(500))).rejects.toEqual(code('damaged'));
+  });
+
+  test('чужі файли розрізняються', async () => {
+    const { keys } = await testVault();
+    const other = await createVault(PASSWORD, { kdf: 'pbkdf2-sha256' });
+    await expect(open(keys, await seal(other.keys, content))).rejects.toEqual(code('wrong-vault'));
+    await expect(open(keys, utf8('%PDF-1.7 будь-що'))).rejects.toEqual(code('not-container'));
+  });
+
+  test('файл не містить відкритого тексту', async () => {
+    const { keys } = await testVault();
+    const hex = toHex(await seal(keys, { ...content, tail: utf8('секретне фото') }));
+    expect(hex).not.toContain(toHex(utf8('Протокол')));
+    expect(hex).not.toContain(toHex(utf8('секретне')));
+  });
+});
+
+test('канонічний JSON за RFC 8785', () => {
+  // Приклад із розділу 3.2.2 RFC 8785.
+  const source = '{"numbers":[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001],"string":"\\u20ac$\\u000F\\u000aA\'\\u0042\\u0022\\u005c\\\\\\"\\/","literals":[null,true,false]}';
+  expect(canonical(JSON.parse(source))).toBe(
+    '{"literals":[null,true,false],"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27],"string":"€$\\u000f\\nA\'B\\"\\\\\\\\\\"/"}',
+  );
+  for (const bad of [NaN, Infinity, undefined, new Date(), '\ud800', { a: undefined }, [,1]]) expect(() => canonical(bad)).toThrow();
+});
