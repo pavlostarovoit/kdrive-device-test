@@ -130,7 +130,7 @@ export function Start({ onDone }: { onDone: () => void }) {
   }
   const ios = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
   return (
-    <Page title="Протоколи">
+    <Page title="LIMS">
       <p>Дані зберігаються на цьому пристрої й працюють без інтернету. Між пристроями їх передають одним зашифрованим файлом.</p>
       {ios && <div class="n-note"><p>Спершу додайте застосунок на екран «Домівка»: «Поділитися», потім «На початковий екран». Відкрийте його звідти й лише тоді створюйте базу: у Safari вона була б окремою.</p></div>}
       <Btn onClick={() => { set1(''); setMode('new'); }}>Створити нову базу</Btn>

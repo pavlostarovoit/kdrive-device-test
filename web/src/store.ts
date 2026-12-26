@@ -216,7 +216,7 @@ export async function makeFile(): Promise<{ bytes: Bytes; name: string; saved: S
   const { bytes, hash, seq, createdAt } = await writeBackup(replica!, vault!);
   const d = new Date(createdAt);
   const p = (n: number) => String(n).padStart(2, '0');
-  const name = `protocols-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.prtb`;
+  const name = `lims-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.prtb`;
   return { bytes, name, saved: { seq, at: createdAt, hash, checked: false } };
 }
 export async function markSaved(s: Saved): Promise<void> {
