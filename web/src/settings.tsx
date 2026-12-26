@@ -1,6 +1,6 @@
 import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { changePassword, MIN_PASSWORD_LENGTH } from '../../core/src/index.ts';
+import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
 import { addPhoto, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, wipe, type Rec } from './store.ts';
 import { byOrder, initials, types, typeName, works } from './domain.ts';
 import { CODE_PARTS, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
@@ -134,12 +134,15 @@ function PinCode() {
   const has = hasPin();
   const [act, setAct] = useState<'' | 'set' | 'off'>('');
   const [old, setOld] = useState('');
+  // Забутий PIN-код замінює пароль бази.
+  const [forgot, setForgot] = useState(false);
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, say] = useState('');
   const open = (x: typeof act) => {
     setAct(x);
+    setForgot(false);
     setOld('');
     setA('');
     setB('');
@@ -147,7 +150,8 @@ function PinCode() {
   };
   const save = async () => {
     setBusy(true);
-    if (has && !(await checkPin(old))) say(pinWait() ? `Забагато спроб. Повторіть через ${pinWait()} с.` : 'Поточний PIN-код не підходить.');
+    const known = !has || (forgot ? await unlockVault(theVault(), { password: old }).then(() => true, () => false) : await checkPin(old));
+    if (!known) say(forgot ? 'Пароль не підходить.' : pinWait() ? `Забагато спроб. Повторіть через ${pinWait()} с.` : 'Поточний PIN-код не підходить.');
     else {
       const done = act === 'off' ? 'PIN-код вимкнено.' : 'PIN-код збережено.';
       await (act === 'off' ? removePin() : setPin(a));
@@ -156,13 +160,14 @@ function PinCode() {
     }
     setBusy(false);
   };
-  const why = has && !old ? 'Введіть поточний PIN-код.' : act === 'off' ? '' : !PIN.test(a) ? 'PIN-код: від 4 до 8 цифр.' : a !== b ? 'PIN-коди не збігаються.' : '';
+  const why = has && !old ? (forgot ? 'Введіть пароль бази.' : 'Введіть поточний PIN-код.') : act === 'off' ? '' : !PIN.test(a) ? 'PIN-код: від 4 до 8 цифр.' : a !== b ? 'PIN-коди не збігаються.' : '';
   const field = (name: string, v: string, set: (v: string) => void) => <Text name={name} type="password" mode="numeric" value={v} onInput={(x) => set(x.replace(/\D/g, '').slice(0, 8))} />;
   return (
     <Sec title="PIN-код"><div class="a-box a-pad">
       {!act && <p>{has ? 'Застосунок просить PIN-код після кожного відкриття. Якщо його забули, увійдіть паролем бази.' : 'Закриває екран застосунку на цьому пристрої. На кожному пристрої PIN-код свій.'}</p>}
       {has && !act && <div class="n-f"><span>Коли ще блокувати</span><Chips label="Коли ще блокувати" value={String(lockAfter())} opts={LOCKS.map(([v, name]) => ({ v, name }))} onPick={(v) => void setLocal('lockAfter', +v)} /></div>}
-      {act && has && field('Поточний PIN-код', old, setOld)}
+      {act && has && (forgot ? <Text name="Пароль бази" type="password" auto="current-password" value={old} onInput={setOld} /> : field('Поточний PIN-код', old, setOld))}
+      {act && has && <Link onClick={() => { setForgot(!forgot); setOld(''); say(''); }}>{forgot ? 'Увести поточний PIN-код' : 'Не пам\'ятаю PIN-код'}</Link>}
       {act === 'set' && <>{field('Новий PIN-код', a, setA)}{field('Новий PIN-код ще раз', b, setB)}</>}
       <div class="a-cs">{act ? <><Btn second off={busy || !!why} onClick={() => void save()}>{busy ? 'Перевіряю…' : act === 'off' ? 'Вимкнути PIN-код' : 'Зберегти PIN-код'}</Btn><Btn second onClick={() => open('')}>Скасувати</Btn></>
         : <><Btn second onClick={() => open('set')}>{has ? 'Змінити PIN-код' : 'Увімкнути PIN-код'}</Btn>{has && <Btn second onClick={() => open('off')}>Вимкнути</Btn>}</>}</div>
