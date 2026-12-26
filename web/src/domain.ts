@@ -2,7 +2,7 @@
 import { all, every, find, get, live, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -302,6 +302,8 @@ export interface DocSec {
   with: string[];
   /** Записи, до яких прив'язано поле. */
   ties: string[];
+  /** Прив'язку вибрано в самому протоколі, а не взято з шаблону. */
+  tied: boolean;
   /** Записи, вибрані в полях розділу. */
   refs: { id: string; field: string }[];
   /** Частини однієї секції мають той самий ключ; `sub` — назва поля, з якого утворено частину. */
@@ -312,6 +314,8 @@ export interface DocSec {
   cols: number;
   cells?: { name: string; /** Назва або місце поля без назви. */ called: string; value: string; note: string; bad: boolean; path: string }[];
   table?: { head: string[]; rows: { text: string; bad: boolean }[][] };
+  /** Таблиця «ціль і факт»: рядок заповнено, коли є факт. */
+  goal?: boolean;
   photos?: Photo[];
   text?: string;
   /** Готовий текст шаблону: його читають, а не заповнюють. */
@@ -333,7 +337,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
     const at = s.k === 't' ? rows(f, scope, s).map((r) => rowScope(scope, r)) : [scope];
     const refs = at.flatMap((sc) => s.f.flatMap(inputs).filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: called(x) }))).filter((x) => x.id);
     const base = {
-      id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, no: p.no ?? '', index: p.index, part: part ?? '', who: s.who, with: p.with ?? [], ties: gap ? [] : tiesOf(f, scope, s), refs, cols: 1, gap,
+      id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, no: p.no ?? '', index: p.index, part: part ?? '', who: s.who, with: p.with ?? [], ties: gap ? [] : tiesOf(f, scope, s), tied: !gap && filled([f[tieKey(scope, s)]].flat()[0]), refs, cols: 1, gap,
       title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), p.with && `${typeName(s.who)} ${p.with.map((id) => find(id)).map((r) => (r ? titleOf(r) : 'ще не отримано')).join(', ')}`, gap && typeName(s.who), p.title].filter(Boolean).join(': '),
     };
     if (gap && !blank) return base;
@@ -349,6 +353,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
     if (s.k === 'g') {
       return {
         ...base,
+        goal: true,
         table: {
           head: ['Параметр', 'Ціль і допуск', 'Факт'],
           rows: s.f.map((x) => [{ text: `${x.n}${x.u ? `, ${x.u}` : ''}`, bad: false }, { text: limits(s, x, f, scope), bad: false }, { text: show(s, { ...x, u: '' }, f[key(scope, s, x.id)]), bad: outside(s, x, f, scope) }]),
@@ -361,6 +366,29 @@ export function sections(f: Fields, blank = false): DocSec[] {
     if (s.k === 'r') return { ...base, note: s.o };
     if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
     return { ...base, cells: s.f.flatMap((x) => withTries(f, scope, x)).map((x) => ({ name: x.n, called: called(x), value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
+  });
+}
+
+/** Лише заповнене: без порожніх полів, рядків і стовпців, а секція без жодної відповіді зникає вся. */
+export function filledOnly(all: DocSec[]): DocSec[] {
+  const trim = (s: DocSec): DocSec | null => {
+    if (s.gap) return null;
+    if (s.note !== undefined) return s;
+    const cells = s.cells?.filter((c) => c.value);
+    let table = s.table;
+    if (table) {
+      const goal = s.goal;
+      const rows = table.rows.filter((r) => (goal ? r[2].text : r.some((c) => c.text)));
+      const keep = table.head.map((_, i) => goal || rows.some((r) => r[i].text));
+      table = rows.length ? { head: table.head.filter((_, i) => keep[i]), rows: rows.map((r) => r.filter((_, i) => keep[i])) } : undefined;
+    }
+    const some = cells?.length || table || s.photos?.length || s.text || s.opts?.some((o) => o.on);
+    return some || s.tied ? { ...s, cells: cells?.length ? cells : undefined, table, photos: s.photos?.length ? s.photos : undefined, text: s.text || undefined, opts: s.opts?.some((o) => o.on) ? s.opts : undefined } : null;
+  };
+  return grouped(all).flatMap((g) => {
+    const left = g.map(trim).filter((s): s is DocSec => !!s);
+    // Довідковий текст сам нічого не каже про незаповнену секцію.
+    return left.some((s) => s.note === undefined) || g.every((s) => s.note !== undefined) ? left : [];
   });
 }
 

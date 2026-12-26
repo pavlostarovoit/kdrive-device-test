@@ -13,7 +13,7 @@ import {
 import { cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { CopyLink, Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
 import { newProto, startRevision } from './proto.tsx';
 
@@ -322,7 +322,7 @@ export function ItemPage({ id }: { id: string }) {
   return (
     <>
       <Head title={titleOf(r)} sub={typeName(f.type) || 'Тип не вказано'} photos={f.photos} below={<>{st.why && <p>{st.why}</p>}{a.notice}</>}>
-        <Chip s={st} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
+        <Chip s={st} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
       </Head>
       <div class="a-two">
         <div class="a-g">
@@ -496,7 +496,7 @@ export function ThingPage({ e, id }: { e: Thing; id: string }) {
   return (
     <>
       <Head title={titleOf(r)} sub={r.f.name || THING[e].one} photos={r.f.photos} below={<>{st?.why && <p>{st.why}</p>}{a.notice}</>}>
-        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
+        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
       </Head>
       <div class="a-two">
         <div class="a-g">

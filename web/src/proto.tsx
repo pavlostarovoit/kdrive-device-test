@@ -4,7 +4,7 @@ import { all, codeRule, every, find, freeNumber, get, live, me, save, useStore, 
 import { card, deepParts, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
-import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
+import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Records, Sheet, signs } from './sheet.tsx';
@@ -357,6 +357,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
         {live1 && (state === 'filled' || state === 'checked') && !ret && <><Btn onClick={() => void next()}>{state === 'filled' ? 'Позначити перевіреним' : 'Затвердити'}</Btn><Btn second onClick={() => setRet(true)}>Повернути</Btn></>}
         {live1 && state === 'approved' && a.edit && <Btn second onClick={a.edit}>Нова редакція</Btn>}
         {view === 2 && <Btn second onClick={() => print()}>Друк або PDF</Btn>}
+        {!r.deleted && <CopyLink r={r} />}
         <Menu label="Інші дії" items={a.menu} />
       </Head>
       {view === 1 && (f.body ? <Records f={f} hit={hit} /> : <p>Шаблон ще не вибрано.</p>)}

@@ -18,6 +18,8 @@ export const back = (or = '/today'): void => {
 };
 const HOME: Partial<Record<Entity, string>> = { item: 'items', proto: 'protos', draw: 'draws', lot: 'lots', tool: 'tools', tpl: 'tpls', cmp: 'cmp' };
 export const pathOf = (r: { e: Entity; id: string }, tail = ''): string => `/${HOME[r.e]}/${r.id}${tail}`;
+/** Повна адреса запису. У ній лише випадковий код: дані видно тільки тому, хто має базу. */
+export const linkOf = (r: { e: Entity; id: string }): string => `${location.origin}${location.pathname}#${pathOf(r)}`;
 export const newPath = (e: Entity, query = ''): string => `/${HOME[e]}/${crypto.randomUUID()}/edit${query}`;
 
 // ---- дрібні частини
@@ -462,6 +464,31 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
 }
 
 /** Заголовок сторінки запису з фото, які відкриваються в галереї. */
+/** Кнопка сторінки запису: копіює його адресу. */
+export function CopyLink({ r }: { r: { e: Entity; id: string } }) {
+  const [msg, say] = useState('');
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => say(''), 2500);
+    return () => clearTimeout(t);
+  }, [msg]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(linkOf(r));
+      return say('Скопійовано');
+    } catch {
+      // Браузер міг закрити буфер для сторінки: пробуємо давніший спосіб.
+      const t = Object.assign(document.createElement('textarea'), { value: linkOf(r) });
+      document.body.append(t);
+      t.select();
+      const done = document.execCommand('copy');
+      t.remove();
+      say(done ? 'Скопійовано' : 'Браузер не дав скопіювати');
+    }
+  };
+  return <span class="x-copy"><span role="status" class="x-said">{msg}</span><button type="button" class="a-b a-b2 x-cols-b" aria-label="Скопіювати посилання" title="Скопіювати посилання" onClick={() => void copy()}><Icon d={ACT.link} size={20} /></button></span>;
+}
+
 export function Head({ title, sub, photos = [], children, below }: { title: string; sub: ComponentChildren; photos?: Photo[]; children?: ComponentChildren; below?: ComponentChildren }) {
   const pic = (i: number, cls: string) => (
     <PhotoButton key={photos[i].n} photos={photos} i={i}><img class={cls} src={photos[i].t} alt="" /></PhotoButton>

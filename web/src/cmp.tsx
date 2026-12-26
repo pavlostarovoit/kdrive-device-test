@@ -5,7 +5,7 @@ import { ACT } from './icons.ts';
 import { useState } from 'preact/hooks';
 import { get, live, useStore, type Rec } from './store.ts';
 import { card, drawing, revision, protoName, protosOf, protosWith, sections, titleOf, typeName, typeOpts, workName, type DocSec } from './domain.ts';
-import { back, Bar, Btn, Chip, Chips, Empty, go, Head, Icon, Link, Long, Menu, pathOf, Picker, RecRow, Sec, Text, Thumb, useForm } from './ui.tsx';
+import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, go, Head, Icon, Link, Long, Menu, pathOf, Picker, RecRow, Sec, Text, Thumb, useForm } from './ui.tsx';
 import { History, Missing, useActions } from './records.tsx';
 
 interface Line {
@@ -80,7 +80,7 @@ export function CmpPage({ id }: { id: string }) {
   return (
     <>
       <Head title={card(r).title} sub={[typeName(r.f.type), 'останні заповнені протоколи кожного типу робіт'].filter(Boolean).join(', ')} below={<>{a.notice}<Chips label="Рядки" value={diff} opts={[{ v: '0', name: 'Усі рядки' }, { v: '1', name: 'Лише відмінності' }]} onPick={setDiff} /></>}>
-        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
+        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
       </Head>
       <div class={w.on ? 'a-box x-fix' : 'a-box x-scroll'}><table class="a-t a-tc" ref={w.ref} style={w.style}>{w.cols}
         <thead><tr><th scope="col">Параметр{w.grip('_', 'Параметр')}</th>{items.map((i, n) => { const x = get('item', i); return <th scope="col" key={i} {...o.head(i)}>{x ? <div class="a-tn">{o.handle(i, titleOf(x), items.length > 1 ? <Icon d={ACT.drag} size={18} /> : null)}<Thumb c={card(x)} /><div><button type="button" class="a-lk" onClick={() => go(pathOf(x))}>{titleOf(x)}</button><div class="x-l">{from[place[n]] || 'Протоколів немає'}</div></div></div> : 'Не отримано'}{w.grip(i, x ? titleOf(x) : String(n + 1))}</th>; })}</tr></thead>
