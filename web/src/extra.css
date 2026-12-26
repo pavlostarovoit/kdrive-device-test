@@ -90,3 +90,4 @@ body,.a{background:#fff}
 .d-s:not(:has(.d-x)):not(:has(.d-i)),.d-x tr,.d-i figure,.d-g{break-inside:avoid}.d h2{break-after:avoid}
 .d *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+.b-t>.b-g:first-child{padding-bottom:56px}

@@ -2,7 +2,7 @@
 import type * as preact from 'preact';
 import { useState } from 'preact/hooks';
 import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
-import { live, loadFile, me, openStore, save, seed, setLocal, setVault, theVault } from './store.ts';
+import { live, loadFile, me, openStore, save, setLocal, setVault, theVault } from './store.ts';
 import { byOrder, initials } from './domain.ts';
 import { explain, readFile } from './exchange.tsx';
 import { Btn, Chips, Link, Text } from './ui.tsx';
@@ -37,7 +37,6 @@ export function Start({ onDone }: { onDone: () => void }) {
       await openStore(keys);
       await setVault(vault);
       await addPerson(name, true);
-      await seed();
       keep();
       setKey(recoveryKey);
       setMode('key');

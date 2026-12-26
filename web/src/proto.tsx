@@ -3,7 +3,7 @@ import { all, every, freeNumber, get, live, me, save, useStore, type Rec } from 
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, titleOf, typeName, when, workName, works } from './domain.ts';
 import { filled, key, missing, prefill, reps, sid, type Body, type Fields } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
-import { Missing, tplsFor, useActions, useNumber } from './records.tsx';
+import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Records, Sheet, signs } from './sheet.tsx';
 
@@ -64,7 +64,7 @@ function Setup({ form, id }: { form: Form; id: string }) {
       <div class="a-two">
         <div class="a-g">
           <Sec title="Дані"><div class="a-box a-pad">
-            <div class="n-f"><span>Вид робіт</span><Chips label="Вид робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(k) => { set('kind', k); set('tpl', ''); n.follow(get('work', k)?.f.mark ?? ''); }} /></div>
+            <div class="n-f"><span>Вид робіт</span><Chips label="Вид робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(k) => { set('kind', k); set('tpl', ''); n.follow(get('work', k)?.f.mark ?? ''); }} /><NewWork onAdd={(k) => { set('kind', k); set('tpl', ''); n.follow(get('work', k)?.f.mark ?? ''); }} /></div>
             <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
           </div></Sec>
           <Sec title="Виріб" action={item && <Link onClick={() => setPick(!pick)}>{pick ? 'Готово' : 'Змінити'}</Link>}>

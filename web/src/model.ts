@@ -71,28 +71,8 @@ export const section = (k: SecKind, t: string, f: Field[] = [], sty = 0, o = '')
 export const step = (t: string, s: Section[]): Step => ({ id: sid(), t, s });
 const body = (steps: Step[], look = 0): Body => ({ look, tight: false, sign: true, steps });
 
-/** Умовні заготовки: жодних справжніх назв параметрів чи меж. */
-export const BASES: [string, () => Body][] = [
-  ['Порожній', () => body([step('Крок 1', [section('f', 'Секція 1', [field('Поле 1')], 1)])])],
-  ['Приклад на три кроки', () => body([
-    step('Підготовка', [section('f', 'Загальні дані', [
-      field('Початок', 4), field('Матеріал 1', 5, { req: false }), field('Прилад 1', 6, { req: false, p: 2 }), field('Поверхню перевірено', 3), field('Місце роботи', 1, { p: 1, v: 'Дільниця 1' }),
-    ], 1)]),
-    step('Робота', [section('t', 'Записи під час роботи', [field('Час', 4), field('Параметр А', 0, { u: 'мм' }), field('Зауваження', 1, { req: false })]), section('p', 'Фото', [], 1)]),
-    step('Результат', [
-      section('g', 'Розміри', [field('Розмір А', 0, { u: 'мм', lo: '10', hi: '0,5' }), field('Розмір Б', 0, { u: 'мм', lo: '20', hi: '1' })]),
-      section('d', 'Рішення', [], 0, 'Придатний, На доопрацювання, Брак'), section('n', 'Висновок'),
-    ]),
-  ])],
-  ['Короткі заміри', () => body([step('Заміри', [
-    section('f', 'Умови', [field('Дата', 4), field('Прилад 1', 6, { req: false })], 1), section('g', 'Розміри', [field('Розмір А', 0, { u: 'мм', lo: '10', hi: '0,5' })]), section('d', 'Рішення', [], 0, 'Придатний, Брак'),
-  ])], 1)],
-];
-export const BLOCKS: [string, () => Section][] = [
-  ['Матеріали', () => section('t', 'Матеріали', [field('Матеріал', 5), field('Кількість', 0, { u: 'г' })])],
-  ['Умови в цеху', () => section('f', 'Умови в цеху', [field('Температура', 0, { u: '°C' }), field('Вологість', 0, { u: '%' })], 1)],
-  ['Час роботи', () => section('f', 'Час роботи', [field('Початок', 4), field('Кінець', 4)], 1)],
-];
+/** Новий шаблон порожній: назви, поля й межі вводить людина. */
+export const blank = (): Body => body([step('Крок 1', [])]);
 
 export const list = (text: string): string[] => text.split(',').map((x) => x.trim()).filter(Boolean);
 /** null — порожньо, NaN — не число. */

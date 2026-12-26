@@ -1,13 +1,13 @@
 /** Шаблони протоколів: сторінка шаблону й конструктор із переглядом праворуч. */
 import { useRef, useState } from 'preact/hooks';
-import { get, save as put0, useStore } from './store.ts';
+import { get, live, save as put0, useStore } from './store.ts';
 import { card, typeName, types, workName, works } from './domain.ts';
 import {
-  BASES, BLOCKS, checkTemplate, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
+  blank, checkTemplate, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type SecKind, type Section,
 } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Head, Icon, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
-import { History, Missing, useActions } from './records.tsx';
+import { History, Missing, NewWork, useActions } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Sheet } from './sheet.tsx';
 
@@ -21,7 +21,7 @@ const LOOKS = [
   ['Журнал замірів', 'Перший крок один раз, решта повторюється', 'M8 8H72V48H8ZM8 20H72M8 34H72M30 8V48M52 8V48'],
 ];
 
-/** Умовний протокол для перегляду: складники-заглушки замість справжніх виробів. */
+/** Протокол для перегляду: складники-заглушки замість справжніх виробів. */
 function Preview({ f, at, onStep }: { f: Fields; at: number; onStep: (i: number) => void }) {
   const [v, set] = useState<Fields>({});
   const b = f.body as Body;
@@ -53,7 +53,7 @@ const opts = (a: string[]) => a.map((name, i) => ({ v: String(i), name }));
 
 export function TemplateForm({ id }: { id: string }) {
   const ver = useStore();
-  const form = useForm('tpl', id, () => ({ name: '', type: '', kind: works()[0]?.id ?? '', body: BASES[0][1](), rev: 1 }), ver);
+  const form = useForm('tpl', id, () => ({ name: '', type: '', kind: works()[0]?.id ?? '', body: blank(), rev: 1 }), ver);
   const { f, set } = form;
   const b = f.body as Body;
   const [tab, setTab] = useState(0);
@@ -82,7 +82,7 @@ export function TemplateForm({ id }: { id: string }) {
   };
   const inStep = (fn: (s: Section[]) => void, key = '') => edit((x) => fn(x.steps[si].s), key);
   const save = async () => {
-    const p = checkTemplate(f.name ?? '', b);
+    const p = [...(f.kind ? [] : [{ text: 'Не вибрано вид робіт' }]), ...checkTemplate(f.name ?? '', b)];
     setBad(p);
     if (p.length) return;
     if (await form.finish(form.auto ? {} : { rev: (f.rev ?? 1) + 1 })) go(pathOf({ e: 'tpl', id }));
@@ -129,15 +129,16 @@ export function TemplateForm({ id }: { id: string }) {
     );
   };
 
+  const others = live('tpl').filter((t) => t.id !== id && !t.f.draft);
   const editor = tab === 0 ? (
     <>
       <section class="b-c"><h2>Для чого шаблон</h2>
         <Text name="Назва" value={f.name ?? ''} onInput={(v) => set('name', v)} />
-        <div class="n-f"><span>Вид робіт</span><Chips label="Вид робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(v) => set('kind', v)} /></div>
+        <div class="n-f"><span>Вид робіт</span><Chips label="Вид робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(v) => set('kind', v)} /><NewWork onAdd={(v) => set('kind', v)} /></div>
         <div class="n-f"><span>Тип виробу</span><Chips label="Тип виробу" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи' }, ...typeOpts]} onPick={(v) => set('type', v)} /></div>
       </section>
       <LinkBox f={f} set={set} note="Новий протокол за цим шаблоном одразу матиме ці прив'язки." />
-      <section class="b-c"><h2>З чого почати</h2><p>Вибір замінює кроки й поля. Попередні повертає «Скасувати зміну».</p><div class="a-cs">{BASES.map(([n, make]) => <Btn second key={n} onClick={() => { edit((x) => { x.steps = make().steps; }); toStep(0); setTab(2); }}>{n}</Btn>)}</div></section>
+      {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює кроки й поля. Попередні повертає «Скасувати зміну».</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => { edit((x) => { x.steps = structuredClone((t.f.body as Body).steps); }); toStep(0); setTab(2); }}>{t.f.name}</Btn>)}</div></section>}
     </>
   ) : tab === 1 ? (
     <>
@@ -173,7 +174,6 @@ export function TemplateForm({ id }: { id: string }) {
       })}
       <div class="b-add">
         <div class="n-f"><span>Додати секцію</span><div class="a-cs">{(Object.entries(KIND) as [SecKind, string][]).map(([k, n]) => <button type="button" class="a-ch" key={k} onClick={() => inStep((y) => y.push(section(k, n, 'ftg'.includes(k) ? [field(k === 't' ? 'Стовпець 1' : 'Поле 1')] : [], k === 'f' ? 1 : 0, k === 'd' ? 'Придатний, Брак' : '')))}>+ {n}</button>)}</div></div>
-        <div class="n-f"><span>Готові блоки</span><div class="a-cs">{BLOCKS.map(([n, make]) => <button type="button" class="a-ch" key={n} onClick={() => inStep((y) => y.push(make()))}>+ {n}</button>)}</div></div>
       </div>
     </>
   );

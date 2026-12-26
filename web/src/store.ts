@@ -4,7 +4,7 @@ import {
   deliverySummary, hlcTime, importBackup, parseVault, readBackup, Replica, serializeVault, writeBackup,
   type Bytes, type EntityView, type ImportResult, type VaultFile, type VaultKeys,
 } from '../../core/src/index.ts';
-import { BASES, CODES, ENTITIES, nextNumber, ORG, type CodeRule, type Coded, type Entity, type Fields, type Photo } from './model.ts';
+import { CODES, ENTITIES, nextNumber, ORG, type CodeRule, type Coded, type Entity, type Fields, type Photo } from './model.ts';
 
 export const DB_NAME = 'protocols';
 
@@ -269,31 +269,3 @@ export async function wipe(): Promise<void> {
 }
 
 // ---- початкове наповнення, лише умовні дані
-
-export async function seed(): Promise<void> {
-  const [whole, unit, part, make, test] = Array.from({ length: 5 }, () => crypto.randomUUID());
-  await save('type', part, { name: 'Деталь', mark: 'Д', kids: [], ord: 3 });
-  await save('type', unit, { name: 'Вузол', mark: 'ВЗ', kids: [part], ord: 2 });
-  await save('type', whole, { name: 'Виріб', mark: 'В', kids: [unit], ord: 1 });
-  await save('work', make, { name: 'Виготовлення', mark: 'ВГ', ord: 1 });
-  await save('work', test, { name: 'Випробування', mark: 'ВП', ord: 2 });
-  await save('tpl', crypto.randomUUID(), { name: 'Приклад: виготовлення', type: '', kind: make, rev: 1, body: BASES[1][1]() as any, draft: false });
-  await save('tpl', crypto.randomUUID(), { name: 'Приклад: короткі заміри', type: '', kind: test, rev: 1, body: BASES[2][1]() as any, draft: false });
-}
-
-export async function addExample(): Promise<void> {
-  const types = live('type').sort((a, b) => a.f.ord - b.f.ord);
-  const [whole, unit, part] = [types[0], types[1] ?? types[0], types[2] ?? types[0]];
-  const lot = crypto.randomUUID();
-  await save('lot', lot, { num: freeNumber('lot'), name: 'Матеріал 1', maker: 'Постачальник 1', batch: 'П-1', draft: false });
-  const tool = crypto.randomUUID();
-  await save('tool', tool, { num: freeNumber('tool'), name: 'Прилад 1', sort: 'Вимірювальне', serial: 'С-1', draft: false });
-  const ids: string[] = [];
-  for (const [t, note] of [[part, 'Умовна деталь 1'], [part, 'Умовна деталь 2'], [unit, 'Умовний вузол'], [whole, 'Умовний виріб']] as const) {
-    const id = crypto.randomUUID();
-    ids.push(id);
-    await save('item', id, { num: freeNumber('item', t.f.mark), type: t.id, note, drawing: 'К-1', rev: '1', draft: false, [`link.${lot}`]: 'lot' });
-  }
-  await save('item', ids[2], { [`part.${crypto.randomUUID()}`]: { t: part.id, i: ids[0] } });
-  await save('item', ids[3], { [`part.${crypto.randomUUID()}`]: { t: unit.id, i: ids[2] } });
-}

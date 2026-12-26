@@ -137,7 +137,7 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
         ? <div class="a-box"><table class="a-t"><thead><tr>{def.cols.map((h) => <th scope="col" key={h}>{h}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{rows.map((r) => <Row key={r.id} r={r} def={def} wide />)}</tbody></table></div>
         : <div class="a-box">{rows.map((r) => <Row key={r.id} r={r} def={def} wide={false} />)}</div>)}
       {!rows.length && (none && !st.show
-        ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший або додайте умовний приклад у «Налаштуваннях», вкладка «Захист даних».' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
+        ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший.' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
         : <><p>Нічого не знайдено.</p>{(st.q || st.show || Object.values(st.drop).some(Boolean)) && <Link onClick={() => put({ q: '', show: '', drop: {} })}>Прибрати пошук і фільтри</Link>}</>)}
     </>
   );
@@ -349,13 +349,25 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
   );
 }
 
-export async function addType(name: string, id = crypto.randomUUID()): Promise<void> {
+/** Позначка для номера: літери назви, без повторів серед наявних. */
+function markFor(e: 'type' | 'work', name: string): string {
   const words = name.split(/\s+/);
   const base = (words.length > 1 ? words.map((w) => w[0]).join('') : name.slice(0, 2)).toUpperCase();
-  const used = new Set(all('type').map((t) => t.f.mark));
+  const used = new Set(all(e).map((t) => t.f.mark));
   let mark = base;
   for (let i = 2; used.has(mark); i++) mark = `${base}${i}`;
-  await save('type', id, { name, mark, kids: [], ord: all('type').length + 1 });
+  return mark;
+}
+export const addType = (name: string, id = crypto.randomUUID()): Promise<void> => save('type', id, { name, mark: markFor('type', name), kids: [], ord: all('type').length + 1 }) as Promise<void>;
+export const addWork = (name: string, id = crypto.randomUUID()): Promise<void> => save('work', id, { name, mark: markFor('work', name), ord: all('work').length + 1 }) as Promise<void>;
+/** Новий вид робіт просто у формі: у новій базі довідник порожній. */
+export function NewWork({ onAdd }: { onAdd: (id: string) => void }) {
+  const [name, set] = useState<string | null>(null);
+  if (name === null) return <Link onClick={() => set('')}>+ Новий вид робіт</Link>;
+  return (
+    <div class="a-cs"><input class="a-find" type="text" aria-label="Назва нового виду робіт" placeholder="Назва нового виду робіт" value={name} onInput={(e) => set(e.currentTarget.value)} />
+      <Btn second off={!name.trim()} onClick={() => { const id = crypto.randomUUID(); void addWork(name.trim(), id).then(() => onAdd(id)); set(null); }}>Додати вид робіт</Btn></div>
+  );
 }
 /** Чинні шаблони для виду робіт і типу виробу; без виду — усі. */
 export const tplsFor = (kind: string, type: string): Rec[] => live('tpl').filter((t) => (!kind || t.f.kind === kind) && (!t.f.type || t.f.type === type)).sort(byOrder);
