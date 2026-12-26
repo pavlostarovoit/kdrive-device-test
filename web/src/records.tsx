@@ -1,5 +1,7 @@
 /** Списки, сторінки й форми виробів, матеріалів, обладнання. */
 import { useWidths } from './widths.tsx';
+import { useOrder } from './order.tsx';
+import { ACT } from './icons.ts';
 import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
@@ -136,18 +138,22 @@ export const LISTS: Record<string, ListDef> = {
 
 const kept: Record<string, { q: string; show: string; drop: Record<string, string> }> = {};
 
-/** Те, що входить у виріб чи обладнання, стоїть одразу під ним; якщо верхнього запису в списку немає, то окремо. */
-function nest(rows: Rec[]): { r: Rec; depth: number }[] {
+/** `kids` — скільки записів безпосередньо входить у цей. */
+interface Line { r: Rec; depth: number; kids: number }
+
+/** `shut` — записи, під якими вкладене згорнуто. Те, що входить у виріб чи обладнання, стоїть одразу під ним; якщо верхнього запису в списку немає, то окремо. */
+function nest(rows: Rec[], shut: string[]): Line[] {
   const here = new Map(rows.map((r) => [r.id, r]));
   const kids = new Map(rows.map((r) => [r.id, partsOf(r.f).map((p) => here.get(p.item)).filter((x): x is Rec => !!x)]));
   const inner = new Set([...kids.values()].flat().map((r) => r.id));
-  const out: { r: Rec; depth: number }[] = [];
+  const out: Line[] = [];
   const seen = new Set<string>();
-  const add = (r: Rec, depth: number) => {
+  const add = (r: Rec, depth: number, hidden = false) => {
     if (seen.has(r.id)) return;
     seen.add(r.id);
-    out.push({ r, depth });
-    kids.get(r.id)!.forEach((x) => add(x, depth + 1));
+    const own = kids.get(r.id)!;
+    if (!hidden) out.push({ r, depth, kids: own.length });
+    own.forEach((x) => add(x, depth + 1, hidden || shut.includes(r.id)));
   };
   rows.filter((r) => !inner.has(r.id)).forEach((r) => add(r, 0));
   // Після обміну два вироби можуть опинитися один в одному: такі теж не губляться.
@@ -157,7 +163,7 @@ function nest(rows: Rec[]): { r: Rec; depth: number }[] {
 /** Лінії рівнів, як у бічному меню: кожна йде від середини фото вищого виробу. */
 const Lines = ({ depth }: { depth: number }) => <>{Array.from({ length: depth }, (_, i) => <i key={i} class="x-tl" style={{ '--i': i }} aria-hidden="true" />)}</>;
 
-function Row({ r, cols, wide, depth = 0 }: { r: Rec; cols: Col[]; wide: boolean; depth?: number }) {
+function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolean; depth: number; fold: preact.ComponentChildren }) {
   const a = useActions(r);
   const c = card(r);
   const open = () => go(r.f.draft && !(r.e === 'proto' && r.f.back) ? pathOf(r, '/edit') : pathOf(r));
@@ -166,7 +172,7 @@ function Row({ r, cols, wide, depth = 0 }: { r: Rec; cols: Col[]; wide: boolean;
   if (!wide) {
     return (
       <>
-        <div class="a-rw" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} /><button type="button" class="a-row" onClick={r.deleted ? undefined : open}><Thumb c={c} /><CardText c={c} /><Chip s={state} /></button>{menu}</div>
+        <div class="a-rw" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} /><button type="button" class="a-row" onClick={r.deleted ? undefined : open}><Thumb c={c} /><CardText c={c} /><Chip s={state} /></button>{fold}{menu}</div>
         {a.notice && <div class="a-ask">{a.notice}</div>}
       </>
     );
@@ -174,7 +180,7 @@ function Row({ r, cols, wide, depth = 0 }: { r: Rec; cols: Col[]; wide: boolean;
   return (
     <>
       <tr>
-        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у запис вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}</div></th>
+        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у запис вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}{fold}</div></th>
         {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : <Long>{x.get(r)}</Long>}</td>)}
         <td class="a-tm">{menu}</td>
       </tr>
@@ -194,14 +200,25 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   const pool = every(base.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
   const rows = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v)).map((r) => ({ r, c: card(r) }))
     .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => (b.r.f.at ?? 0) - (a.r.f.at ?? 0) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
-  const tree = base.e === 'item' || base.e === 'tool' ? nest(rows) : rows.map((r) => ({ r, depth: 0 }));
+  // Знайдене пошуком або фільтром видно завжди, навіть якщо верхній запис згорнуто.
+  const narrow = !!st.q.trim() || !!st.show || Object.values(st.drop).some(Boolean);
+  const shut = getLocal<string[]>(`fold.${page}`, []);
+  const tree = base.e === 'item' || base.e === 'tool' ? nest(rows, narrow ? [] : shut) : rows.map((r) => ({ r, depth: 0, kids: 0 }));
+  const fold = ({ r, kids }: Line) => {
+    if (!kids || narrow) return null;
+    const off = shut.includes(r.id);
+    const name = `${card(r).title}: ${off ? 'розгорнути' : 'згорнути'} вкладене, ${kids}`;
+    return <button type="button" class="x-fold" aria-expanded={!off} aria-label={name} title={off ? 'Розгорнути вкладене' : 'Згорнути вкладене'} onClick={() => void setLocal(`fold.${page}`, off ? shut.filter((x) => x !== r.id) : [...shut, r.id])}><Icon d={ACT.fold} />{kids}</button>;
+  };
   const none = !all(base.e).length;
   const can = def.cols();
   const own = getLocal<string[] | null>(`cols.${page}`, null);
   // Доки стовпців не вибрано, за вибраним шаблоном таблиця показує його поля.
   const byTpl = isThing(base.e) || base.e === 'item' ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5).map((x) => x.id) : [];
   const chosen = own ?? (byTpl.length ? [base.e === 'item' ? 'type' : 'name', ...byTpl, 'state'] : def.std);
-  const cols = can.filter((x) => chosen.includes(x.k));
+  const o = useOrder(page, can.map((x) => x.k), (k) => chosen.includes(k));
+  const sorted = o.order.map((k) => can.find((x) => x.k === k)!);
+  const cols = sorted.filter((x) => chosen.includes(x.k));
   const w = useWidths(page, ['_', ...cols.map((x) => x.k)], 48);
   return (
     <>
@@ -214,15 +231,15 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
         </div>
         {wide && pick && (
           <div class="x-cols" role="group" aria-label="Стовпці таблиці">
-            <p>{def.first} є завжди. Вибір діє лише на цьому пристрої. Ширину змінюють, потягнувши межу стовпця в шапці таблиці.</p>
-            <div>{can.map((x) => <label class="b-ck" key={x.k}><input type="checkbox" checked={chosen.includes(x.k)} onChange={() => void setLocal(`cols.${page}`, chosen.includes(x.k) ? chosen.filter((k) => k !== x.k) : [...chosen, x.k])} /><span>{x.name}</span></label>)}</div>
-            <div class="a-cs"><Btn second onClick={() => setPick(false)}>Готово</Btn>{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}{w.on && <Link onClick={w.reset}>Повернути типову ширину</Link>}</div>
+            <p>{def.first} є завжди. Вибір діє лише на цьому пристрої. Щоб перемістити стовпець, потягніть його заголовок у таблиці або натисніть стрілку тут. Ширину змінюють, потягнувши межу стовпця.</p>
+            <div>{sorted.map((x) => <div class="x-colr" key={x.k}><label class="b-ck"><input type="checkbox" checked={chosen.includes(x.k)} onChange={() => void setLocal(`cols.${page}`, chosen.includes(x.k) ? chosen.filter((k) => k !== x.k) : [...chosen, x.k])} /><span>{x.name}</span></label>{chosen.includes(x.k) && ([[-1, 'раніше', ACT.left], [1, 'далі', ACT.right]] as const).map(([by, where, d]) => <button type="button" class="b-i" key={by} aria-label={`${x.name}: ${where}`} title={`Перемістити ${where}`} disabled={cols.at(by < 0 ? 0 : -1) === x} onClick={() => void o.step(x.k, by)}><Icon d={d} size={18} /></button>)}</div>)}</div>
+            <div class="a-cs"><Btn second onClick={() => setPick(false)}>Готово</Btn>{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}{o.own && <Link onClick={() => void o.reset()}>Повернути типовий порядок</Link>}{w.on && <Link onClick={w.reset}>Повернути типову ширину</Link>}</div>
           </div>
         )}
       </div>
       {rows.length > 0 && (wide
-        ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col">{def.first}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k}>{x.name}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{tree.map(({ r, depth }) => <Row key={r.id} r={r} cols={cols} wide depth={depth} />)}</tbody></table></div>
-        : <div class="a-box">{tree.map(({ r, depth }) => <Row key={r.id} r={r} cols={cols} wide={false} depth={depth} />)}</div>)}
+        ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col">{def.first}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k} {...o.head(x.k)}>{o.handle(x.k, x.name, x.name)}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{tree.map((x) => <Row key={x.r.id} r={x.r} cols={cols} wide depth={x.depth} fold={fold(x)} />)}</tbody></table></div>
+        : <div class="a-box">{tree.map((x) => <Row key={x.r.id} r={x.r} cols={cols} wide={false} depth={x.depth} fold={fold(x)} />)}</div>)}
       {!rows.length && (none && !st.show
         ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший.' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
         : <><p>Нічого не знайдено.</p>{(st.q || st.show || Object.values(st.drop).some(Boolean)) && <Link onClick={() => put({ q: '', show: '', drop: {} })}>Прибрати пошук і фільтри</Link>}</>)}

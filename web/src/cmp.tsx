@@ -1,9 +1,11 @@
 /** Збережені порівняння виробів за останніми протоколами. */
 import { useWidths } from './widths.tsx';
+import { useOrder } from './order.tsx';
+import { ACT } from './icons.ts';
 import { useState } from 'preact/hooks';
 import { get, live, useStore, type Rec } from './store.ts';
 import { card, drawing, revision, protoName, protosOf, protosWith, sections, titleOf, typeName, typeOpts, workName, type DocSec } from './domain.ts';
-import { back, Bar, Btn, Chip, Chips, Empty, go, Head, Link, Long, Menu, pathOf, Picker, RecRow, Sec, Text, Thumb, useForm } from './ui.tsx';
+import { back, Bar, Btn, Chip, Chips, Empty, go, Head, Icon, Link, Long, Menu, pathOf, Picker, RecRow, Sec, Text, Thumb, useForm } from './ui.tsx';
 import { History, Missing, useActions } from './records.tsx';
 
 interface Line {
@@ -64,10 +66,14 @@ export function CmpPage({ id }: { id: string }) {
   const r = get('cmp', id);
   const a = useActions(r, true);
   const [diff, setDiff] = useState('0');
-  const w = useWidths('cmp-page', ['_', ...((r?.f.items ?? []) as string[])]);
+  const picked = (r?.f.items ?? []) as string[];
+  const o = useOrder(`cmp.${id}`, picked);
+  const w = useWidths('cmp-page', ['_', ...o.order]);
   if (!r) return <Missing />;
-  const items = (r.f.items ?? []) as string[];
-  const { lines: rows, from } = compare(items);
+  const items = o.order;
+  // Рядки йдуть у тому самому порядку, хоч як переставляють стовпці.
+  const { lines: rows, from } = compare(picked);
+  const place = items.map((i) => picked.indexOf(i));
   const differs = (l: Line) => new Set(l.values.map((x) => x.text)).size > 1;
   const shown = rows.filter((l) => diff === '0' || differs(l));
   let group = '';
@@ -77,11 +83,11 @@ export function CmpPage({ id }: { id: string }) {
         <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
       </Head>
       <div class={w.on ? 'a-box x-fix' : 'a-box x-scroll'}><table class="a-t a-tc" ref={w.ref} style={w.style}>{w.cols}
-        <thead><tr><th scope="col">Параметр{w.grip('_', 'Параметр')}</th>{items.map((i, n) => { const x = get('item', i); return <th scope="col" key={i}>{x ? <div class="a-tn"><Thumb c={card(x)} /><div><button type="button" class="a-lk" onClick={() => go(pathOf(x))}>{titleOf(x)}</button><div class="x-l">{from[n] || 'Протоколів немає'}</div></div></div> : 'Не отримано'}{w.grip(i, x ? titleOf(x) : String(n + 1))}</th>; })}</tr></thead>
+        <thead><tr><th scope="col">Параметр{w.grip('_', 'Параметр')}</th>{items.map((i, n) => { const x = get('item', i); return <th scope="col" key={i} {...o.head(i)}>{x ? <div class="a-tn">{o.handle(i, titleOf(x), items.length > 1 ? <Icon d={ACT.drag} size={18} /> : null)}<Thumb c={card(x)} /><div><button type="button" class="a-lk" onClick={() => go(pathOf(x))}>{titleOf(x)}</button><div class="x-l">{from[place[n]] || 'Протоколів немає'}</div></div></div> : 'Не отримано'}{w.grip(i, x ? titleOf(x) : String(n + 1))}</th>; })}</tr></thead>
         <tbody>{shown.map((l) => {
           const head = l.group !== group && <tr class="a-gr" key={`g${l.group}`}><th colSpan={items.length + 1} scope="colgroup">{(group = l.group)}</th></tr>;
           const d = differs(l);
-          return <>{head}<tr key={`${l.group}${l.name}`}><th scope="row">{l.name}</th>{l.values.map((x, i) => <td key={i} data-ch={d ? 'yes' : 'no'} class={x.bad ? 'n-e' : ''}><Long>{x.text || '—'}</Long></td>)}</tr></>;
+          return <>{head}<tr key={`${l.group}${l.name}`}><th scope="row">{l.name}</th>{place.map((n) => l.values[n]).map((x, i) => <td key={i} data-ch={d ? 'yes' : 'no'} class={x.bad ? 'n-e' : ''}><Long>{x.text || '—'}</Long></td>)}</tr></>;
         })}</tbody></table></div>
       {!shown.length && <p>{rows.length ? 'Відмінностей немає.' : 'Порівнювати ще нічого: заповнених протоколів немає.'}</p>}
       <p>Темнішим тлом позначено рядки, де значення різні. Червоним — поза межами.</p>

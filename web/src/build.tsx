@@ -54,7 +54,7 @@ const GLYPH: Record<string, string> = { '↑': ACT.up, '↓': ACT.down, '←': A
 /** Іконка кожного типу поля: та сама в переліку типів і в списку полів. */
 const ICON: Record<string, string> = { ...TYPE_ICON, 5: REC_ICON.lot, 6: REC_ICON.tool, 9: REC_ICON.item, 12: REC_ICON.draw };
 const Ib = ({ name, children, off, onClick }: { name: string; children: string; off?: boolean; onClick: () => void }) => <button type="button" class="b-i" aria-label={name} title={name} disabled={off} onClick={onClick}><Icon d={GLYPH[children]} size={18} /></button>;
-const DOWN = 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z';
+const DOWN = ACT.fold;
 const opts = (a: string[]) => a.map((name, i) => ({ v: String(i), name }));
 
 /** Налаштування, яке змінюють рідко: видно назву й поточне значення, решта після натискання.
