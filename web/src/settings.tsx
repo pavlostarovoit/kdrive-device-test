@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
 import { addPhoto, CanvasBlocked, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, type Rec } from './store.ts';
 import { byOrder, clock, day, initials, typeGroups, types, typeName, works } from './domain.ts';
-import { CODE_PARTS, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
+import { addPart, CODE_PARTS, countsBy, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
 import { explain } from './exchange.tsx';
 import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Select, Text } from './ui.tsx';
@@ -77,10 +77,10 @@ function Codes() {
           <span><button type="button" class="a-ib" aria-label="Раніше" disabled={!i} onClick={() => put((x) => x.parts.splice(i - 1, 0, ...x.parts.splice(i, 1)))}>↑</button><button type="button" class="a-ib" aria-label="Пізніше" disabled={i === r.parts.length - 1} onClick={() => put((x) => x.parts.splice(i + 1, 0, ...x.parts.splice(i, 1)))}>↓</button><button type="button" class="a-ib" aria-label="Прибрати" onClick={() => put((x) => x.parts.splice(i, 1))}>✕</button></span></div>
       ))}
       <div class="a-pad x-top">
-        <div class="n-f"><span>Додати частину</span><div class="a-cs">{(Object.keys(CODE_PARTS) as (keyof typeof CODE_PARTS)[]).filter((p) => p === 'text' || (!r.parts.some((x) => x.k === p) && (p !== 'mark' || marks.length))).map((p) => <button type="button" class="a-ch" key={p} onClick={() => put((x) => x.parts.push({ k: p }))}>+ {CODE_PARTS[p]}</button>)}</div></div>
+        <div class="n-f"><span>Додати частину</span><div class="a-cs">{(Object.keys(CODE_PARTS) as (keyof typeof CODE_PARTS)[]).filter((p) => p === 'text' || (!r.parts.some((x) => x.k === p) && (p !== 'mark' || marks.length))).map((p) => <button type="button" class="a-ch" key={p} onClick={() => put((x) => addPart(x, p))}>+ {CODE_PARTS[p]}</button>)}</div></div>
         <div class="n-f"><span>Розділювач</span><Chips label="Розділювач" value={r.sep} opts={[{ v: '-', name: 'Дефіс' }, { v: '/', name: 'Коса риска' }, { v: '.', name: 'Крапка' }, { v: '', name: 'Без розділювача' }]} onPick={(v) => put((x) => { x.sep = v; })} /></div>
         <div class="n-f"><span>Цифр у лічильнику</span><Chips label="Цифр у лічильнику" value={String(r.digits)} opts={['2', '3', '4', '5'].map((v) => ({ v, name: v }))} onPick={(v) => put((x) => { x.digits = +v; })} /></div>
-        <div class="n-f"><span>Лічба</span><Chips label="Лічба" value={r.through ? '1' : '0'} opts={[{ v: '0', name: 'Окремо для кожної позначки й року' }, { v: '1', name: 'Наскрізна' }]} onPick={(v) => put((x) => { x.through = v === '1'; })} /></div>
+        <div class="n-f"><span>Лічба</span><Chips label="Лічба" value={r.through ? '1' : '0'} opts={[{ v: '0', name: countsBy(r) }, { v: '1', name: 'Наскрізна' }]} onPick={(v) => put((x) => { x.through = v === '1'; })} /></div>
         <div class="a-cs"><Btn off={same || !hasCount} onClick={() => void setOrg({ [`code.${k}`]: r }).then(() => set(null))}>Зберегти правило</Btn><Btn second off={same} onClick={() => set(null)}>Скасувати зміни</Btn></div>
         <p>Правило діє для нових записів. {hasMark && marks.length > 0 && 'Позначки задають у вкладках «Типи виробів» і «Типи робіт».'}</p>
       </div>

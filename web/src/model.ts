@@ -557,14 +557,14 @@ export const toneOf = (text: string): '' | 'ok' | 'warn' | 'bad' => (!text ? '' 
 // ---- номери
 
 export interface CodeRule {
-  parts: { k: 'text' | 'mark' | 'year' | 'month' | 'count'; v?: string }[];
+  parts: { k: 'text' | 'mark' | 'year' | 'month' | 'day' | 'count'; v?: string }[];
   sep: string;
   digits: number;
-  /** true — лічба одна на всі позначки й роки. */
+  /** true — лічба одна на всі позначки й дати; інакше вона починається знову, щойно зміниться будь-яка частина номера. */
   through: boolean;
 }
 export type Coded = 'item' | 'proto' | Thing;
-export const CODE_PARTS = { text: 'Свій текст', mark: 'Позначка', year: 'Рік', month: 'Місяць', count: 'Лічильник' };
+export const CODE_PARTS = { text: 'Свій текст', mark: 'Позначка', year: 'Рік', month: 'Місяць', day: 'День', count: 'Лічильник' };
 const rule = (...parts: CodeRule['parts']): CodeRule => ({ parts, sep: '-', digits: 4, through: false });
 export const CODES: Record<Coded, CodeRule> = {
   item: rule({ k: 'mark' }, { k: 'count' }),
@@ -573,14 +573,29 @@ export const CODES: Record<Coded, CodeRule> = {
   lot: rule({ k: 'text', v: 'М' }, { k: 'count' }),
   tool: rule({ k: 'text', v: 'ОБ' }, { k: 'count' }),
 };
+const DATES = ['year', 'month', 'day'];
+/** Нова частина стає перед лічильником, а частина дати — після більшої частини дати. */
+export function addPart(r: CodeRule, k: CodeRule['parts'][number]['k']): void {
+  const bigger = DATES.slice(0, Math.max(0, DATES.indexOf(k)));
+  const after = r.parts.findLastIndex((p) => bigger.includes(p.k));
+  const count = r.parts.findIndex((p) => p.k === 'count');
+  r.parts.splice(after >= 0 ? after + 1 : count >= 0 ? count : r.parts.length, 0, { k });
+}
+/** Коли лічба починається знову, якщо вона не наскрізна. */
+export const countsBy = (r: CodeRule): string => {
+  const has = (k: string) => r.parts.some((p) => p.k === k);
+  const date = has('day') ? 'дня' : has('month') ? 'місяця' : has('year') ? 'року' : '';
+  if (has('mark')) return `Окремо для кожної позначки${date && ` і ${date}`}`;
+  return date ? `Окремо для кожного ${date}` : 'Окремо за рештою номера';
+};
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Наступний вільний номер. `used` — номери всіх записів, зокрема чернеток і вилучених. */
 export function nextNumber(r: CodeRule, mark: string, used: string[], /** Місцевий час у полях UTC. */ now: Date): string {
   const fixed = (p: CodeRule['parts'][number]) =>
-    p.k === 'text' ? p.v ?? '' : p.k === 'mark' ? mark : p.k === 'year' ? String(now.getUTCFullYear()) : p.k === 'month' ? String(now.getUTCMonth() + 1).padStart(2, '0') : '';
+    p.k === 'text' ? p.v ?? '' : p.k === 'mark' ? mark : p.k === 'year' ? String(now.getUTCFullYear()) : p.k === 'month' ? String(now.getUTCMonth() + 1).padStart(2, '0') : p.k === 'day' ? String(now.getUTCDate()).padStart(2, '0') : '';
   const parts = r.parts.filter((p) => p.k === 'count' || fixed(p));
-  const any = { mark: '.+?', year: '\\d{4}', month: '\\d{2}' } as Record<string, string>;
+  const any = { mark: '.+?', year: '\\d{4}', month: '\\d{2}', day: '\\d{2}' } as Record<string, string>;
   const re = new RegExp(`^${parts.map((p) => (p.k === 'count' ? '(\\d+)' : r.through && any[p.k] ? any[p.k] : esc(fixed(p)))).join(esc(r.sep))}$`);
   const top = used.reduce((m, n) => Math.max(m, Number(re.exec(n)?.[1] ?? 0)), 0);
   return parts.map((p) => (p.k === 'count' ? String(top + 1).padStart(r.digits, '0') : fixed(p))).join(r.sep);
