@@ -150,18 +150,18 @@ export function Picker({ from, onPick, empty = 'Нічого не знайден
 }
 
 /** Прив'язки до матеріалів і обладнання: однаково у виробі, протоколі й шаблоні. */
-export function LinkBox({ f, set, fixed, note, canNew }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean }) {
+export function LinkBox({ f, set, fixed, note, canNew, items }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<'lot' | 'tool'>('lot');
+  const [kind, setKind] = useState<'lot' | 'tool' | 'item'>('lot');
   const own = fixed ? usesOf(f) : links(f);
   return (
-    <Sec title="Матеріали й обладнання" action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: матеріал або обладнання`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
+    <Sec title={items ? 'Прив\'язані записи' : 'Матеріали й обладнання'} action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: ${items ? 'матеріал, обладнання або виріб' : 'матеріал або обладнання'}`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
       <div class="a-box">
         {open && !fixed && (
           <div class="a-pad x-line">
-            <Chips label="Що прив'язати" opts={[{ v: 'lot', name: 'Матеріал' }, { v: 'tool', name: 'Обладнання' }]} value={kind} onPick={(v) => setKind(v as 'lot')} />
-            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`])} onPick={(r) => set(`link.${r.id}`, kind)} empty={kind === 'lot' ? 'Матеріалів для вибору немає.' : 'Обладнання для вибору немає.'} />
-            {canNew && <Link onClick={() => go(newPath(kind))}>{kind === 'lot' ? '+ Новий матеріал' : '+ Нове обладнання'}</Link>}
+            <Chips label="Що прив'язати" opts={[{ v: 'lot', name: 'Матеріал' }, { v: 'tool', name: 'Обладнання' }, ...(items ? [{ v: 'item', name: 'Виріб' }] : [])]} value={kind} onPick={(v) => setKind(v as 'lot')} />
+            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item)} onPick={(r) => set(`link.${r.id}`, kind)} empty={kind === 'lot' ? 'Матеріалів для вибору немає.' : kind === 'item' ? 'Виробів для вибору немає.' : 'Обладнання для вибору немає.'} />
+            {canNew && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>{kind === 'lot' ? '+ Новий матеріал' : '+ Нове обладнання'}</Link>}
           </div>
         )}
         {own.map((id) => {

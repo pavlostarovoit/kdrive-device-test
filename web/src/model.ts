@@ -16,10 +16,18 @@ export interface Photo {
 // ---- шаблон
 
 /** f поля, t таблиця, g ціль і факт, p фото, d рішення, n примітка */
-export type SecKind = 'f' | 't' | 'g' | 'p' | 'd' | 'n';
-export const KIND: Record<SecKind, string> = { f: 'Поля', t: 'Таблиця', g: 'Ціль і факт', p: 'Фото', d: 'Рішення', n: 'Примітка' };
-export const FIELD_TYPES = ['Число', 'Текст', 'Вибір', 'Так чи ні', 'Дата й час', 'Матеріал', 'Обладнання'];
-export const PREFILL = ['Порожнє', 'З шаблону', 'З попереднього протоколу'];
+/** 'm' — секція з будь-якими полями; решта — частини, на які вона ділиться під час показу (так само виглядали секції старих шаблонів). */
+export type SecKind = 'm' | 'f' | 't' | 'g' | 'p' | 'd' | 'n';
+/** Поля, які займають окрему частину секції. */
+export type FieldKind = 'n' | 'g' | 't' | 'p' | 'd';
+export const KIND: Record<FieldKind, string> = { n: 'Довгий текст', g: 'Ціль і факт', t: 'Таблиця', p: 'Фото', d: 'Рішення' };
+export const FIELD_TYPES = ['Число', 'Текст', 'Вибір', 'Так чи ні', 'Дата й час', 'Матеріал', 'Обладнання', 'Таймер', 'Секундомір', 'Виріб'];
+/** На який запис посилається поле. */
+export const refKind = (f: Field): 'lot' | 'tool' | 'item' | null => (f.k ? null : f.ty === 5 ? 'lot' : f.ty === 6 ? 'tool' : f.ty === 9 ? 'item' : null);
+export const isRef = (f: Field): boolean => refKind(f) !== null;
+/** Поле зберігає тривалість у секундах. */
+export const isSpan = (f: Field): boolean => !f.k && (f.ty === 7 || f.ty === 8);
+export const PREFILL = ['Порожнє', 'З шаблону', 'З попереднього протоколу', 'Теперішній час'];
 
 export interface Field {
   id: string;
@@ -39,6 +47,14 @@ export interface Field {
   v: string;
   /** Поле запису прибрали з шаблону: видно лише там, де його вже заповнили. */
   off?: boolean;
+  /** Скільки відраховує таймер, наприклад 5:00. */
+  dur?: string;
+  /** Складне поле; без нього вид визначає `ty`. */
+  k?: FieldKind;
+  /** Варіант вигляду складного поля. */
+  sty?: number;
+  /** Стовпці таблиці. */
+  f?: Field[];
 }
 export interface Section {
   id: string;
@@ -51,6 +67,8 @@ export interface Section {
   /** Чого стосується секція: тип складника, LOT чи TOOL; порожньо — виріб загалом. */
   who: string;
   f: Field[];
+  /** Частину, утворену з одного поля, треба заповнити. */
+  req?: boolean;
 }
 /** Секція про матеріал або обладнання: конкретні записи вибирають у протоколі. */
 export const LOT = '@lot';
@@ -91,12 +109,69 @@ export const num = (x: unknown): number | null => {
   const s = String(x ?? '').trim();
   return s === '' ? null : /^[-−]?\d+([.,]\d+)?$/.test(s) ? Number(s.replace(',', '.').replace('−', '-')) : NaN;
 };
+/** Тривалість у секундах: «5» — хвилини, «5:30» — хвилини й секунди, «1:05:30» — з годинами. */
+export const span = (x: unknown): number | null => {
+  if (typeof x === 'number') return x;
+  const s = String(x ?? '').trim().replace(',', '.');
+  if (!s) return null;
+  if (!/^\d+(:[0-5]?\d){0,2}(\.\d+)?$/.test(s) || (s.includes('.') && !s.includes(':'))) return NaN;
+  const a = s.split(':').map(Number);
+  return a.length === 1 ? a[0] * 60 : a.reduce((n, y) => n * 60 + y, 0);
+};
+export const showSpan = (x: unknown): string => {
+  if (typeof x !== 'number') return String(x ?? '');
+  const t = Math.round(x * 10);
+  const [h, m, s] = [Math.floor(t / 36000), Math.floor(t / 600) % 60, Math.floor(t / 10) % 60];
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}${t % 10 ? `,${t % 10}` : ''}`;
+};
 export const showNum = (x: unknown): string => String(x).replace('.', ',');
-export const isNumber = (s: Section, f: Field): boolean => s.k === 'g' || f.ty === 0;
+export const isNumber = (s: Section, f: Field): boolean => s.k === 'g' || f.k === 'g' || (!f.k && f.ty === 0);
 
 /** Звідки поле може отримати початкове значення: факт вимірюють, час ставлять під час роботи, рядки таблиці щоразу нові. */
-export const prefills = (s: Section, f: Field): number[] => (s.k === 'g' ? [0] : [0, ...(f.ty < 4 ? [1] : []), ...(s.k === 'f' ? [2] : [])]);
+export const prefills = (s: Section, f: Field): number[] => (s.k === 'g' || f.k ? [0] : [0, ...(f.ty < 4 ? [1] : []), ...(f.ty === 4 && s.id !== OWN.id ? [3] : []), ...((s.k === 'f' || s.k === 'm') && f.ty !== 4 && !isSpan(f) ? [2] : [])]);
 export const prefill = (s: Section, f: Field): number => (prefills(s, f).includes(f.p) ? f.p : 0);
+
+// ---- секції з різними полями
+
+const mixedCache = new WeakMap<Body, Body>();
+const toMixed = (s: Section): Section => {
+  if (s.k === 'm') return s;
+  const f = s.k === 'f' ? s.f : s.k === 'g' ? s.f.map((x) => ({ ...x, k: 'g' as const, sty: s.sty }))
+    // id поля збігається з id секції, тому значення старих протоколів лишаються на своїх місцях.
+    : [field(s.t, 1, { id: s.id, k: s.k, sty: s.sty, o: s.o, f: s.f, req: s.k === 'd' || (s.k === 't' && s.f.some((x) => x.req)) })];
+  return { id: s.id, k: 'm', t: s.t, sty: s.k === 'f' ? s.sty : 1, o: '', who: s.who, f };
+};
+/** Шаблон, у якому кожна секція приймає будь-які поля. Старі шаблони перетворюються тут. */
+export function mixed(b: Body): Body {
+  const known = mixedCache.get(b);
+  if (known) return known;
+  const m = b.steps.every((x) => x.s.every((s) => s.k === 'm')) ? b : { ...b, steps: b.steps.map((x) => ({ ...x, s: x.s.map(toMixed) })) };
+  mixedCache.set(b, m);
+  return m;
+}
+/** Частини секції в порядку показу: сусідні прості поля разом, кожне складне окремо. */
+export function split(s: Section): { v: Section; sub: string }[] {
+  const out: { v: Section; sub: string }[] = [];
+  for (const x of s.f) {
+    const k = x.k ?? 'f';
+    const last = out.at(-1)?.v;
+    if (k === 'f' || k === 'g') {
+      const sty = k === 'f' ? s.sty : x.sty ?? 0;
+      if (last?.k === k && last.sty === sty) last.f.push(x);
+      else out.push({ v: { id: s.id, k, t: s.t, sty, o: '', who: s.who, f: [x] }, sub: '' });
+    } else out.push({ v: { id: x.id, k, t: x.n, sty: x.sty ?? 0, o: x.o, who: s.who, f: x.f ?? [], req: x.req }, sub: s.f.length === 1 && x.n === s.t ? '' : x.n });
+  }
+  return out;
+}
+/** Сусідні частини однієї секції разом. */
+export const grouped = <T extends { gid: string }>(a: T[]): T[][] => {
+  const out: T[][] = [];
+  for (const x of a) {
+    if (out.at(-1)?.[0].gid === x.gid) out.at(-1)!.push(x);
+    else out.push([x]);
+  }
+  return out;
+};
 
 export interface Problem {
   text: string;
@@ -108,34 +183,48 @@ export interface Problem {
 export function checkTemplate(name: string, b: Body): Problem[] {
   const out: Problem[] = [];
   if (!name.trim()) out.push({ text: 'Немає назви шаблону' });
-  b.steps.forEach((k, i) => {
+  mixed(b).steps.forEach((k, i) => {
     const where = k.t.trim() || `Крок ${i + 1}`;
     const at = (text: string, id?: string) => out.push({ text, step: i, field: id });
     if (!k.t.trim()) at(`Крок ${i + 1}: немає назви`);
     if (!k.s.length) at(`${where}: немає секцій`);
     k.s.forEach((s, j) => {
       const v = `${where}, ${s.t.trim() || `секція ${j + 1}`}`;
-      const seen = new Set<string>();
       if (!s.t.trim()) at(`${v}: немає назви`);
-      if (s.k === 'd' && list(s.o).length < 2) at(`${v}: потрібні щонайменше два варіанти`);
-      if ('ftg'.includes(s.k) && !s.f.length) at(`${v}: немає полів`);
-      s.f.forEach((f, n) => {
-        const a = f.n.trim();
+      if (!s.f.length) at(`${v}: немає полів`);
+      const names = (fs: Field[], w: string, one: string, open?: string) => {
+        const seen = new Set<string>();
+        fs.forEach((f, n) => {
+          const a = f.n.trim();
+          if (!a) at(`${w}: ${one} ${n + 1} без назви`, open ?? f.id);
+          else if (seen.has(a)) at(`${w}: ${one} «${a}» повторюється`, open ?? f.id);
+          seen.add(a);
+        });
+      };
+      const check = (f: Field, w: string, open: string) => {
         const [lo, hi, isNum] = [num(f.lo), num(f.hi), isNumber(s, f)];
-        if (!a) at(`${v}: поле ${n + 1} без назви`, f.id);
-        else if (seen.has(a)) at(`${v}: поле «${a}» повторюється`, f.id);
-        seen.add(a);
-        if (s.k !== 'g' && f.ty === 2 && list(f.o).length < 2) at(`${v}, ${a}: потрібні щонайменше два варіанти`, f.id);
-        if (isNum && (Number.isNaN(lo) || Number.isNaN(hi))) at(`${v}, ${a}: межа має бути числом`, f.id);
-        else if (s.k === 'g' && s.sty === 0 && (lo == null || hi == null || hi < 0)) at(`${v}, ${a}: потрібні ціль і допуск`, f.id);
-        else if (s.k !== 'g' && isNum && lo != null && hi != null && lo > hi) at(`${v}, ${a}: найменше більше за найбільше`, f.id);
+        if (!f.k && f.ty === 2 && list(f.o).length < 2) at(`${w}: потрібні щонайменше два варіанти`, open);
+        if (isNum && (Number.isNaN(lo) || Number.isNaN(hi))) at(`${w}: межа має бути числом`, open);
+        else if (f.k === 'g' && !f.sty && (lo == null || hi == null || hi < 0)) at(`${w}: потрібні ціль і допуск`, open);
+        else if (f.k !== 'g' && isNum && lo != null && hi != null && lo > hi) at(`${w}: найменше більше за найбільше`, open);
+        if (!f.k && f.ty === 7 && f.dur && !(span(f.dur)! > 0)) at(`${w}: тривалість має бути часом, наприклад 5:00`, open);
         if (prefill(s, f) === 1) {
           const z = num(f.v);
-          if (!f.v.trim()) at(`${v}, ${a}: немає початкового значення`, f.id);
-          else if (isNum && Number.isNaN(z)) at(`${v}, ${a}: початкове значення має бути числом`, f.id);
-          else if (f.ty === 2 && !list(f.o).includes(f.v)) at(`${v}, ${a}: початкового значення немає серед варіантів`, f.id);
+          if (!f.v.trim()) at(`${w}: немає початкового значення`, open);
+          else if (isNum && Number.isNaN(z)) at(`${w}: початкове значення має бути числом`, open);
+          else if (f.ty === 2 && !list(f.o).includes(f.v)) at(`${w}: початкового значення немає серед варіантів`, open);
         }
-      });
+      };
+      names(s.f, v, 'поле');
+      for (const f of s.f) {
+        const w = `${v}, ${f.n.trim()}`;
+        if (f.k === 'd' && list(f.o).length < 2) at(`${w}: потрібні щонайменше два варіанти`, f.id);
+        else if (f.k === 't') {
+          if (!f.f?.length) at(`${w}: немає стовпців`, f.id);
+          names(f.f ?? [], w, 'стовпець', f.id);
+          for (const c of f.f ?? []) check(c, `${w}, ${c.n.trim()}`, f.id);
+        } else if (!f.k || f.k === 'g') check(f, w, f.id);
+      }
     });
   });
   return out;
@@ -171,6 +260,11 @@ export const rowScope = (scope: string, row: string): string => `${scope}:w${row
 export const partOf = (scope: string): string => /(?:^|:)c([0-9a-f-]{36})/.exec(scope)?.[1] ?? '';
 
 export interface Place {
+  /** Частини однієї секції мають той самий ключ. */
+  gid: string;
+  /** Назва секції та, якщо частина має власну, назва поля. */
+  title: string;
+  sub: string;
   step: Step;
   index: number;
   section: Section;
@@ -188,21 +282,25 @@ export interface Place {
 /** Секції протоколу в порядку заповнення з урахуванням складників і повторних замірів. */
 export function places(b: Body, f: Fields, type: string, parts: { id: string; type: string }[]): Place[] {
   const out: Place[] = [];
+  b = mixed(b);
+  const put = (st: Step, index: number, s: Section, scope: string, rep?: number, more: Partial<Place> = {}) => {
+    for (const { v, sub } of split(s)) out.push({ gid: `${scope}.${s.id}`, title: s.t, sub, step: st, index, section: v, scope, rep, ...more });
+  };
   const add = (st: Step, index: number, base: string, rep?: number) => {
     for (const s of st.s) {
       if (!s.who || s.who === type) {
-        out.push({ step: st, index, section: s, scope: base || '0', rep });
+        put(st, index, s, base || '0', rep);
         continue;
       }
       if (isPicked(s)) {
         const own = refs(f, base || '0', s);
-        out.push({ step: st, index, section: s, scope: base || '0', rep, gap: true, pick: own });
-        for (const id of own) out.push({ step: st, index, section: s, scope: [base, `c${id}`].filter(Boolean).join(':'), rep, part: id });
+        out.push({ gid: `pick.${base}.${s.id}`, title: s.t, sub: '', step: st, index, section: s, scope: base || '0', rep, gap: true, pick: own });
+        for (const id of own) put(st, index, s, [base, `c${id}`].filter(Boolean).join(':'), rep, { part: id });
         continue;
       }
       const own = parts.filter((p) => p.type === s.who);
-      if (!own.length) out.push({ step: st, index, section: s, scope: '', rep, gap: true });
-      for (const p of own) out.push({ step: st, index, section: s, scope: [base, `c${p.id}`].filter(Boolean).join(':'), rep, part: p.id });
+      if (!own.length) put(st, index, s, '', rep, { gap: true });
+      for (const p of own) put(st, index, s, [base, `c${p.id}`].filter(Boolean).join(':'), rep, { part: p.id });
     }
   };
   if (b.look === 2 && b.steps.length > 1) {
@@ -249,29 +347,32 @@ export interface Missing {
 export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
   const out: Missing[] = [];
   if (b.look === 2 && b.steps.length > 1 && !reps(v).length) out.push({ text: 'Немає жодного заміру', index: 1 });
-  for (const { step: st, index, section: s, scope, rep, gap, part, pick } of all) {
+  for (const { step: st, index, section: s, scope, rep, gap, part, pick, title, sub } of all) {
     if (gap && !pick) continue;
-    const at = `${st.t}${rep ? `, замір ${rep}` : ''}, ${s.t}`;
+    const at = [st.t, rep && `замір ${rep}`, title, sub].filter(Boolean).join(', ');
     if (pick) {
-      if (!pick.length && (s.k === 'd' || s.f.some((f) => f.req))) out.push({ text: `${at}: виберіть ${s.who === LOT ? 'матеріал' : 'обладнання'}`, index });
+      if (!pick.length && s.f.some((f) => f.req)) out.push({ text: `${at}: виберіть ${s.who === LOT ? 'матеріал' : 'обладнання'}`, index });
       continue;
     }
     const need = (sc: string, f: Field, where: string) => {
       const x = v[key(sc, s, f.id)];
       if (f.req && !filled(x)) out.push({ text: `${where}: ${f.n}`, index, part });
       else if (isNumber(s, f) && Number.isNaN(num(x))) out.push({ text: `${where}: ${f.n} має бути числом`, index, part });
+      else if (isSpan(f) && Number.isNaN(span(x))) out.push({ text: `${where}: ${f.n} має бути часом, наприклад 5:00`, index, part });
       if (s.k === 'g' && s.sty === 1 && f.req && !filled(v[key(sc, s, `${f.id}_t`)])) out.push({ text: `${where}: ${f.n}, ціль`, index, part });
     };
     if (s.k === 't') {
       const rs = rows(v, scope, s);
-      if (!rs.length && s.f.some((f) => f.req)) out.push({ text: `${at}: немає рядків`, index, part });
+      if (!rs.length && s.req) out.push({ text: `${at}: немає рядків`, index, part });
       rs.forEach((r, i) => s.f.forEach((f) => need(rowScope(scope, r), f, `${at}, рядок ${i + 1}`)));
     } else if (s.k === 'd') {
-      if (!filled(v[key(scope, s, 'd')])) out.push({ text: at, index, part });
+      if (s.req && !filled(v[key(scope, s, 'd')])) out.push({ text: at, index, part });
+    } else if (s.k === 'p' || s.k === 'n') {
+      if (s.req && !filled(v[key(scope, s, s.k === 'p' ? 'ph' : 'n')])) out.push({ text: at, index, part });
     } else s.f.forEach((f) => need(scope, f, at));
   }
   const open = new Set(Object.keys(v).filter((k) => k.startsWith('pre.') && v[k] === true).map((k) => k.slice(4)));
-  b.steps.forEach((st, index) => {
+  mixed(b).steps.forEach((st, index) => {
     if (st.s.some((s) => s.f.some((f) => open.has(f.id)))) out.push({ text: `${st.t}: перевірте заповнене наперед`, index });
   });
   return out;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { all, conflicts, every, events, find, get, getLocal, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
 import { day, duplicates, personName, protoPlaces, protoState, ownFields, subjectOf, titleOf, typeName, when, progress } from './domain.ts';
-import { OWN, filled, missing, type Body, type Entity } from './model.ts';
+import { mixed, OWN, filled, missing, type Body, type Entity } from './model.ts';
 import { Btn, Empty, go, Icon, ICONS, Link, pathOf, RecRow, Sec } from './ui.tsx';
 import { Exchange } from './exchange.tsx';
 
@@ -148,7 +148,11 @@ function nameOf(r: Rec, field: string): string {
   if (field.startsWith('v.')) {
     const [, , sec, f] = field.split('.');
     if (sec === OWN.id) return ownFields(r.f).find((x) => x.id === f)?.n ?? 'Поле шаблону';
-    for (const st of (r.f.body as Body | undefined)?.steps ?? []) for (const s of st.s) if (s.id === sec) return [st.t, s.t, s.f.find((x) => f.startsWith(x.id))?.n].filter(Boolean).join(', ');
+    for (const st of r.f.body ? mixed(r.f.body as Body).steps : []) for (const s of st.s) {
+      const own = s.f.find((x) => x.k && x.k !== 'g' && x.id === sec);
+      if (own) return [...new Set([st.t, s.t, own.n, own.f?.find((x) => f.startsWith(x.id))?.n])].filter(Boolean).join(', ');
+      if (s.id === sec) return [st.t, s.t, s.f.find((x) => f.startsWith(x.id))?.n].filter(Boolean).join(', ');
+    }
   }
   if (field.startsWith('link.')) return `Прив'язка: ${titleOf(find(field.slice(5)) ?? ({ f: {} } as Rec))}`;
   if (field.startsWith('part.')) return 'Складник';

@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
-import { LOT, TOOL, filled, key, missing, prefill, reps, sid, type Body, type Fields } from './model.ts';
+import { runsOf } from './clock.ts';
+import { LOT, TOOL, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Fields } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
@@ -16,17 +17,18 @@ export function fromTemplate(t: Rec, item: string): Fields {
   for (const id of links(t.f)) out[`link.${id}`] = t.f[`link.${id}`];
   const prev = all('proto').filter((p) => p.f.tpl === t.id && !p.f.draft && p.f.state !== 'cancelled').sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0))[0];
   const type = subjectType(find(item));
-  body.steps.forEach((st, i) => {
+  mixed(body).steps.forEach((st, i) => {
     if (body.look === 2 && i > 0 && body.steps.length > 1) return; // повторні заміри завжди порожні
     for (const s of st.s) {
-      if (s.k !== 'f' || (s.who && s.who !== type)) continue;
+      if (s.who && s.who !== type) continue;
       for (const f of s.f) {
+        if (f.k) continue;
         const w = prefill(s, f);
         const v = w === 1 ? (f.ty === 0 ? Number(f.v.replace(',', '.')) : f.v) : w === 2 ? prev?.f[key('0', s, f.id)] : null;
         if (!filled(v)) continue;
         out[key('0', s, f.id)] = v;
         out[`pre.${f.id}`] = true;
-        if (f.ty > 4) out[`link.${v}`] = f.ty === 5 ? 'lot' : 'tool';
+        if (isRef(f)) out[`link.${v}`] = refKind(f);
       }
     }
   });
@@ -88,7 +90,7 @@ function Setup({ form, id }: { form: Form; id: string }) {
               ))}</div></div>
             ) : <><p>{say.noTpl}</p><Link onClick={() => go('/settings/tpls')}>Перейти до шаблонів</Link></>}
           </Sec>
-          <LinkBox f={f} set={set} note="Матеріали й обладнання з шаблону додадуться самі." />
+          <LinkBox items f={f} set={set} note="Прив'язане в шаблоні додасться саме." />
         </div>
       </div>
       <Bar form={form} go="Почати заповнення" off={!f.kind ? 'Виберіть тип робіт.' : !item ? say.pick : !chosen ? 'Виберіть шаблон.' : !f.num?.trim() ? 'Вкажіть номер.' : ''} onSave={() => void start()} onQuit={() => back('/protos')} />
@@ -130,11 +132,11 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
     scrollTo(0, 0);
   };
   const places = protoPlaces(f);
-  const left = missing(body, f, places);
+  const left = [...missing(body, f, places), ...runsOf(r.id).map((x) => ({ text: `${x.name}: відлік ще триває, зупиніть його`, index: places.find((p) => x.k.startsWith(`v.${p.scope}`) && x.k.includes(`.${p.section.id}.`))?.index ?? 0, part: undefined }))];
   const here = places.filter((p) => pageOf(p.index) === at);
   const item = subjectOf(f);
   const last = at === pages.length - 1;
-  const steps = body.steps.filter((_, i) => pageOf(i) === at);
+  const steps = mixed(body).steps.filter((_, i) => pageOf(i) === at);
   const pre = steps.flatMap((s) => s.s.flatMap((x) => x.f)).filter((x) => f[`pre.${x.id}`] === true);
   const finish = async () => {
     if (left.length || !item) {
@@ -158,14 +160,17 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
       {!item && <Sec title="Про що протокол"><div class="a-box a-pad"><p>Без цього протокол не можна позначити заповненим.</p><Picker label="Записи" from={[...live('item'), ...live('lot'), ...live('tool')]} onPick={(x) => set('item', x.id)} /></div></Sec>}
       {pre.length > 0 && <div class="n-note"><p>Частину полів заповнено наперед: {pre.map((x) => x.n).join(', ')}.</p><div class="a-cs"><Btn second onClick={() => pre.forEach((x) => set(`pre.${x.id}`, false))}>Усе правильно</Btn></div></div>}
       <div class="a-g x-fill">
-        {here.map((p, i) => (
+        {grouped(here).map((ps, i, all) => {
+          const p = ps[0];
+          return (
           <>
-            {p.rep && here[i - 1]?.rep !== p.rep && <div class="a-sh"><h2>Замір {p.rep}</h2><Link label={`Прибрати замір ${p.rep}`} onClick={() => set(`rep.${reps(f)[p.rep! - 1]}`, null)}>Прибрати</Link></div>}
-            <SectionFill key={`${p.pick ? 'pick' : p.scope}.${p.section.id}.${p.rep}`} p={p} v={{ f, set }} />
+            {p.rep && all[i - 1]?.[0].rep !== p.rep && <div class="a-sh"><h2>Замір {p.rep}</h2><Link label={`Прибрати замір ${p.rep}`} onClick={() => set(`rep.${reps(f)[p.rep! - 1]}`, null)}>Прибрати</Link></div>}
+            <SectionFill key={`${p.gid}.${p.rep}`} ps={ps} v={{ f, set, rec: r.id }} />
           </>
-        ))}
+          );
+        })}
         {log && at === 1 && <Btn second onClick={() => set(`rep.${sid()}`, Date.now())}>+ Новий замір</Btn>}
-        {last && <LinkBox f={f} set={set} />}
+        {last && <LinkBox items f={f} set={set} />}
       </div>
       {show && (left.length > 0 || !item) && (
         <div class="n-note" role="alert"><p>Щоб позначити протокол заповненим, додайте:</p>
@@ -241,7 +246,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           </div>
           <div class="a-g">
             <Sec title={SUBJECT[(item?.e ?? 'item') as Subject].one}><div class="a-box">{item ? <RecRow r={item} onClick={() => go(pathOf(item))} /> : <Empty>Не вибрано</Empty>}{protoParts(f).map((p) => get('item', p.id)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>
-            <LinkBox f={f} set={() => {}} fixed />
+            <LinkBox items f={f} set={() => {}} fixed />
             <Sec title="Шаблон"><div class="a-box"><button type="button" class="a-row" disabled={!get('tpl', f.tpl ?? '')} onClick={() => go(`/tpls/${f.tpl}`)}><span class="a-rt"><strong>{f.tplName ?? 'Не вибрано'}</strong>{f.tplRev && <span>Редакція {f.tplRev}. Пізніші зміни шаблону протоколу не торкаються.</span>}</span></button></div></Sec>
           </div>
         </div>

@@ -5,10 +5,11 @@ import './sheet.css';
 import './extra.css';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import { find, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
-import { clock, initials, titleOf } from './domain.ts';
+import { find, get, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
+import { clock, initials, protoName, titleOf } from './domain.ts';
 import { hasPin, lockAfter } from './pin.ts';
-import { go, Icon, ICONS, pathOf } from './ui.tsx';
+import { drop, listen, reload as resetRuns, ringing } from './clock.ts';
+import { Btn, go, Icon, ICONS, pathOf } from './ui.tsx';
 import { ItemForm, ItemPage, List, LISTS, ThingForm, ThingPage } from './records.tsx';
 import { ProtoForm, ProtoPage } from './proto.tsx';
 import { TemplateForm, TemplatePage } from './build.tsx';
@@ -139,6 +140,23 @@ const More = ({ onLock }: { onLock: () => void }) => (
   </>
 );
 
+/** Час таймера вийшов: видно на будь-якій сторінці, а на екрані блокування — без назви поля. */
+function Alarm({ locked }: { locked?: boolean }) {
+  const [, draw] = useState(0);
+  useEffect(() => listen(() => draw((n) => n + 1)), []);
+  const list = ringing();
+  if (!list.length) return null;
+  return (
+    <div class="a"><div class="x-alarm" role="alert">{list.map((r) => {
+      const p = get('proto', r.rec);
+      return (
+        <div key={r.rec + r.k}><p>Час вийшов{!locked && `: ${r.name}${p ? `, ${protoName(p)}` : ''}`}</p>
+          <div class="a-cs"><Btn onClick={() => drop(r)}>Вимкнути сигнал</Btn>{!locked && p && !location.hash.includes(p.id) && <Btn second onClick={() => { drop(r); go(pathOf(p)); }}>Відкрити протокол</Btn>}</div></div>
+      );
+    })}</div></div>
+  );
+}
+
 function App() {
   const [state, set] = useState<'wait' | 'start' | 'who' | 'locked' | 'open' | 'fail'>('wait');
   // Екран блокування лежить поверх застосунку: відкрита форма й фото з камери не губляться.
@@ -151,6 +169,7 @@ function App() {
     return () => open.forEach((d) => d.isConnected && d.showModal());
   }, [locked]);
   const enter = () => {
+    resetRuns();
     set(!isOpen() ? 'start' : getLocal('locked', false) ? 'locked' : 'open');
     setLocked(false);
   };
@@ -178,11 +197,12 @@ function App() {
   if (state === 'wait') return null;
   if (state === 'fail') return <div class="a"><div class="x-start"><div class="x-card"><h1>База не відкрилася</h1><p>Браузер не дав доступу до сховища. Закрийте приватний режим і відкрийте застосунок знову.</p></div></div></div>;
   if (state === 'start') return <div class="a"><Start onDone={enter} /></div>;
-  if (state === 'locked') return <div class="a"><Locked onDone={enter} /></div>;
+  if (state === 'locked') return <><div class="a"><Locked onDone={enter} /></div><Alarm locked /></>;
   return (
     <>
       <div hidden={locked}><Shell onLock={() => setLocked(true)} onExit={enter} /></div>
       {locked && <div class="a"><Locked onDone={() => setLocked(false)} /></div>}
+      <Alarm locked={locked} />
     </>
   );
 }

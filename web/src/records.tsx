@@ -1,7 +1,7 @@
 /** Списки, сторінки й форми виробів, матеріалів, обладнання. */
 import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { find, all, every, freeNumber, get, history, live, remove, restore, save, useStore, type Rec } from './store.ts';
+import { find, all, every, freeNumber, get, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
   byOrder, card, ownFields, ownKey, ownShow, recTpls, subjectKind, subjectOf, thingState, day, deepParts, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
   typeName, types, usedIn, works, workName, type Card,
@@ -39,8 +39,8 @@ export function useActions(r: Rec | null, page = false): Actions {
     if (!page && r.e === 'proto' && r.f.body) menu.push({ name: 'Переглянути', go: () => go(pathOf(r)) });
     if (!page && edit) menu.push({ name: r.e === 'proto' && !r.f.draft ? 'Нова редакція' : 'Редагувати', go: edit });
     if (r.f.archived) menu.push({ name: 'Повернути з архіву', go: () => void save(r.e, r.id, { archived: false }) });
-    else if (!r.f.draft) menu.push({ name: 'Архівувати', go: () => void save(r.e, r.id, { archived: true }) });
-    if (!(signed && state === 'cancelled')) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk(true), del: true });
+    else if (!r.f.draft && !isStd(r.id)) menu.push({ name: 'Архівувати', go: () => void save(r.e, r.id, { archived: true }) });
+    if (!(signed && state === 'cancelled') && !isStd(r.id)) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk(true), del: true });
   }
   const used = r.e === 'item' ? protosOf(r.id).length : r.e === 'lot' || r.e === 'tool' ? usedIn(r.id).length : 0;
   const notice = ask ? (
@@ -187,17 +187,17 @@ function Mentions({ r }: { r: Rec }) {
       {list.map(({ p, secs, fields }) => (
         <div class="a-box" key={p.id}>
           <RecRow r={p} onClick={() => go(`${pathOf(p)}${secs.length || fields.length ? `?part=${r.id}` : ''}`)} />
-          {secs.map((s) => (
+          {secs.map((s, n) => (
             <>
-              <div class="a-kv x-ms"><span>{s.title.split(': ').filter((_, i, a) => i === a.length - 1 || s.title.startsWith('Замір') && !i).join(': ')}</span></div>
+              {secs[n - 1]?.gid !== s.gid && <div class="a-kv x-ms"><span>{s.title.split(': ').filter((_, i, a) => i === a.length - 1 || s.title.startsWith('Замір') && !i).join(': ')}</span></div>}
               {[
                 ...(s.cells ?? []).map((c) => [c.name, c.value, c.bad] as const),
                 ...(s.table?.head[2] === 'Факт' ? s.table.rows.map((x) => [x[0].text, `${x[2].text || 'не заповнено'} (${x[1].text})`, x[2].bad] as const)
-                  : (s.table?.rows ?? []).map((x, i) => [`Рядок ${i + 1}`, x.map((c, j) => c.text && `${s.table!.head[j]}: ${c.text}`).filter(Boolean).join('; '), x.some((c) => c.bad)] as const)),
-                ...(s.opts ? [['Рішення', s.opts.find((o) => o.on)?.name ?? '', false] as const] : []),
-                ...(s.text !== undefined ? [['Примітка', s.text, false] as const] : []),
+                  : (s.table?.rows ?? []).map((x, i) => [[s.sub, `рядок ${i + 1}`].filter(Boolean).join(', '), x.map((c, j) => c.text && `${s.table!.head[j]}: ${c.text}`).filter(Boolean).join('; '), x.some((c) => c.bad)] as const)),
+                ...(s.opts ? [[s.sub || 'Рішення', s.opts.find((o) => o.on)?.name ?? '', false] as const] : []),
+                ...(s.text !== undefined ? [[s.sub || 'Примітка', s.text, false] as const] : []),
               ].map(([d, t, bad], i) => <div class="a-kv" key={i}><span>{d}</span><strong class={bad ? 'n-e' : ''}>{t || 'Не заповнено'}</strong></div>)}
-              {s.photos && (s.photos.length ? <div class="a-phs a-pad">{s.photos.map((x, i) => <PhotoButton key={x.n} photos={s.photos!} i={i}><img class="a-pic" src={x.t} alt="" /></PhotoButton>)}</div> : <div class="a-kv"><span>Фото</span><strong>Немає</strong></div>)}
+              {s.photos && (s.photos.length ? <div class="a-phs a-pad">{s.sub && <span class="x-l x-sub">{s.sub}</span>}{s.photos.map((x, i) => <PhotoButton key={x.n} photos={s.photos!} i={i}><img class="a-pic" src={x.t} alt="" /></PhotoButton>)}</div> : <div class="a-kv"><span>{s.sub || 'Фото'}</span><strong>Немає</strong></div>)}
             </>
           ))}
           {fields.length > 0 && <div class="a-kv"><span>Вибрано в полях</span><strong>{fields.join('; ')}</strong></div>}
@@ -222,7 +222,7 @@ export function ItemPage({ id }: { id: string }) {
   const own = protosOf(id);
   const inside = protosWith(id);
   const uses = links(f);
-  const through = [...new Set([...own, ...inside].flatMap((p) => usesOf(p.f)))].filter((x) => !uses.includes(x));
+  const through = [...new Set([...own, ...inside].flatMap((p) => usesOf(p.f)))].filter((x) => !uses.includes(x) && find(x)?.e !== 'item');
   return (
     <>
       <Head title={titleOf(r)} sub={typeName(f.type) || 'Тип не вказано'} photos={f.photos} below={<>{st.why && <p>{st.why}</p>}{a.notice}</>}>
@@ -473,8 +473,10 @@ export function ThingForm({ e, id, query }: { e: 'lot' | 'tool'; id: string; que
   const k = KINDS[e];
   const form = useForm(e, id, (): Fields => {
     const list = recTpls(e);
-    const t = list.find((x) => x.id === query.get('tpl')) ?? (list.length === 1 ? list[0] : null);
-    return { num: freeNumber(e, '', id), name: '', url: '', photos: [], tpl: t?.id ?? '', ...ownStart(t) };
+    // Без вибору в списку — шаблон останнього доданого запису.
+    const last = live(e).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0))[0]?.f.tpl;
+    const t = list.find((x) => x.id === query.get('tpl')) ?? list.find((x) => x.id === last) ?? find(STD[e]);
+    return { num: freeNumber(e, '', id), name: '', url: '', photos: [], tpl: t?.id ?? STD[e], ...ownStart(t) };
   }, v);
   const { f, set } = form;
   const n = useNumber(form, e, id);
@@ -493,7 +495,7 @@ export function ThingForm({ e, id, query }: { e: 'lot' | 'tool'; id: string; que
       <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? k.add : `Редагувати ${f.num}`}</h1></div>{form.auto && !form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>
       <div class="a-two">
         <div class="a-g"><Sec title="Дані"><div class="a-box a-pad">
-          {list.length > 0 && <div class="n-f"><span>Шаблон</span><Chips label="Шаблон" value={f.tpl ?? ''} opts={[...list.map((t) => ({ v: t.id, name: t.f.name })), { v: '', name: 'Без шаблону' }]} onPick={choose} /></div>}
+          {list.length > 1 && <div class="n-f"><span>Шаблон</span><Chips label="Шаблон" value={f.tpl ?? ''} opts={list.map((t) => ({ v: t.id, name: t.f.name }))} onPick={choose} /></div>}
           <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
           <ThingFields e={e} f={f} set={set} />
         </div></Sec></div>

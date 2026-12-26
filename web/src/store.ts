@@ -60,9 +60,21 @@ export function useStore(): number {
   return v;
 }
 
-const toRec = (e: Entity, view: EntityView): Rec => ({
-  e, id: view.id, deleted: view.deleted, view, f: Object.fromEntries(Object.entries(view.fields).map(([k, x]) => [k, x.value])),
-});
+/** Стандартні шаблони матеріалів і обладнання. Ключі сталі, тому на всіх пристроях це ті самі записи; у базу потрапляють лише зміни. */
+export const STD = { lot: '00000000-0000-4000-8000-000000000001', tool: '00000000-0000-4000-8000-000000000002' } as const;
+const STD_F: Record<string, Fields> = {
+  [STD.lot]: { name: 'Матеріал', for: 'lot', fields: [], hide: [], rev: 1 },
+  [STD.tool]: { name: 'Обладнання', for: 'tool', fields: [], hide: [], rev: 1 },
+};
+export const isStd = (id: string): boolean => id in STD_F;
+
+const toRec = (e: Entity, view: EntityView): Rec => {
+  const f: Fields = Object.fromEntries(Object.entries(view.fields).map(([k, x]) => [k, x.value]));
+  if (e === 'tpl' && isStd(view.id)) return { e, id: view.id, deleted: false, view, f: { ...STD_F[view.id], ...f } };
+  // Запис, у якому шаблон не вибрано, створено зі стандартними полями.
+  if ((e === 'lot' || e === 'tool') && !f.tpl) f.tpl = STD[e];
+  return { e, id: view.id, deleted: view.deleted, view, f };
+};
 
 export const isOpen = (): boolean => !!replica;
 export const theVault = (): VaultFile => vault!;
@@ -81,6 +93,7 @@ export async function openStore(keys?: VaultKeys): Promise<boolean> {
 export async function reloadAll(): Promise<void> {
   if (!replica) return;
   for (const e of ENTITIES) data.set(e, new Map((await replica.list(e, { deleted: true })).map((v) => [v.id, toRec(e, v)])));
+  for (const id of Object.values(STD)) if (!data.get('tpl')!.has(id)) data.get('tpl')!.set(id, toRec('tpl', { id, deleted: false, fields: {} } as unknown as EntityView));
   await readSync();
   emit();
 }

@@ -16,8 +16,8 @@ function lines(s: DocSec): { name: string; text: string; bad: boolean }[] {
   if (s.gap) return [];
   if (s.cells) return s.cells.map((c) => ({ name: c.name, text: c.value, bad: c.bad }));
   if (s.table?.head[2] === 'Факт') return s.table.rows.map((r) => ({ name: r[0].text, text: r[2].text, bad: r[2].bad }));
-  if (s.table) return [{ name: 'Рядків у таблиці', text: String(s.table.rows.length), bad: false }];
-  if (s.opts) return [{ name: 'Рішення', text: s.opts.find((o) => o.on)?.name ?? '', bad: false }];
+  if (s.table) return [{ name: s.sub ? `${s.sub}, рядків` : 'Рядків у таблиці', text: String(s.table.rows.length), bad: false }];
+  if (s.opts) return [{ name: s.sub || 'Рішення', text: s.opts.find((o) => o.on)?.name ?? '', bad: false }];
   return [];
 }
 

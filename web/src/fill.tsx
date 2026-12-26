@@ -1,13 +1,16 @@
 /** Поля протоколу за шаблоном. Ті самі частини показує форма заповнення й перегляд у конструкторі. */
-import { useEffect, useState } from 'preact/hooks';
-import { find, live } from './store.ts';
-import { card, localTime, titleOf, typeName } from './domain.ts';
-import { LOT, filled, isNumber, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Field, type Fields, type Photo, type Place, type Section } from './model.ts';
-import { CardText, Chips, Link, Photos, Picker, Thumb } from './ui.tsx';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.ts';
+import { find, get, live, type Rec } from './store.ts';
+import { card, links, localTime, titleOf, typeName } from './domain.ts';
+import { LOT, filled, isNumber, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section } from './model.ts';
+import { Btn, CardText, Chips, Link, Photos, Picker, Thumb } from './ui.tsx';
 
 export interface Vals {
   f: Fields;
   set: (k: string, v: any) => void;
+  /** Протокол, у якому працюють таймери; немає в перегляді шаблону. */
+  rec?: string;
 }
 
 /** Число з комою або крапкою. Недописане значення лишається на екрані й позначається. */
@@ -27,19 +30,80 @@ function NumberIn({ value, onInput, label }: { value: unknown; onInput: (v: numb
   );
 }
 
-function RecPick({ kind, value, onPick, label }: { kind: 'lot' | 'tool'; value: string; onPick: (id: string) => void; label: string }) {
+const NONE = { lot: 'Матеріалів ще немає. Додайте їх у розділі «Матеріали».', tool: 'Обладнання ще немає. Додайте його в розділі «Обладнання».', item: 'Інших виробів ще немає.' };
+/** Записи, вже прив'язані до протоколу або в шаблоні: їх вибирають одним натисканням. */
+const linked = (f: Fields, kind: Entity, skip: string[] = []): Rec[] => links(f).filter((id) => !skip.includes(id)).map((id) => get(kind, id)).filter((r): r is Rec => !!r && !r.deleted);
+const Ready = ({ from, label, onPick }: { from: Rec[]; label: string; onPick: (r: Rec) => void }) => (from.length ? <div class="x-ready"><span class="x-l">Уже прив'язані</span><Picker label={`${label}: уже прив'язані`} from={from} onPick={onPick} /></div> : null);
+
+function RecPick({ kind, value, onPick, label, f }: { kind: 'lot' | 'tool' | 'item'; value: string; onPick: (id: string) => void; label: string; f: Fields }) {
   const [open, set] = useState(false);
   const r = value ? find(value) : null;
+  const near = linked(f, kind, [value]);
+  const pick = (x: Rec) => {
+    onPick(x.id);
+    set(false);
+  };
   return (
     <>
       <div class="x-pick">
         {r && <Thumb c={card(r)} />}
         {value && (r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>)}
-        <Link label={`${label}: ${open ? 'закрити список' : value ? 'змінити' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : value ? 'Змінити' : 'Вибрати'}</Link>
+        {(value || !near.length || open) && <Link label={`${label}: ${open ? 'закрити список' : value ? 'змінити' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : value ? 'Змінити' : 'Вибрати'}</Link>}
         {value && !open && <Link label={`${label}: прибрати`} onClick={() => onPick('')}>Прибрати</Link>}
       </div>
-      {open && <Picker label={label} from={live(kind)} onPick={(x) => { onPick(x.id); set(false); }} empty={kind === 'lot' ? 'Матеріалів ще немає. Додайте їх у розділі «Матеріали».' : 'Обладнання ще немає. Додайте його в розділі «Обладнання».'} />}
+      {(open || !value) && <Ready from={near} label={label} onPick={pick} />}
+      {!value && !open && near.length > 0 && <Link label={`${label}: вибрати`} onClick={() => set(true)}>Вибрати інше</Link>}
+      {open && <Picker label={label} from={live(kind).filter((x) => x.id !== f.item && !near.includes(x))} onPick={pick} empty={near.length ? 'Інших записів немає.' : NONE[kind]} />}
     </>
+  );
+}
+
+function SpanIn({ value, onInput, label }: { value: unknown; onInput: (v: number | string) => void; label: string }) {
+  const [t, set] = useState(showSpan(value));
+  const read = (x: string) => {
+    const n = span(x);
+    return n == null ? '' : Number.isNaN(n) ? x : n;
+  };
+  useEffect(() => {
+    if (read(t) !== (value ?? '')) set(showSpan(value));
+  }, [value]);
+  return <input type="text" autocomplete="off" placeholder="хв:с" aria-label={label} value={t} onBlur={() => set(showSpan(read(t)))} onInput={(e) => { set(e.currentTarget.value); onInput(read(e.currentTarget.value)); }} />;
+}
+
+/** Таймер або секундомір. Результат завжди можна ввести чи виправити вручну. */
+function Span({ k, f, name, value, v, onInput }: { k: string; f: Field; name: string; value: unknown; v: Vals; onInput: (v: number | string) => void }) {
+  const [, draw] = useState(0);
+  const [dur, setDur] = useState<number | string>(span(f.dur) ?? '');
+  const rec = v.rec ?? '';
+  const timer = f.ty === 7;
+  const latest = useRef(onInput);
+  latest.current = onInput;
+  useEffect(() => setDur(span(f.dur) ?? ''), [f.dur]);
+  useEffect(() => {
+    const off = [listen(() => draw((n) => n + 1)), bind(rec, k, (sec) => latest.current(sec))];
+    return () => {
+      off.forEach((fn) => fn());
+      const r = runOf('', k);
+      if (!rec && r) drop(r);
+    };
+  }, [rec, k]);
+  const r = runOf(rec, k);
+  if (r && !r.rings) {
+    const sec = elapsed(r);
+    return (
+      <div class="x-span">
+        <strong role="timer" aria-label={name} data-off={r.from == null ? 'yes' : undefined}>{showSpan(r.dur == null ? Math.floor(sec) : Math.ceil(Math.max(0, r.dur - sec)))}</strong>
+        <div class="a-cs"><Btn second onClick={() => stop(r)}>Зупинити й записати</Btn><Btn second onClick={() => pause(r)}>{r.from == null ? 'Продовжити' : 'Пауза'}</Btn><Link label={`${name}: скасувати відлік`} onClick={() => drop(r)}>Скасувати</Link></div>
+      </div>
+    );
+  }
+  const ready = !timer || (typeof dur === 'number' && dur > 0);
+  return (
+    <div class="x-span">
+      {timer && <div class="x-spr"><span class="x-l">Відрахувати</span><SpanIn label={`${name}: скільки відрахувати`} value={dur} onInput={setDur} /></div>}
+      <div class="x-spr">{timer && <span class="x-l">Минуло</span>}<SpanIn label={name} value={value} onInput={onInput} /></div>
+      <div class="a-cs">{r?.rings ? <Btn second onClick={() => drop(r)}>Вимкнути сигнал</Btn> : <Btn second off={!ready} onClick={() => start(rec, k, name, timer ? dur as number : undefined)}>{timer ? 'Запустити таймер' : 'Запустити секундомір'}</Btn>}</div>
+    </div>
   );
 }
 
@@ -50,8 +114,15 @@ export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope
   const put = (y: any) => {
     v.set(k, y);
     if (v.f[`pre.${f.id}`] === true) v.set(`pre.${f.id}`, false);
-    if (f.ty > 4 && y) v.set(`link.${y}`, f.ty === 5 ? 'lot' : 'tool');
+    if (isRef(f) && y) v.set(`link.${y}`, refKind(f));
   };
+  // Теперішній час записується один раз: якщо людина стерла його, поле лишається порожнім.
+  const auto = `now.${k}`;
+  useEffect(() => {
+    if (prefill(s, f) !== 3 || filled(x) || v.f[auto]) return;
+    v.set(k, localTime());
+    v.set(auto, true);
+  }, [k]);
   const isNum = isNumber(s, f);
   const name = `${f.n}${isNum && f.u ? `, ${f.u}` : ''}`;
   const bad = isNum && filled(x) && Number.isNaN(num(x));
@@ -63,12 +134,14 @@ export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope
         : f.ty === 3 ? <Chips clear label={name} value={x ?? ''} opts={['Так', 'Ні'].map((o) => ({ v: o, name: o }))} onPick={put} />
           : f.ty === 4 && day ? <input type="date" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
           : f.ty === 4 ? <div class="x-time"><input type="datetime-local" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} /><Link label={`${name}: зараз`} onClick={() => put(localTime())}>Зараз</Link></div>
-            : <RecPick label={name} kind={f.ty === 5 ? 'lot' : 'tool'} value={x ?? ''} onPick={put} />;
+            : isSpan(f) ? <Span k={k} f={f} name={name} value={x} v={v} onInput={put} />
+            : <RecPick label={name} kind={refKind(f)!} f={v.f} value={x ?? ''} onPick={put} />;
   return (
-    <div class="n-f" data-own={day ? 'yes' : undefined} data-wide={!bare && f.ty > 4 ? 'yes' : undefined}>
+    <div class="n-f" data-own={day ? 'yes' : undefined} data-wide={!bare && isRef(f) ? 'yes' : undefined}>
       <span class="x-l">{name}{!f.req && ' (необов\'язково)'}</span>
       {input}
       {bad ? <small class="n-e">Введіть число</small> : lim && !(s.k === 'g' && s.sty === 1) && <small class={off ? 'n-e' : ''}>{off ? 'Поза допуском: ' : s.k === 'g' ? 'Ціль ' : 'Допустимо '}{lim}</small>}
+      {isSpan(f) && Number.isNaN(span(x)) && <small class="n-e">Введіть час, наприклад 5:00 або 1:05:00</small>}
       {v.f[`pre.${f.id}`] === true && <small>{prefill(s, f) === 2 ? 'З попереднього протоколу, перевірте' : 'З шаблону, перевірте'}</small>}
     </div>
   );
@@ -88,7 +161,13 @@ function RefPick({ p, v }: { p: Place; v: Vals }) {
   const [open, set] = useState(false);
   const { section: s, scope, pick = [] } = p;
   const lot = s.who === LOT;
+  const kind = lot ? 'lot' : 'tool';
   const k = (id: string) => `ref.${scope}.${s.id}.${id}`;
+  const near = linked(v.f, kind, pick);
+  const add = (r: Rec) => {
+    v.set(k(r.id), Date.now());
+    set(false);
+  };
   return (
     <section class="a-sec">
       <div class="a-sh"><h2>{s.t}</h2><span class="a-c">{typeName(s.who)}</span></div>
@@ -98,39 +177,49 @@ function RefPick({ p, v }: { p: Place; v: Vals }) {
           return <div class="x-pick" key={id}>{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}<Link label={`${s.t}: прибрати ${r ? titleOf(r) : 'запис'}`} onClick={() => v.set(k(id), null)}>Прибрати</Link></div>;
         })}
         {!pick.length && !open && <p>Виберіть, {lot ? 'якого матеріалу' : 'якого обладнання'} стосується розділ. Можна кілька.</p>}
-        {open && <Picker label={s.t} from={live(lot ? 'lot' : 'tool').filter((r) => !pick.includes(r.id))} onPick={(r) => { v.set(k(r.id), Date.now()); set(false); }} empty={lot ? 'Матеріалів для вибору немає.' : 'Обладнання для вибору немає.'} />}
+        {(open || !pick.length) && <Ready from={near} label={s.t} onPick={add} />}
+        {open && <Picker label={s.t} from={live(kind).filter((r) => !pick.includes(r.id) && !near.includes(r))} onPick={add} empty={near.length ? 'Інших записів немає.' : lot ? 'Матеріалів для вибору немає.' : 'Обладнання для вибору немає.'} />}
         <Link label={`${s.t}: ${open ? 'закрити список' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : `+ ${lot ? 'Матеріал' : 'Обладнання'}`}</Link>
       </div>
     </section>
   );
 }
 
-export function SectionFill({ p, v }: { p: Place; v: Vals }) {
-  const { section: s, scope, part, gap } = p;
-  const who = part ? find(part) : null;
-  const rs = s.k === 't' ? rows(v.f, scope, s) : [];
+/** Одна частина секції: прості поля, таблиця, фото, рішення чи текст. */
+function Part({ p, v }: { p: Place; v: Vals }) {
+  const { section: s, scope, sub } = p;
   const k = (x: string) => key(scope, s, x);
-  if (p.pick) return <RefPick p={p} v={v} />;
+  const name = sub || s.t;
+  const label = sub && <span class="x-l x-sub">{sub}{!s.req && ' (необов\'язково)'}</span>;
+  if (s.k === 't') {
+    return (
+      <div class="x-part">
+        {label}
+        {rows(v.f, scope, s).map((r, i) => (
+          <div class="x-rowf" key={r}>
+            <div class="a-sh"><span class="x-l">Рядок {i + 1}</span>{!(s.sty === 1 && i < 3) && <Link label={`${name}: прибрати рядок ${i + 1}`} onClick={() => v.set(`row.${scope}.${s.id}.${r}`, null)}>Прибрати</Link>}</div>
+            <div class="x-fs" data-n="1">{s.f.map((f) => <One key={f.id} s={s} f={f} scope={rowScope(scope, r)} v={v} bare />)}</div>
+          </div>
+        ))}
+        <Link onClick={() => v.set(`row.${scope}.${s.id}.${sid()}`, Date.now())}>+ Рядок</Link>
+      </div>
+    );
+  }
+  if (s.k === 'p') return <div class="x-part">{label}<Photos value={(v.f[k('ph')] as Photo[]) ?? []} onChange={(x) => v.set(k('ph'), x)} /></div>;
+  if (s.k === 'd') return <div class="x-part">{label}<Chips clear label={name} value={v.f[k('d')] ?? ''} opts={list(s.o).map((o) => ({ v: o, name: o }))} onPick={(x) => v.set(k('d'), x)} /></div>;
+  if (s.k === 'n') return <div class="x-part n-f">{label}<textarea rows={3} aria-label={name} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>;
+  return <div class="x-fs" data-n="1">{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : <One key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>;
+}
+
+/** Секція з усіма її частинами. */
+export function SectionFill({ ps, v }: { ps: Place[]; v: Vals }) {
+  const { section: s, part, gap, pick, title } = ps[0];
+  if (pick) return <RefPick p={ps[0]} v={v} />;
+  const who = part ? find(part) : null;
   return (
     <section class="a-sec">
-      <div class="a-sh"><h2>{s.t}</h2>{(part || gap) && <span class="a-c">{typeName(s.who)}{who ? ` ${titleOf(who)}` : ''}</span>}</div>
-      <div class="a-box a-pad">
-        {gap ? <p>У складі виробу немає складника типу «{typeName(s.who)}». Секцію пропущено.</p>
-          : s.k === 't' ? (
-            <>
-              {rs.map((r, i) => (
-                <div class="x-rowf" key={r}>
-                  <div class="a-sh"><span class="x-l">Рядок {i + 1}</span>{!(s.sty === 1 && i < 3) && <Link label={`Прибрати рядок ${i + 1}`} onClick={() => v.set(`row.${scope}.${s.id}.${r}`, null)}>Прибрати</Link>}</div>
-                  <div class="x-fs" data-n="3">{s.f.map((f) => <One key={f.id} s={s} f={f} scope={rowScope(scope, r)} v={v} bare />)}</div>
-                </div>
-              ))}
-              <Link onClick={() => v.set(`row.${scope}.${s.id}.${sid()}`, Date.now())}>+ Рядок</Link>
-            </>
-          ) : s.k === 'p' ? <Photos value={(v.f[k('ph')] as Photo[]) ?? []} onChange={(x) => v.set(k('ph'), x)} />
-            : s.k === 'd' ? <Chips clear label={s.t} value={v.f[k('d')] ?? ''} opts={list(s.o).map((o) => ({ v: o, name: o }))} onPick={(x) => v.set(k('d'), x)} />
-              : s.k === 'n' ? <div class="n-f"><textarea rows={3} aria-label={s.t} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>
-                : <div class="x-fs" data-n={s.k === 'f' ? s.sty + 1 : s.sty ? 1 : 2}>{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : <One key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>}
-      </div>
+      <div class="a-sh"><h2>{title}</h2>{(part || gap) && <span class="a-c">{typeName(s.who)}{who ? ` ${titleOf(who)}` : ''}</span>}</div>
+      <div class="a-box a-pad">{gap ? <p>У складі виробу немає складника типу «{typeName(s.who)}». Секцію пропущено.</p> : ps.map((p, i) => <Part key={`${p.section.id}${i}`} p={p} v={v} />)}</div>
     </section>
   );
 }

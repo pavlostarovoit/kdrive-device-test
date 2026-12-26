@@ -1,7 +1,7 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
 import { all, every, find, get, live, type Rec } from './store.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, showNum, toneOf, LOT, TOOL,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, showNum, toneOf, LOT, TOOL,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -181,7 +181,7 @@ export function card(r: Rec): Card {
   }
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
   if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`), state: plain ?? thingState(r) };
-  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: f.for === 'lot' ? 'Новий матеріал' : 'Нове обладнання', l2: join(`своїх полів: ${((f.fields ?? []) as Field[]).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
+  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: f.for === 'lot' ? 'Новий матеріал' : 'Нове обладнання', l2: join(((f.fields ?? []) as Field[]).some((x) => !x.off) ? `своїх полів: ${((f.fields ?? []) as Field[]).filter((x) => !x.off).length}` : 'стандартні поля', `ред. ${f.rev ?? 1}`), state: plain };
   if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи виробів'), l2: `ред. ${f.rev ?? 1}`, state: plain };
   return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
 }
@@ -217,7 +217,8 @@ export function show(s: Section, f: Field, v: unknown): string {
   if (isNumber(s, f)) return `${showNum(v)}${f.u ? ` ${f.u}` : ''}`;
   if (f.ty === 3) return v === true || v === 'Так' ? 'Так' : 'Ні';
   if (f.ty === 4) return when(String(v));
-  if (f.ty > 4) {
+  if (isSpan(f)) return showSpan(v);
+  if (isRef(f)) {
     const r = find(String(v));
     return r ? [r.f.num, r.f.name].filter(Boolean).join(', ') : 'Запис ще не отримано';
   }
@@ -233,6 +234,9 @@ export interface DocSec {
   who: string;
   /** Записи, вибрані в полях розділу. */
   refs: { id: string; field: string }[];
+  /** Частини однієї секції мають той самий ключ; `sub` — назва поля, з якого утворено частину. */
+  gid: string;
+  sub: string;
   cols: number;
   cells?: { name: string; value: string; note: string; bad: boolean; path: string }[];
   table?: { head: string[]; rows: { text: string; bad: boolean }[][] };
@@ -245,15 +249,18 @@ export interface DocSec {
 
 /** Протокол у вигляді розділів: для перегляду, аркуша A4, порівняння й сторінки складника. `blank` — бланк: порожні розділи з усіма полями. */
 export function sections(f: Fields, blank = false): DocSec[] {
-  return protoPlaces(f).filter((p) => !p.pick?.length).map((p) => {
+  // Пропущена секція потрібна один раз, а в бланку — з усіма частинами.
+  const all = protoPlaces(f).filter((p) => !p.pick?.length).flatMap((p) => (p.pick && blank ? split(p.section).map(({ v, sub }) => ({ ...p, section: v, sub })) : [p]))
+    .filter((p, i, a) => blank || !p.gap || a[i - 1]?.gid !== p.gid);
+  return all.map((p, n) => {
     const { section: s, scope, part, rep } = p;
     const who = part ? find(part) : null;
     const gap = p.pick ? `${typeName(s.who)} не вибрано` : p.gap ? 'Такого складника у виробі немає, розділ пропущено' : undefined;
     const at = s.k === 't' ? rows(f, scope, s).map((r) => rowScope(scope, r)) : [scope];
-    const refs = at.flatMap((sc) => s.f.filter((x) => !isNumber(s, x) && x.ty > 4).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
+    const refs = at.flatMap((sc) => s.f.filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
     const base = {
-      id: `${scope}.${s.id}`, index: p.index, part: part ?? '', who: s.who, refs, cols: s.k === 'f' ? s.sty + 1 : 1, gap,
-      title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), gap && typeName(s.who), s.t].filter(Boolean).join(': '),
+      id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, index: p.index, part: part ?? '', who: s.who, refs, cols: 1, gap,
+      title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), gap && typeName(s.who), p.title].filter(Boolean).join(': '),
     };
     if (gap && !blank) return base;
     if (s.k === 't') {
@@ -292,7 +299,7 @@ export interface Mention {
 }
 /** Скасовані й замінені протоколи не враховано; складник без жодного введеного значення теж. */
 export function mentions(r: Rec): Mention[] {
-  const from = r.e === 'item' ? protosWith(r.id) : usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p));
+  const from = [...new Set([...(r.e === 'item' ? protosWith(r.id) : []), ...usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p))])];
   return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
     const all = sections(p.f);
     return { p, secs: all.filter((s) => s.part === r.id && !s.gap), fields: [...new Set(all.flatMap((s) => s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`)))] };
