@@ -3,13 +3,16 @@ import { useState } from 'preact/hooks';
 import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
-import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Fields, type Thing, inputs } from './model.ts';
+import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Records, Sheet, signs } from './sheet.tsx';
 
 // ---- створення
+
+/** Значення з попереднього протоколу. Поле могли перенести в іншу секцію, тоді його впізнають за id. */
+const before = (p: Rec | undefined, s: Section, f: Field) => p?.f[key('0', s, f.id)] ?? p?.f[Object.keys(p.f).find((k) => k.startsWith('v.0.') && k.endsWith(`.${f.id}`)) ?? ''];
 
 /** Поля протоколу, які одразу дає шаблон: кроки, прив'язки, початкові значення. */
 export function fromTemplate(t: Rec, item: string): Fields {
@@ -25,7 +28,7 @@ export function fromTemplate(t: Rec, item: string): Fields {
       for (const f of s.f.flatMap(inputs)) {
         if (f.k) continue;
         const w = prefill(s, f);
-        const v = w === 1 ? (f.ty === 0 && f.v.trim() ? Number(f.v.replace(',', '.')) : f.v) : w === 2 ? prev?.f[key('0', s, f.id)] : null;
+        const v = w === 1 ? (f.ty === 0 && f.v.trim() ? Number(f.v.replace(',', '.')) : f.v) : w === 2 ? before(prev, s, f) : null;
         if (!filled(v)) continue;
         out[key('0', s, f.id)] = v;
         out[`pre.${f.id}`] = true;

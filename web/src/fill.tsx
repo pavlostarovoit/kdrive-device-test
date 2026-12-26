@@ -353,10 +353,10 @@ export function SectionFill({ ps, v }: { ps: Place[]; v: Vals }) {
 }
 
 /** Кроки з назвами: номер окремо лише допомагає рахувати. */
-export const Steps = ({ names, at, done, onPick }: { names: string[]; at: number; done?: boolean[]; onPick: (i: number) => void }) => (
+export const Steps = ({ names, at, done, over, onPick }: { names: string[]; at: number; done?: boolean[]; /** Крок, на який зараз перетягують секцію. */ over?: number; onPick: (i: number) => void }) => (
   <nav class="x-steps" aria-label="Кроки">
     {names.map((n, i) => (
-      <button type="button" key={i} aria-current={i === at ? 'step' : undefined} data-done={done?.[i] ? 'yes' : undefined} onClick={() => onPick(i)}>
+      <button type="button" key={i} aria-current={i === at ? 'step' : undefined} data-done={done?.[i] ? 'yes' : undefined} data-over={over === i ? 'yes' : undefined} onClick={() => onPick(i)}>
         <span>{i + 1}.</span> {n || 'Без назви'}{done?.[i] && <b aria-label="заповнено"> ✓</b>}
       </button>
     ))}

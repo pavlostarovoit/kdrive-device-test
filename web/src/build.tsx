@@ -8,6 +8,7 @@ import {
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
 import { Ask, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, ICONS, REC_ICON, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, Optional, useForm, go } from './ui.tsx';
+import { useDrag, type Drag } from './drag.ts';
 import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
 import { Chosen, RecPick, SectionFill, Steps } from './fill.tsx';
 import { Sheet } from './sheet.tsx';
@@ -139,8 +140,9 @@ const Presets = ({ s, f, edit }: { s: Section; f: Fields; edit: (fn: (y: Section
 const COLUMN: Section = { id: 'column', k: 't', t: '', sty: 0, o: '', who: '', f: [] };
 
 /** Поле в списку: рядок із назвою, після натискання — налаштування. У секції протоколу поле може бути й таблицею, фото чи рішенням. */
-function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, onDel, types = FIELD_TYPES, links_ = {} }: {
+function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, onDel, types = FIELD_TYPES, links_ = {}, grip, lift }: {
   s: Section; x: Field; first: boolean; last: boolean; open: boolean; onOpen: () => void; types?: string[]; /** Поля шаблону: з його прив'язок вибирають насамперед. */ links_?: Fields;
+  /** Ручка для перетягування і вибір місця без перетягування. */ grip?: ComponentChildren; /** Позначки перетягування. */ lift?: Record<string, string | undefined>;
   edit: (fn: (y: Field) => void) => void; onMove: (n: number) => void; onCopy: () => void; onDel: () => void;
 }) {
   const [col, setCol] = useState('');
@@ -189,7 +191,8 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
     z.p = isMoment(z) && prefills(s, z).includes(3) ? 3 : prefill(s, z);
   });
   return (
-    <div>
+    <div {...lift}>
+      {grip}
       <button type="button" class="b-fr" aria-expanded={open} onClick={onOpen}><Icon d={ICON[type]} size={18} /><span>{x.n.trim() || (x.k === 'r' ? x.v.trim().slice(0, 60) || 'Довідковий текст' : 'Без назви')}</span><span>{typeName_}</span>{!open && sum && <small>{sum}</small>}<Icon d={DOWN} /></button>
       {open && (
         <div class="b-fe">
@@ -358,6 +361,90 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
     set('body', next);
   };
   const inStep = (fn: (s: Section[]) => void) => edit((x) => fn(x.steps[si].s));
+  /** Переносить секцію в кінець іншого кроку й показує її там. */
+  const toOther = (sec: string, to: number) => {
+    const j = st.s.findIndex((s) => s.id === sec);
+    if (j < 0 || to === si || !b.steps[to]) return;
+    edit((x) => { x.steps[to].s.push(...x.steps[si].s.splice(j, 1)); });
+    toStep(to);
+    setSeek(sec);
+  };
+  /** Переносить поле в секцію будь-якого кроку; без `gap` — у кінець. */
+  const putField = (fid: string, to: string, gap?: number) => {
+    const from = st.s.find((s) => s.f.some((x) => x.id === fid));
+    const step = b.steps.findIndex((x) => x.s.some((s) => s.id === to));
+    if (!from || step < 0) return;
+    const i = from.f.findIndex((x) => x.id === fid);
+    const n = gap == null ? Infinity : gap - (from.id === to && gap > i ? 1 : 0);
+    if (from.id !== to || n !== i) edit((x) => {
+      const [y] = x.steps[si].s.find((s) => s.id === from.id)!.f.splice(i, 1);
+      x.steps[step].s.find((s) => s.id === to)!.f.splice(n, 0, y);
+    });
+    if (step !== si) toStep(step);
+    setShut((a) => a.filter((x) => x !== to));
+    setSeek(fid);
+  };
+  const dropField = (d: Drag) => {
+    if (d.step < 0) return putField(d.id, d.sec, d.gap);
+    const last = b.steps[d.step].s.at(-1);
+    if (last) return putField(d.id, last.id);
+    // У кроці ще немає секцій: поле отримує нову.
+    const s = section('m', 'Секція 1');
+    edit((x) => {
+      const from = x.steps[si].s.find((y) => y.f.some((z) => z.id === d.id))!;
+      s.f = from.f.splice(from.f.findIndex((z) => z.id === d.id), 1);
+      x.steps[d.step].s.push(s);
+    });
+    toStep(d.step);
+    setSeek(d.id);
+  };
+  const { drag, root, ghost, down, moved } = useDrag(si, (d) => {
+    if (d.kind === 'fld') return dropField(d);
+    if (d.step >= 0) return toOther(d.id, d.step);
+    const j = st.s.findIndex((s) => s.id === d.id);
+    const n = d.gap - (d.gap > j ? 1 : 0) - j;
+    if (n) inStep((y) => move(y, j, n));
+    setSeek(d.id);
+  });
+  /** Секція або поле, яке щойно перенесли: його треба показати на екрані. */
+  const [seek, setSeek] = useState('');
+  useEffect(() => {
+    if (!seek) return;
+    const e = root.current?.querySelector<HTMLElement>(`[data-sec="${seek}"],[data-fld="${seek}"]`);
+    e?.scrollIntoView({ block: 'nearest' });
+    e?.querySelector<HTMLElement>('.b-grip')?.focus({ preventScroll: true });
+    setSeek('');
+  }, [seek]);
+  const all = b.steps.flatMap((x, i) => x.s.map((s) => ({ v: s.id, name: `${b.steps.length > 1 ? `${i + 1}. ${x.t || 'Без назви'}: ` : ''}${s.t || 'Без назви'}` })));
+  const fieldGrip = (s: Section, j: number, x: Field, n: number) => (all.length < 2 && s.f.length < 2 && b.steps.length < 2 ? null : (
+    <>
+      <button type="button" class="b-i b-grip" aria-label={`Перемістити поле ${x.n || s.t}`} title="Перетягніть поле або натисніть, щоб вибрати секцію" onPointerDown={down(x.id, 'fld')}
+        onClick={() => { if (!moved.current && all.length > 1) setAsk(ask === `to${x.id}` ? '' : `to${x.id}`); moved.current = false; }}
+        onKeyDown={(e) => {
+          const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+          if (!d) return;
+          e.preventDefault();
+          // З краю секції поле переходить у сусідню.
+          if (s.f[n + d]) putField(x.id, s.id, d < 0 ? n - 1 : n + 2);
+          else if (st.s[j + d]) putField(x.id, st.s[j + d].id, d < 0 ? undefined : 0);
+        }}><Icon d={ACT.drag} size={18} /></button>
+      {ask === `to${x.id}` && <div class="n-f b-to"><span>Перенести в секцію</span><Chips label="Перенести в секцію" value="" opts={all.filter((y) => y.v !== s.id)} onPick={(v) => putField(x.id, v)} /></div>}
+    </>
+  ));
+  /** Лінія, що показує місце серед `len` рядків. */
+  const mark = (i: number, len: number) => (!drag || drag.step >= 0 ? undefined : drag.gap === i ? 'up' : drag.gap === len && i === len - 1 ? 'low' : undefined);
+  const grip = (s: Section, j: number) => (
+    <button type="button" class="b-i b-grip" aria-label={`Перемістити секцію ${s.t}`} title="Перетягніть секцію або натисніть, щоб вибрати крок" onPointerDown={down(s.id)}
+      onClick={() => { if (!moved.current && b.steps.length > 1) setAsk(ask === `to${s.id}` ? '' : `to${s.id}`); moved.current = false; }}
+      onKeyDown={(e) => {
+        const n = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        const to = { ArrowLeft: si - 1, ArrowRight: si + 1 }[e.key];
+        if (n == null && to == null) return;
+        e.preventDefault();
+        if (to != null) toOther(s.id, to);
+        else if (st.s[j + n!]) { inStep((y) => move(y, j, n!)); setSeek(s.id); }
+      }}><Icon d={ACT.drag} size={20} /></button>
+  );
   const dropStep = () => { edit((x) => x.steps.splice(si, 1)); toStep(Math.max(0, si - 1)); };
   const takeSteps = (t: Rec) => { edit((x) => { x.steps = structuredClone(mixed(t.f.body as Body).steps); }); toStep(0); setTab(2); };
   const save = async () => {
@@ -396,7 +483,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
   ) : (
     <>
       <section class="b-c b-step">
-        <div class="b-sts">{b.steps.length > 1 ? <Steps names={b.steps.map((s) => s.t)} at={si} onPick={toStep} /> : <span class="b-lv">Єдиний крок</span>}
+        <div class="b-sts">{b.steps.length > 1 ? <Steps names={b.steps.map((s) => s.t)} at={si} over={drag?.step} onPick={toStep} /> : <span class="b-lv">Єдиний крок</span>}
           <Link onClick={() => { edit((x) => x.steps.push(newStep(`Крок ${b.steps.length + 1}`, []))); toStep(b.steps.length); }}>+ Крок</Link></div>
         {b.steps.length > 1 && <span class="b-lv">Крок {si + 1} з {b.steps.length}</span>}
         <div class="b-r"><input class="b-in" type="text" autocomplete="off" aria-label="Назва кроку" placeholder="Назва кроку" value={st.t} onInput={(e) => { const v = e.currentTarget.value; edit((x) => { x.steps[si].t = v; }); }} />
@@ -405,17 +492,18 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
       </section>
       {st.s.length > 1 && <div class="b-all"><span>Секцій: {st.s.length}</span><Link onClick={() => setShut(st.s.every((s) => shut.includes(s.id)) ? [] : st.s.map((s) => s.id))}>{st.s.every((s) => shut.includes(s.id)) ? 'Розгорнути секції' : 'Згорнути секції'}</Link></div>}
       {st.s.map((s, j) => {
-        const hid = shut.includes(s.id);
+        const hid = drag?.kind === 'sec' || shut.includes(s.id);
         const near = [...new Set([...((get('type', f.type ?? '')?.f.kids ?? []) as string[]), ...(s.who ? [s.who] : []), ...(open === `who${s.id}` || !f.type ? typeOpts.map((t) => t.v) : [])])].filter((t) => t !== f.type && get('type', t) && (isItem || t === s.who));
         return (
-          <section class="b-c b-sec" key={s.id}>
+          <section class="b-c b-sec" key={s.id} data-sec={s.id} data-drag={drag?.id === s.id ? 'yes' : undefined} data-drop={drag?.kind === 'sec' ? mark(j, st.s.length) : undefined} data-into={drag?.kind === 'fld' && drag.sec === s.id && drag.step < 0 ? 'yes' : undefined}>
             <button type="button" class="b-lv" aria-expanded={!hid} aria-label={`${s.t || 'Без назви'}: ${hid ? 'розгорнути' : 'згорнути'}`} onClick={() => setShut(hid ? shut.filter((x) => x !== s.id) : [...shut, s.id])}><Icon d={DOWN} />Секція {j + 1} з {st.s.length}{hid && `, полів: ${s.f.length}`}</button>
-            <div class="b-r b-hd"><input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }); }} />
+            <div class="b-r b-hd">{(st.s.length > 1 || b.steps.length > 1) && grip(s, j)}<input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }); }} />
               <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Копіювати секцію" onClick={() => inStep((y) => y.splice(j + 1, 0, copySection(y[j])))}>⧉</Ib><Ib name="Видалити секцію" onClick={() => (s.f.length ? setAsk(s.id) : inStep((y) => y.splice(j, 1)))}>✕</Ib></div>
+            {ask === `to${s.id}` && <div class="n-f"><span>Перенести в крок</span><Chips label="Перенести в крок" value="" opts={b.steps.map((x, i) => ({ v: String(i), name: `${i + 1}. ${x.t || 'Без назви'}` })).filter((x) => x.v !== String(si))} onPick={(v) => toOther(s.id, +v)} /></div>}
             {ask === s.id && <Ask text={`Видалити «${s.t || 'Без назви'}» з усіма полями? Повернути їх не можна.`} yes="Видалити секцію" onYes={() => inStep((y) => y.splice(j, 1))} onNo={() => setAsk('')} />}
             {!hid && <>
             {s.f.length > 0 && <div class="b-fl">{s.f.map((x, n) => (
-              <FieldEditor key={x.id} s={s} x={x} links_={{ ...f, body: undefined }} first={!n} last={n === s.f.length - 1} open={open === x.id} onOpen={() => setOpen(open === x.id ? '' : x.id)}
+              <FieldEditor key={x.id} s={s} x={x} links_={{ ...f, body: undefined }} first={!n} last={n === s.f.length - 1} open={open === x.id && !drag} grip={fieldGrip(s, j, x, n)} lift={{ 'data-fld': x.id, 'data-drag': drag?.id === x.id ? 'yes' : undefined, 'data-drop': drag?.kind === 'fld' && drag.sec === s.id ? mark(n, s.f.length) : undefined }} onOpen={() => setOpen(open === x.id ? '' : x.id)}
                 edit={(fn) => inStep((y) => fn(y[j].f[n]))} onMove={(d) => inStep((y) => move(y[j].f, n, d))} onDel={() => inStep((y) => y[j].f.splice(n, 1))}
                 onCopy={() => { const c = copyField(x); inStep((y) => y[j].f.splice(n + 1, 0, c)); setOpen(c.id); }} />
             ))}</div>}
@@ -440,8 +528,9 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
       <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? 'Новий шаблон' : `Редагувати ${f.name || 'шаблон'}`}</h1><p>{form.auto ? 'Чернетка' : `Після збереження буде редакція ${(f.rev ?? 1) + 1}. Наявні протоколи не зміняться.`}</p></div></div>
         <div class="a-tb" role="group" aria-label="Частини шаблону">{tabs.map((n, i) => <button type="button" key={n} class={i === 3 ? 'b-nar' : ''} aria-current={tab === i} onClick={() => setTab(i)}>{n}</button>)}</div></div>
       <div class="b-t">
-        <div class="b-g" data-hide={tab === 3 ? 'yes' : 'no'}>
+        <div class="b-g" ref={root} data-hide={tab === 3 ? 'yes' : 'no'} data-drag={drag ? 'yes' : undefined}>
           {editor}
+          {drag && <div class="b-ghost" ref={ghost}>{(drag.kind === 'sec' ? st.s.find((s) => s.id === drag.id)?.t : st.s.flatMap((s) => s.f).find((x) => x.id === drag.id)?.n) || 'Без назви'}{drag.step >= 0 && `: у крок ${drag.step + 1}`}</div>}
           {bad.length > 0 && <div class="n-note" role="alert"><p>Виправте перед збереженням:</p><ul class="x-miss">{bad.slice(0, 12).map((p) => <li key={p.text}><Link onClick={() => { setTab(p.step === undefined ? 0 : 2); if (p.step !== undefined) setAt(p.step); setOpen(p.field ?? ''); }}>{p.text}</Link></li>)}</ul></div>}
         </div>
         <div class="b-g b-pv" data-hide={tab === 3 ? 'no' : 'yes'}><div class="b-in2">
