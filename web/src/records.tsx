@@ -1,0 +1,433 @@
+/** Списки, сторінки й форми виробів, матеріалів, обладнання. */
+import type * as preact from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { all, every, freeNumber, get, history, live, remove, restore, save, useStore, type Rec } from './store.ts';
+import {
+  byOrder, card, day, deepParts, itemState, links, matches, numberTaken, parentOf, partsOf, personName, protosOf, protosWith, sections, titleOf,
+  typeName, types, usedIn, works, workName, type Card,
+} from './domain.ts';
+import { type Coded, type Entity, type Fields } from './model.ts';
+import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, go, Head, Kv, Link, LinkBox, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { hlcTime } from '../../core/src/index.ts';
+import { newProto, startRevision } from './proto.tsx';
+
+// ---- дії, спільні для всіх записів
+
+const NAMES: Partial<Record<Entity, string>> = { item: 'Виріб', proto: 'Протокол', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння', person: 'Людину', type: 'Тип', work: 'Вид робіт' };
+
+export interface Actions {
+  menu: { name: string; go: () => void; del?: boolean }[];
+  /** Підтвердження або стан запису: в архіві, видалено. */
+  notice: preact.ComponentChildren;
+  edit: (() => void) | null;
+}
+
+/** Редагувати, архівувати, видалити, повернути: однаково в таблиці й на сторінці запису. */
+export function useActions(r: Rec | null, page = false): Actions {
+  const [ask, setAsk] = useState(false);
+  if (!r) return { menu: [], notice: null, edit: null };
+  const state = r.f.state ?? 'draft';
+  const signed = r.e === 'proto' && !r.f.draft;
+  const locked = r.e === 'proto' && ['replaced', 'cancelled'].includes(state);
+  const name = titleOf(r);
+  const edit = r.deleted || r.f.archived || locked ? null : () => (r.e === 'proto' && !r.f.draft ? void startRevision(r) : go(pathOf(r, '/edit')));
+  const menu: Actions['menu'] = [];
+  if (r.deleted) menu.push({ name: 'Відновити', go: () => void restore(r) });
+  else {
+    if (!page && r.e === 'proto' && r.f.body) menu.push({ name: 'Переглянути', go: () => go(pathOf(r)) });
+    if (!page && edit) menu.push({ name: r.e === 'proto' && !r.f.draft ? 'Нова редакція' : 'Редагувати', go: edit });
+    if (r.f.archived) menu.push({ name: 'Повернути з архіву', go: () => void save(r.e, r.id, { archived: false }) });
+    else if (!r.f.draft) menu.push({ name: 'Архівувати', go: () => void save(r.e, r.id, { archived: true }) });
+    if (!(signed && state === 'cancelled')) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk(true), del: true });
+  }
+  const used = r.e === 'item' ? protosOf(r.id).length : r.e === 'lot' || r.e === 'tool' ? usedIn(r.id).length : 0;
+  const notice = ask ? (
+    <Ask
+      text={signed ? `Скасувати протокол ${name}? Підписаний протокол не видаляють: він лишиться в списку зі станом «Скасовано» й причиною.` : `${r.f.draft ? 'Видалити чернетку' : 'Видалити'} ${name}? ${used ? `Запис використано в інших: ${used}. Вони лишаться. ` : ''}Відновити можна через фільтр «Видалені».`}
+      yes={signed ? 'Скасувати протокол' : 'Видалити'} no="Не змінювати" why={signed ? 'Причина скасування' : undefined}
+      onYes={(why) => {
+        setAsk(false);
+        void (signed ? save(r.e, r.id, { state: 'cancelled', cancel: why }) : remove(r));
+        if (page && !signed) back(`/${pathOf(r).split('/')[1]}`);
+      }}
+      onNo={() => setAsk(false)}
+    />
+  ) : page && r.deleted ? (
+    <div class="n-note"><p>{NAMES[r.e]} видалено.</p><div class="a-cs"><Btn second onClick={() => void restore(r)}>Відновити</Btn></div></div>
+  ) : page && r.f.archived ? (
+    <div class="n-note"><p>Запис в архіві: його не пропонують для вибору.</p><div class="a-cs"><Btn second onClick={() => void save(r.e, r.id, { archived: false })}>Повернути з архіву</Btn></div></div>
+  ) : null;
+  return { menu, notice, edit };
+}
+
+// ---- списки
+
+const SHOW = [['', 'Усі'], ['draft', 'Чернетки'], ['arch', 'Архів'], ['gone', 'Видалені']].map(([v, name]) => ({ v, name }));
+interface ListDef {
+  e: Entity;
+  title: string;
+  add: string;
+  cols: string[];
+  cells: (r: Rec, c: Card) => string[];
+  drops?: { k: string; label: string; opts: () => { v: string; name: string }[] }[];
+  more?: preact.ComponentChildren;
+}
+const named = (rs: Rec[]) => rs.map((r) => ({ v: r.id, name: r.f.name as string }));
+export const LISTS: Record<string, ListDef> = {
+  items: { e: 'item', title: 'Вироби', add: '+ Новий виріб', cols: ['Номер', 'Тип', 'Опис', 'Креслення', 'Стан'], cells: (r) => [typeName(r.f.type), r.f.note, r.f.drawing], drops: [{ k: 'type', label: 'Усі типи', opts: () => named(types()) }] },
+  protos: {
+    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', cols: ['Номер', 'Вид робіт', 'Виріб', 'Дата', 'Стан'],
+    cells: (r) => [workName(r.f.kind), get('item', r.f.item ?? '')?.f.num, r.f.at ? day(r.f.at) : ''], drops: [{ k: 'kind', label: 'Усі види робіт', opts: () => named(works()) }],
+  },
+  lots: { e: 'lot', title: 'Матеріали', add: '+ Новий матеріал', cols: ['Номер', 'Назва', 'Постачальник', 'Партія', 'Стан'], cells: (r) => [r.f.name, r.f.maker, r.f.batch] },
+  tools: { e: 'tool', title: 'Обладнання', add: '+ Нове обладнання', cols: ['Номер', 'Назва', 'Вид', 'Заводський №', 'Стан'], cells: (r) => [r.f.name, r.f.sort, r.f.serial] },
+  tpls: { e: 'tpl', title: 'Шаблони протоколів', add: '+ Новий шаблон', cols: ['Назва', 'Вид робіт', 'Тип виробу', 'Редакція', 'Стан'], cells: (r) => [workName(r.f.kind), r.f.type ? typeName(r.f.type) : 'Усі', String(r.f.rev ?? 1)], drops: [{ k: 'kind', label: 'Усі види робіт', opts: () => named(works()) }] },
+  cmp: { e: 'cmp', title: 'Порівняння', add: '+ Нове порівняння', cols: ['Назва', 'Тип виробу', 'Вироби', 'Стан'], cells: (r) => [typeName(r.f.type), (r.f.items ?? []).map((i: string) => get('item', i)?.f.num ?? '?').join(', ')] },
+};
+
+const kept: Record<string, { q: string; show: string; drop: Record<string, string> }> = {};
+
+function Row({ r, def, wide }: { r: Rec; def: ListDef; wide: boolean }) {
+  const a = useActions(r);
+  const c = card(r);
+  const open = () => go(r.f.draft && !(r.e === 'proto' && r.f.back) ? pathOf(r, '/edit') : pathOf(r));
+  const state = r.deleted ? { text: 'Видалено', tone: '' as const } : c.state;
+  const menu = <Menu plain label={`Дії: ${c.title}`} items={a.menu} />;
+  if (!wide) {
+    return (
+      <>
+        <div class="a-rw"><button type="button" class="a-row" onClick={r.deleted ? undefined : open}><Thumb c={c} /><CardText c={c} /><Chip s={state} /></button>{menu}</div>
+        {a.notice && <div class="a-ask">{a.notice}</div>}
+      </>
+    );
+  }
+  return (
+    <>
+      <tr>
+        <th scope="row"><div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}</div></th>
+        {def.cells(r, c).map((x, i) => <td key={i}>{x}</td>)}
+        <td><Chip s={state} /></td>
+        <td class="a-tm">{menu}</td>
+      </tr>
+      {a.notice && <tr><td class="a-ask" colSpan={def.cols.length + 1}>{a.notice}</td></tr>}
+    </>
+  );
+}
+
+export function List({ page, wide }: { page: string; wide: boolean }) {
+  useStore();
+  const def = LISTS[page];
+  const [st, set] = useState(kept[page] ?? { q: '', show: '', drop: {} });
+  const put = (x: Partial<typeof st>) => set((kept[page] = { ...st, ...x }));
+  const pool = every(def.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
+  const rows = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => !v || r.f[k] === v)).map((r) => ({ r, c: card(r) }))
+    .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => (b.r.f.at ?? 0) - (a.r.f.at ?? 0) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
+  const none = !all(def.e).length;
+  return (
+    <>
+      <div class="a-hd">
+        <div class="a-tt"><h1>{def.title}</h1><Btn onClick={() => go(newPath(def.e))}>{def.add}</Btn></div>
+        <div class="a-flt">
+          <input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
+          {def.drops?.map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
+          <Chips label="Стан" opts={SHOW} value={st.show} onPick={(show) => put({ show })} />
+        </div>
+      </div>
+      {rows.length > 0 && (wide
+        ? <div class="a-box"><table class="a-t"><thead><tr>{def.cols.map((h) => <th scope="col" key={h}>{h}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{rows.map((r) => <Row key={r.id} r={r} def={def} wide />)}</tbody></table></div>
+        : <div class="a-box">{rows.map((r) => <Row key={r.id} r={r} def={def} wide={false} />)}</div>)}
+      {!rows.length && (none && !st.show
+        ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший або додайте умовний приклад у «Налаштуваннях», вкладка «Захист даних».' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
+        : <><p>Нічого не знайдено.</p>{(st.q || st.show || Object.values(st.drop).some(Boolean)) && <Link onClick={() => put({ q: '', show: '', drop: {} })}>Прибрати пошук і фільтри</Link>}</>)}
+    </>
+  );
+}
+
+// ---- історія
+
+const FIELD: Record<string, string> = { num: 'Номер', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', photos: 'Фото', name: 'Назва', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', sort: 'Вид', serial: 'Заводський №', url: 'Посилання', kind: 'Вид робіт', state: 'Стан', archived: 'Архів', body: 'Кроки й поля', item: 'Виріб' };
+export function History({ r, v }: { r: Rec; v: number }) {
+  const [rows, set] = useState<[string, string][]>([]);
+  useEffect(() => {
+    void history(r).then((h) => {
+      const out: [string, string][] = [];
+      for (const c of h) {
+        const what = c.field === '_deleted' ? (c.value ? 'Видалено' : 'Відновлено') : c.field === 'archived' ? (c.value ? 'В архів' : 'З архіву') : c.field.startsWith('part.') ? 'Складники' : c.field.startsWith('link.') ? 'Прив\'язки' : FIELD[c.field];
+        if (!what) continue;
+        const at = hlcTime(c.hlc);
+        const key = `${day(at)}, ${new Date(at).toTimeString().slice(0, 5)}`;
+        const line = `${what}`;
+        const who = personName(c.by ?? '');
+        const last = out.at(-1);
+        const k = `${key}${who ? `, ${who}` : ''}`;
+        if (last && last[0] === k) {
+          if (!last[1].split(', ').includes(line)) last[1] += `, ${line}`;
+        } else out.push([k, line]);
+      }
+      set(out);
+    });
+  }, [r.id, v]);
+  return <Sec title="Історія"><div class="a-box">{rows.slice(0, 30).map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b}</strong></div>)}{!rows.length && <Empty>Змін ще немає</Empty>}</div></Sec>;
+}
+
+// ---- виріб
+
+export function ItemPage({ id }: { id: string }) {
+  const v = useStore();
+  const r = get('item', id);
+  const a = useActions(r, true);
+  if (!r) return <Missing />;
+  const f = r.f;
+  const st = itemState(r);
+  const up = parentOf(id);
+  const own = protosOf(id);
+  const inside = protosWith(id);
+  const uses = links(f);
+  const through = [...new Set([...own, ...inside].flatMap((p) => links(p.f)))].filter((x) => !uses.includes(x));
+  return (
+    <>
+      <Head title={titleOf(r)} sub={typeName(f.type) || 'Тип не вказано'} photos={f.photos} below={<>{st.why && <p>{st.why}</p>}{a.notice}</>}>
+        <Chip s={st} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
+      </Head>
+      <div class="a-two">
+        <div class="a-g">
+          {inside.length > 0 && (
+            <Sec title="Перевірено у складі збірки" hit>
+              {inside.map((p) => (
+                <div class="a-box" key={p.id}>
+                  <RecRow r={p} onClick={() => go(`${pathOf(p)}?part=${id}`)} />
+                  {sections(p.f).filter((s) => s.part === id).flatMap((s) => [
+                    ...(s.cells ?? []).map((c) => [c.name, c.value, c.bad] as const),
+                    ...(s.table?.head[2] === 'Факт' ? s.table.rows.map((x) => [x[0].text, `${x[2].text} (${x[1].text})`, x[2].bad] as const) : []),
+                    ...(s.opts ?? []).filter((o) => o.on).map((o) => ['Рішення', o.name, false] as const),
+                    ...(s.text ? [['Примітка', s.text, false] as const] : []),
+                  ]).map(([d, t, bad], i) => <div class="a-kv" key={i}><span>{d}</span><strong class={bad ? 'n-e' : ''}>{t || 'Не заповнено'}</strong></div>)}
+                </div>
+              ))}
+            </Sec>
+          )}
+          <Sec title="Дані"><Kv rows={[['Тип', typeName(f.type)], ['Опис', f.note], ['Креслення', f.drawing], ['Ревізія', f.rev], ['Створено', f.at && day(f.at)]]} /></Sec>
+          <Sec title="Складники">
+            <div class="a-box">
+              {partsOf(f).map((p) => {
+                const x = get('item', p.item);
+                return x ? <RecRow key={p.slot} r={x} onClick={() => go(pathOf(x))} extra={!protosOf(x.id).length && !protosWith(x.id).length && <span data-bad="bad">Встановлено без протоколу</span>} />
+                  : <div class="a-row" key={p.slot}><span class="a-rt"><span>{typeName(p.type)}</span><strong>Не встановлено</strong></span></div>;
+              })}
+              {!partsOf(f).length && <Empty>Складників немає</Empty>}
+            </div>
+          </Sec>
+          {up && <Sec title="Встановлено у"><div class="a-box"><RecRow r={up} onClick={() => go(pathOf(up))} /></div></Sec>}
+        </div>
+        <div class="a-g">
+          <Sec title="Протоколи" action={a.edit && !f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}>
+            <div class="a-box">{own.map((p) => <RecRow key={p.id} r={p} onClick={() => go(pathOf(p, p.f.draft && !p.f.back ? '/edit' : ''))} />)}{!own.length && <Empty>Протоколів ще немає</Empty>}</div>
+          </Sec>
+          <LinkBox f={f} set={() => {}} fixed />
+          {through.length > 0 && <Sec title="Використано в протоколах"><div class="a-box">{through.map((x) => get('lot', x) ?? get('tool', x)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
+          <History r={r} v={v} />
+        </div>
+      </div>
+    </>
+  );
+}
+export const Missing = () => <div class="a-hd"><div><h1>Запису немає</h1><p>Можливо, його ще не отримано з іншого пристрою.</p></div></div>;
+
+/** Номер надається сам за правилом; після ручної зміни більше не перераховується. */
+export function useNumber(form: Form, e: Coded, id: string) {
+  const { f } = form;
+  const own = !!f.numOwn;
+  return {
+    value: f.num ?? '',
+    set: (v: string) => {
+      form.set('num', v);
+      form.set('numOwn', true);
+    },
+    /** Після зміни типу номер іде за новою позначкою, якщо його не вводили вручну. */
+    follow: (m: string) => {
+      if (form.auto && !own) form.set('num', freeNumber(e, m, id));
+    },
+    note: numberTaken({ e, id }, f.num ?? '') ? 'Такий номер уже є.' : form.auto && !own ? 'Надано за правилом, можна змінити.' : '',
+    bad: numberTaken({ e, id }, f.num ?? ''),
+  };
+}
+
+export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) {
+  const v = useStore();
+  const form = useForm('item', id, () => ({ type: query.get('type') ?? '', num: freeNumber('item', get('type', query.get('type') ?? '')?.f.mark, id), note: '', drawing: '', rev: '', photos: [] }), v);
+  const { f, set } = form;
+  const kind = get('type', f.type);
+  const n = useNumber(form, 'item', id);
+  const [slot, setSlot] = useState('');
+  const [newType, setNewType] = useState<string | null>(null);
+  const [plan, setPlan] = useState(false);
+  const parts = partsOf(f);
+  const busy = new Set(all('item').filter((r) => r.id !== id).flatMap((r) => partsOf(r.f).map((p) => p.item)));
+  // Виріб не може містити себе ані безпосередньо, ані через складник.
+  const free = (type?: string) => live('item').filter((r) => r.id !== id && !busy.has(r.id) && !parts.some((p) => p.item === r.id) && (!type || r.f.type === type) && !deepParts(r.f).some((p) => p.id === id));
+  const pickType = (t: string) => {
+    set('type', t);
+    n.follow(get('type', t)?.f.mark ?? '');
+  };
+  const typical = ((kind?.f.kids ?? []) as string[]).filter((t) => !parts.some((p) => p.type === t) && get('type', t));
+  const own = protosOf(id);
+  const plans = (f.plans ?? []) as string[];
+  const save1 = async () => {
+    const ids = plans.map((tpl) => ({ tpl, id: crypto.randomUUID() }));
+    if (!(await form.finish({ plans: [] }))) return;
+    for (const p of ids) await newProto(p.id, id, p.tpl);
+    go(pathOf({ e: 'item', id }));
+  };
+  return (
+    <>
+      <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? 'Новий виріб' : `Редагувати ${f.num || 'виріб'}`}</h1></div>{form.auto && !form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>
+      <div class="a-two">
+        <div class="a-g">
+          <Sec title="Дані">
+            <div class="a-box a-pad">
+              <div class="n-f"><span>Тип виробу</span>
+                <Chips clear label="Тип виробу" value={f.type ?? ''} opts={types().map((t) => ({ v: t.id, name: t.f.name }))} onPick={pickType} />
+                {newType === null ? <Link onClick={() => setNewType('')}>+ Новий тип</Link> : (
+                  <div class="a-cs"><input class="a-find" type="text" aria-label="Назва нового типу" placeholder="Назва нового типу" value={newType} onInput={(e) => setNewType(e.currentTarget.value)} />
+                    <Btn second off={!newType.trim()} onClick={() => { const t = crypto.randomUUID(); void addType(newType.trim(), t).then(() => pickType(t)); setNewType(null); }}>Додати тип</Btn></div>
+                )}
+              </div>
+              <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
+              <Text name="Опис" value={f.note ?? ''} onInput={(x) => set('note', x)} area />
+              <div class="n-two"><Text name="Креслення" value={f.drawing ?? ''} onInput={(x) => set('drawing', x)} /><Text name="Ревізія" value={f.rev ?? ''} onInput={(x) => set('rev', x)} /></div>
+            </div>
+          </Sec>
+          <Sec title="Фото"><div class="a-box a-pad"><Photos main value={f.photos ?? []} onChange={(x) => set('photos', x)} /></div></Sec>
+          <Sec title="Складники" action={<Link onClick={() => setSlot(slot === 'new' ? '' : 'new')}>{slot === 'new' ? 'Готово' : '+ Додати'}</Link>}>
+            <div class="a-box">
+              {slot === 'new' && (
+                <div class="a-pad x-line">
+                  <p>Місце для складника такого типу:</p>
+                  <Chips label="Тип складника" value="" opts={types().map((t) => ({ v: t.id, name: t.f.name }))} onPick={(t) => set(`part.${crypto.randomUUID()}`, { t, i: '' })} />
+                  <p>Або одразу наявний виріб:</p>
+                  <Picker label="Наявні вироби" from={free()} onPick={(r) => set(`part.${crypto.randomUUID()}`, { t: r.f.type ?? '', i: r.id })} empty="Вільних виробів немає." />
+                </div>
+              )}
+              {parts.map((p) => {
+                const x = get('item', p.item);
+                const k = `part.${p.slot}`;
+                return (
+                  <div class="x-line" key={p.slot}>
+                    <div class="a-row">
+                      {x && <Thumb c={card(x)} />}
+                      <span class="a-rt"><span>{typeName(p.type) || 'Без типу'}</span><strong>{x ? titleOf(x) : 'Не вибрано'}</strong>{x?.f.note && <span>{x.f.note}</span>}</span>
+                      <span class="a-act"><Link onClick={() => (x ? set(k, { t: p.type, i: '' }) : setSlot(slot === p.slot ? '' : p.slot))}>{x ? 'Зняти' : slot === p.slot ? 'Готово' : 'Вибрати'}</Link><Link onClick={() => set(k, null)}>Прибрати</Link></span>
+                    </div>
+                    {slot === p.slot && !x && <div class="a-pad"><Picker label="Вироби для цього місця" from={free(p.type)} onPick={(r) => { set(k, { t: p.type, i: r.id }); setSlot(''); }} empty="Вільних виробів цього типу немає." /></div>}
+                  </div>
+                );
+              })}
+              {!parts.length && <Empty>Складників немає</Empty>}
+              {typical.length > 0 && <div class="a-pad x-top"><Link onClick={() => typical.forEach((t) => set(`part.${crypto.randomUUID()}`, { t, i: '' }))}>Додати типові: {typical.map(typeName).join(', ')}</Link></div>}
+            </div>
+          </Sec>
+        </div>
+        <div class="a-g">
+          <Sec title="Протоколи" action={<Link onClick={() => setPlan(!plan)}>{plan ? 'Готово' : '+ Додати'}</Link>}>
+            <div class="a-box">
+              {plan && (
+                <div class="a-pad x-line">
+                  <p>Новий протокол за шаблоном. Його можна заповнити після збереження виробу:</p>
+                  <Picker label="Шаблони" from={tplsFor('', f.type)} onPick={(t) => set('plans', [...plans, t.id])} empty="Шаблонів для цього типу немає." />
+                </div>
+              )}
+              {plans.map((t, i) => <div class="a-row" key={i}><span class="a-rt"><strong>{get('tpl', t)?.f.name}</strong><span>Буде створено після збереження</span></span><Link onClick={() => set('plans', plans.filter((_, j) => j !== i))}>Прибрати</Link></div>)}
+              {own.map((p) => <RecRow key={p.id} r={p} action={p.f.draft && <Link onClick={() => void save('proto', p.id, { item: '' })}>Відв'язати</Link>} />)}
+              {!own.length && !plans.length && <Empty>Протоколів ще немає</Empty>}
+            </div>
+          </Sec>
+          <LinkBox f={f} set={set} canNew={form.auto} />
+        </div>
+      </div>
+      <Bar form={form} go={form.auto ? 'Створити виріб' : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : ''} onSave={() => void save1()} onQuit={() => { if (!form.auto) form.drop(); back('/items'); }} />
+    </>
+  );
+}
+
+export async function addType(name: string, id = crypto.randomUUID()): Promise<void> {
+  const words = name.split(/\s+/);
+  const base = (words.length > 1 ? words.map((w) => w[0]).join('') : name.slice(0, 2)).toUpperCase();
+  const used = new Set(all('type').map((t) => t.f.mark));
+  let mark = base;
+  for (let i = 2; used.has(mark); i++) mark = `${base}${i}`;
+  await save('type', id, { name, mark, kids: [], ord: all('type').length + 1 });
+}
+/** Чинні шаблони для виду робіт і типу виробу; без виду — усі. */
+export const tplsFor = (kind: string, type: string): Rec[] => live('tpl').filter((t) => (!kind || t.f.kind === kind) && (!t.f.type || t.f.type === type)).sort(byOrder);
+
+// ---- матеріал і обладнання
+
+const URL_OK = /^https?:\/\/\S+$/i;
+const host = (u: string) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return u;
+  }
+};
+interface Kind {
+  one: string;
+  add: string;
+  save: string;
+  fields: [string, string, boolean?][];
+}
+const KINDS: Record<'lot' | 'tool', Kind> = {
+  lot: { one: 'Матеріал', add: 'Новий матеріал', save: 'Додати матеріал', fields: [['name', 'Назва'], ['maker', 'Постачальник'], ['batch', 'Партія'], ['left', 'Кількість'], ['note', 'Примітка', true]] },
+  tool: { one: 'Обладнання', add: 'Нове обладнання', save: 'Додати обладнання', fields: [['name', 'Назва'], ['sort', 'Вид'], ['serial', 'Заводський №'], ['note', 'Примітка', true]] },
+};
+
+export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
+  const v = useStore();
+  const r = get(e, id);
+  const a = useActions(r, true);
+  if (!r) return <Missing />;
+  const used = usedIn(id);
+  return (
+    <>
+      <Head title={titleOf(r)} sub={r.f.name || KINDS[e].one} photos={r.f.photos} below={a.notice}>
+        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
+      </Head>
+      <div class="a-two">
+        <div class="a-g">
+          <Sec title="Дані"><Kv rows={KINDS[e].fields.map(([k, n]) => [n, r.f[k]] as [string, string])} /></Sec>
+          <Sec title="Посилання на товар"><div class="a-box a-pad">{r.f.url && URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>Не додано.</p>}</div></Sec>
+        </div>
+        <div class="a-g">
+          <Sec title="Де використано"><div class="a-box">{used.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!used.length && <Empty>Ще не використовували</Empty>}</div></Sec>
+          <History r={r} v={v} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function ThingForm({ e, id }: { e: 'lot' | 'tool'; id: string }) {
+  const v = useStore();
+  const k = KINDS[e];
+  const form = useForm(e, id, (): Fields => ({ num: freeNumber(e, '', id), name: '', url: '', photos: [] }), v);
+  const { f, set } = form;
+  const n = useNumber(form, e, id);
+  const badUrl = !!f.url && !URL_OK.test(f.url);
+  return (
+    <>
+      <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? k.add : `Редагувати ${f.num}`}</h1></div>{form.auto && !form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>
+      <div class="a-two">
+        <div class="a-g"><Sec title="Дані"><div class="a-box a-pad">
+          <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
+          {k.fields.map(([key, name, area]) => <Text key={key} name={name} area={area} value={f[key] ?? ''} onInput={(x) => set(key, x)} />)}
+        </div></Sec></div>
+        <div class="a-g"><Sec title="Посилання й фото"><div class="a-box a-pad">
+          <Text name="Посилання на товар" type="url" mode="url" value={f.url ?? ''} onInput={(x) => set('url', x.trim())} note={badUrl && 'Посилання має починатися з https:// або http://'} bad />
+          {f.url && !badUrl && <a class="a-lk" href={f.url} target="_blank" rel="noopener noreferrer">Відкрити сторінку товару</a>}
+          <Photos main value={f.photos ?? []} onChange={(x) => set('photos', x)} />
+        </div></Sec></div>
+      </div>
+      <Bar form={form} go={form.auto ? k.save : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : !f.name?.trim() ? 'Вкажіть назву.' : badUrl ? 'Виправте посилання.' : ''} onSave={() => void form.finish().then((ok) => ok && go(pathOf({ e, id })))} onQuit={() => { if (!form.auto) form.drop(); back(`/${e}s`); }} />
+    </>
+  );
+}

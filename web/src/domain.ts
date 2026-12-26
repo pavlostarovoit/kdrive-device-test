@@ -1,0 +1,243 @@
+/** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
+import { all, every, find, get, live, type Rec } from './store.ts';
+import {
+  decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, showNum, toneOf,
+  type Body, type Field, type Fields, type Photo, type Place, type Section,
+} from './model.ts';
+
+export type Tone = '' | 'ok' | 'warn' | 'bad';
+export interface State {
+  text: string;
+  tone: Tone;
+  why?: string;
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+const MONTHS = ['січ', 'лют', 'бер', 'квіт', 'трав', 'черв', 'лип', 'серп', 'вер', 'жовт', 'лист', 'груд'];
+export const day = (t: number | string | Date): string => {
+  const d = new Date(t);
+  return Number.isNaN(+d) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+};
+export const clock = (t: number | string | Date, sec = false): string => {
+  const d = new Date(t);
+  return `${two(d.getHours())}:${two(d.getMinutes())}${sec ? `:${two(d.getSeconds())}` : ''}`;
+};
+export const when = (t: number | string | Date): string => (day(t) ? `${day(t)}, ${clock(t)}` : '');
+/** Значення для <input type="datetime-local"> у місцевому часі. */
+export const localTime = (d = new Date()): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${clock(d)}`;
+export const plural = (n: number, one: string, few: string, many: string): string => {
+  const [a, b] = [n % 10, n % 100];
+  return `${n} ${a === 1 && b !== 11 ? one : a > 1 && a < 5 && (b < 12 || b > 14) ? few : many}`;
+};
+
+export const byOrder = (a: Rec, b: Rec): number => (a.f.ord ?? 99) - (b.f.ord ?? 99) || String(a.f.name).localeCompare(String(b.f.name), 'uk');
+export const types = (): Rec[] => live('type').sort(byOrder);
+export const works = (): Rec[] => live('work').sort(byOrder);
+export const typeName = (id: string): string => get('type', id)?.f.name ?? '';
+export const workName = (id: string): string => get('work', id)?.f.name ?? '';
+export const personName = (id: string): string => get('person', id)?.f.name ?? '';
+export const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+
+// ---- прив'язки
+
+export const links = (f: Fields, kind?: 'lot' | 'tool'): string[] =>
+  Object.keys(f).filter((k) => k.startsWith('link.') && f[k] && (!kind || f[k] === kind)).map((k) => k.slice(5));
+export interface Part {
+  slot: string;
+  type: string;
+  item: string;
+}
+export const partsOf = (f: Fields): Part[] => Object.keys(f).filter((k) => k.startsWith('part.') && f[k]?.t !== undefined).map((k) => ({ slot: k.slice(5), type: f[k].t, item: f[k].i ?? '' }));
+
+/** Усі складники виробу на всіх рівнях. */
+export function deepParts(f: Fields, seen = new Set<string>()): { id: string; type: string }[] {
+  const out: { id: string; type: string }[] = [];
+  for (const p of partsOf(f)) {
+    if (!p.item || seen.has(p.item)) continue;
+    seen.add(p.item);
+    const r = get('item', p.item);
+    if (!r || r.deleted) continue;
+    out.push({ id: r.id, type: r.f.type ?? '' }, ...deepParts(r.f, seen));
+  }
+  return out;
+}
+export const parentOf = (id: string): Rec | null => all('item').find((r) => partsOf(r.f).some((p) => p.item === id)) ?? null;
+
+// ---- протоколи
+
+export const bodyOf = (p: Rec | { f: Fields }): Body | null => (p.f.body as Body) ?? null;
+/** Склад виробу: у чернетці чинний, у заповненому протоколі зафіксований. */
+export function protoParts(f: Fields): { id: string; type: string }[] {
+  if (f.parts) return f.parts;
+  const item = get('item', f.item ?? '');
+  return item ? deepParts(item.f) : [];
+}
+export function protoPlaces(f: Fields): Place[] {
+  const b = f.body as Body | undefined;
+  return b ? places(b, f, get('item', f.item ?? '')?.f.type ?? '', protoParts(f)) : [];
+}
+export const verdict = (f: Fields, part = ''): string => decision(f, protoPlaces(f), part);
+export function protoState(p: Rec): State {
+  const s = p.f.state ?? 'draft';
+  if (s === 'filled') return { text: 'На перевірці', tone: 'warn' };
+  if (s === 'checked') return { text: 'Перевірено', tone: 'warn' };
+  if (s === 'approved') return { text: 'Затверджено', tone: 'ok' };
+  if (s === 'replaced') return { text: 'Замінено новою редакцією', tone: '' };
+  if (s === 'cancelled') return { text: 'Скасовано', tone: '' };
+  return { text: p.f.back ? 'Повернуто' : 'Чернетка', tone: p.f.back ? 'warn' : '' };
+}
+export const protoName = (p: Rec): string => `${p.f.num ?? 'Без номера'}${(p.f.ed ?? 1) > 1 ? `, ред. ${p.f.ed}` : ''}`;
+export const protosOf = (item: string): Rec[] => all('proto').filter((p) => p.f.item === item).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0));
+/** Чинні протоколи інших виробів, де цей виріб перевірено як складник. */
+export const protosWith = (item: string): Rec[] =>
+  all('proto').filter((p) => !['replaced', 'cancelled'].includes(p.f.state) && p.f.item !== item && Object.keys(p.f).some((k) => k.startsWith('v.') && filled(p.f[k]) && partOf(k.split('.')[1]) === item));
+
+const dead = (p: Rec) => ['replaced', 'cancelled'].includes(p.f.state);
+
+/** Стан виробу не вводять: його визначають протоколи. */
+export function itemState(r: Rec): State {
+  if (r.f.archived) return { text: 'В архіві', tone: '', why: 'Виріб в архіві.' };
+  if (r.f.draft) return { text: 'Чернетка', tone: '', why: '' };
+  const own = protosOf(r.id).filter((p) => !dead(p));
+  const verdicts = [...own.filter((p) => !p.f.draft).map((p) => ({ p, d: verdict(p.f) })), ...protosWith(r.id).filter((p) => !p.f.draft).map((p) => ({ p, d: verdict(p.f, r.id) }))]
+    .filter((x) => x.d).sort((a, b) => (b.p.f.at ?? 0) - (a.p.f.at ?? 0));
+  const last = verdicts[0];
+  const say = (p: Rec) => `за протоколом ${protoName(p)}`;
+  if (last && toneOf(last.d) !== 'ok') return { text: last.d, tone: toneOf(last.d), why: `Стан визначено ${say(last.p)}.` };
+  const open = own.find((p) => p.f.draft);
+  if (open) return { text: 'У роботі', tone: '', why: `Протокол ${protoName(open)} ще не заповнено.` };
+  const wait = own.find((p) => ['filled', 'checked'].includes(p.f.state));
+  if (wait) return { text: 'На перевірці', tone: 'warn', why: `Протокол ${protoName(wait)} ще не затверджено.` };
+  if (last) return { text: last.d, tone: 'ok', why: `Стан визначено ${say(last.p)}.` };
+  if (own.length) return { text: 'Є протокол', tone: 'ok', why: 'Протоколи затверджено, рішення в них не передбачено.' };
+  return { text: 'Без протоколу', tone: '', why: 'Стан з\'явиться після першого протоколу.' };
+}
+
+// ---- короткий опис запису для списків і вибору
+
+export interface Card {
+  id: string;
+  title: string;
+  l1: string;
+  l2: string;
+  state: State | null;
+  pic: string | null;
+  /** У цього виду записів буває фото. */
+  hasPic: boolean;
+}
+const join = (...x: unknown[]) => x.filter(Boolean).join(', ');
+export const titleOf = (r: Rec): string => {
+  if (r.e === 'proto') return protoName(r);
+  return r.f.num || r.f.name || 'Без назви';
+};
+export function card(r: Rec): Card {
+  const f = r.f;
+  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: ['item', 'lot', 'tool'].includes(r.e) };
+  const plain = f.archived ? { text: 'В архіві', tone: '' as Tone } : f.draft ? { text: 'Чернетка', tone: '' as Tone } : null;
+  if (r.e === 'item') {
+    const up = parentOf(r.id);
+    return { ...base, l1: join(typeName(f.type), f.note), l2: join(f.drawing && `кресл. ${f.drawing}`, f.rev && `рев. ${f.rev}`, up && `у складі ${titleOf(up)}`), state: itemState(r) };
+  }
+  if (r.e === 'proto') {
+    const it = get('item', f.item ?? '');
+    return { ...base, l1: join(workName(f.kind), it && titleOf(it)), l2: join(f.tplName, f.at && day(f.at)), state: protoState(r) };
+  }
+  if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain };
+  if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`), state: plain };
+  if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи'), l2: `ред. ${f.rev ?? 1}`, state: plain };
+  return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
+}
+export const matches = (c: Card, q: string): boolean => {
+  const text = `${c.title} ${c.l1} ${c.l2} ${c.state?.text ?? ''}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
+};
+
+/** Записи, у яких прив'язано цей матеріал або обладнання. */
+export const usedIn = (id: string): Rec[] =>
+  [...all('item'), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
+
+export const duplicates = (): Rec[] => {
+  const out: Rec[] = [];
+  for (const e of ['item', 'proto', 'lot', 'tool'] as const) {
+    const seen = new Map<string, Rec>();
+    for (const r of all(e)) {
+      if (!r.f.num || dead(r)) continue;
+      const k = `${r.f.num}`;
+      const other = seen.get(k);
+      if (other && !(e === 'proto' && (r.f.prev || other.f.prev))) out.push(r);
+      else seen.set(k, r);
+    }
+  }
+  return out;
+};
+export const numberTaken = (r: { e: Rec['e']; id: string }, n: string): boolean => every(r.e).some((x) => x.id !== r.id && !x.deleted && x.f.num === n);
+
+// ---- показ значень
+
+export function show(s: Section, f: Field, v: unknown): string {
+  if (!filled(v)) return '';
+  if (isNumber(s, f)) return `${showNum(v)}${f.u ? ` ${f.u}` : ''}`;
+  if (f.ty === 3) return v === true || v === 'Так' ? 'Так' : 'Ні';
+  if (f.ty === 4) return when(String(v));
+  if (f.ty > 4) {
+    const r = find(String(v));
+    return r ? [r.f.num, r.f.name].filter(Boolean).join(', ') : 'Запис ще не отримано';
+  }
+  return String(v);
+}
+
+export interface DocSec {
+  id: string;
+  title: string;
+  index: number;
+  part: string;
+  cols: number;
+  cells?: { name: string; value: string; note: string; bad: boolean; path: string }[];
+  table?: { head: string[]; rows: { text: string; bad: boolean }[][] };
+  photos?: Photo[];
+  text?: string;
+  opts?: { name: string; on: boolean }[];
+  gap?: boolean;
+}
+
+/** Протокол у вигляді розділів: для перегляду, аркуша A4, порівняння й сторінки складника. */
+export function sections(f: Fields): DocSec[] {
+  return protoPlaces(f).map((p) => {
+    const { section: s, scope, part, rep, gap } = p;
+    const who = part ? get('item', part) : null;
+    const base = {
+      id: `${scope}.${s.id}`, index: p.index, part: part ?? '', cols: s.k === 'f' ? s.sty + 1 : 1, gap,
+      title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), gap && typeName(s.who), s.t].filter(Boolean).join(': '),
+    };
+    if (gap) return base;
+    if (s.k === 't') {
+      return {
+        ...base,
+        table: {
+          head: s.f.map((x) => `${x.n}${isNumber(s, x) && x.u ? `, ${x.u}` : ''}`),
+          rows: rows(f, scope, s).map((r) => s.f.map((x) => ({ text: show(s, { ...x, u: '' }, f[key(rowScope(scope, r), s, x.id)]), bad: outside(s, x, f, rowScope(scope, r)) }))),
+        },
+      };
+    }
+    if (s.k === 'g') {
+      return {
+        ...base,
+        table: {
+          head: ['Параметр', 'Ціль і допуск', 'Факт'],
+          rows: s.f.map((x) => [{ text: `${x.n}${x.u ? `, ${x.u}` : ''}`, bad: false }, { text: limits(s, x, f, scope), bad: false }, { text: show(s, { ...x, u: '' }, f[key(scope, s, x.id)]), bad: outside(s, x, f, scope) }]),
+        },
+        cells: undefined,
+      };
+    }
+    if (s.k === 'p') return { ...base, cols: [1, 2, 4][s.sty] ?? 2, photos: (f[key(scope, s, 'ph')] as Photo[]) ?? [] };
+    if (s.k === 'd') return { ...base, opts: s.o.split(',').map((x) => x.trim()).filter(Boolean).map((name) => ({ name, on: f[key(scope, s, 'd')] === name })) };
+    if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
+    return { ...base, cells: s.f.map((x) => ({ name: x.n, value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
+  });
+}
+
+export const progress = (f: Fields, left: number): string => {
+  const b = f.body as Body | undefined;
+  if (!b) return 'Виріб і шаблон ще не вибрано';
+  return left ? `Лишилося заповнити: ${left}` : 'Усе заповнено, можна передати на перевірку';
+};

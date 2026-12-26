@@ -34,6 +34,10 @@ const exchange = new FileExchange(db);
 const file = await exchange.export();             // далі sent() або cancelled(), потім verify(bytes)
 await exchange.import(filesChosenByUser);         // знімки з kDrive
 
+// Без kDrive: уся база одним файлом
+const { bytes, hash, seq } = await writeBackup(db, vault);
+await importBackup(db, readBackup(bytes));        // зливає, а не замінює
+
 await deliverySummary(db);                        // банер, значок, нагадування
 await peerStatus(db);                             // панель «Пристрої»
 ```
@@ -67,4 +71,5 @@ if ((await folderPermission(handle)) !== 'granted') await folderPermission(handl
 | `db.ts`, `replica.ts` | локальна база IndexedDB, читання й запис |
 | `importer.ts`, `outbox.ts` | прийом файлів, пакети, знімки, стани доставки |
 | `folder.ts`, `handle-folder.ts` | вимоги до папки та адаптер File System Access |
+| `backup.ts` | уся база одним файлом: створення, читання, злиття |
 | `sync.ts` | пряма синхронізація, обмін файлами |

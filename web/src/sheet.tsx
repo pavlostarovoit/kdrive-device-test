@@ -1,0 +1,73 @@
+/** Протокол лише для читання: записи на екрані й документ A4 для друку. */
+import { get, org, type Rec } from './store.ts';
+import { day, links, protoName, protoState, sections, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { find } from './store.ts';
+import type { Body, Fields } from './model.ts';
+import { Full } from './ui.tsx';
+
+const SIGNS = [['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']] as const;
+export const signs = (f: Fields): { name: string; who: string; at: string; id: string }[] =>
+  SIGNS.map(([k, name]) => ({ name, who: f[`sign.${k}`]?.name ?? '', at: f[`sign.${k}`] ? when(f[`sign.${k}`].at) : '', id: f[`sign.${k}`]?.by ?? '' }));
+
+const Table = ({ s }: { s: DocSec }) => (
+  <table>
+    <thead><tr>{s.table!.head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+    <tbody>{s.table!.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} class={c.bad ? 'n-e' : ''}>{c.text || '—'}{c.bad && ' (поза допуском)'}</td>)}</tr>)}{!s.table!.rows.length && <tr><td colSpan={s.table!.head.length}>Рядків немає</td></tr>}</tbody>
+  </table>
+);
+
+/** `hit` — складник, з чиєї сторінки перейшли: його розділи виділено. */
+export function Records({ f, hit }: { f: Fields; hit?: string }) {
+  return (
+    <div class="v">
+      {sections(f).map((s) => (
+        <section class="v-c" key={s.id} data-hit={hit && s.part === hit ? 'yes' : undefined}>
+          <div class="v-h"><h2>{s.title}</h2></div>
+          {s.gap && <div class="v-k"><div data-w="12"><strong data-no="yes">Такого складника у виробі немає, розділ пропущено</strong></div></div>}
+          {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path}><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''} data-no={c.value ? undefined : 'yes'}>{c.value || 'Не заповнено'}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
+          {s.table && <div class="v-o"><Table s={s} /></div>}
+          {s.opts && <div class="v-k"><div data-w="12"><strong data-no={s.opts.some((o) => o.on) ? undefined : 'yes'}>{s.opts.find((o) => o.on)?.name ?? 'Не вибрано'}</strong></div></div>}
+          {s.text !== undefined && <div class="v-k"><div data-w="12"><strong data-no={s.text ? undefined : 'yes'} class="x-pre">{s.text || 'Не заповнено'}</strong></div></div>}
+          {s.photos && (s.photos.length ? <div class="v-f">{s.photos.map((p, i) => <div key={p.n}><Full p={p} alt={`Фото ${i + 1}`} /></div>)}</div> : <div class="v-k"><div data-w="12"><strong data-no="yes">Фото немає</strong></div></div>)}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Аркуш A4. `blank` — бланк шаблону без номера й підписів. */
+export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: boolean; title: string }) {
+  const b = f.body as Body | undefined;
+  const item = get('item', f.item ?? '');
+  const o = org();
+  const st = r && protoState(r);
+  const no = (i: number) => String(i + 1).padStart(2, '0');
+  const all = sections(f).filter((s) => !s.gap || blank);
+  const uses = links(f).map(find).filter((x): x is Rec => !!x);
+  return (
+    <article class="d" data-d={b?.tight ? 'yes' : undefined}>
+      <header class="d-t">
+        <div>{o.logo && <img class="d-l" src={o.logo.t} alt="" />}<div><h1>{title}</h1><p>{[o.company, workName(f.kind)].filter(Boolean).join(', ')}</p></div></div>
+        <div class="d-r">{st && <b data-t={st.tone || undefined}>{st.text}</b>}<span>{r ? protoName(r) : 'Протокол №'}</span><span>{r ? day(f.at) : 'Дата'}</span></div>
+      </header>
+      <section class="d-s"><div class="d-b">
+        <div data-w="4"><span>Виріб</span><strong>{item ? titleOf(item) : ''}</strong></div>
+        <div data-w="4"><span>Тип</span><strong>{item ? typeName(item.f.type) : typeName(f.type)}</strong></div>
+        <div data-w="4"><span>Креслення, ревізія</span><strong>{item && [item.f.drawing, item.f.rev].filter(Boolean).join(', ')}</strong></div>
+      </div></section>
+      {all.map((s, i) => (
+        <section class="d-s" key={s.id}>
+          <h2>{no(i)} {s.title}</h2>
+          {s.cells && <div class="d-b">{s.cells.map((c) => <div key={c.path} data-w={s.cols === 1 ? 12 : s.cols === 3 ? 4 : 6}><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''}>{c.value}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
+          {s.table && <div class="d-x"><Table s={blank && !s.table.rows.length ? { ...s, table: { ...s.table, rows: [1, 2, 3].map(() => s.table!.head.map(() => ({ text: ' ', bad: false }))) } } : s} /></div>}
+          {s.opts && <div class="d-o">{s.opts.map((x) => <span key={x.name} data-on={x.on ? 'yes' : undefined}>{x.name}</span>)}</div>}
+          {s.text !== undefined && <div class="d-n x-pre">{s.text}</div>}
+          {s.photos && <div class="d-i" data-n={s.cols}>{s.photos.length ? s.photos.map((p, j) => <figure key={p.n}><Full p={p} alt={`Фото ${j + 1}`} /><figcaption>Фото {j + 1}</figcaption></figure>) : Array.from({ length: blank ? s.cols : 0 }, (_, j) => <figure key={j}><i /><figcaption>Фото {j + 1}</figcaption></figure>)}{!blank && !s.photos.length && <span>Фото немає</span>}</div>}
+        </section>
+      ))}
+      {uses.length > 0 && <section class="d-s"><h2>{no(all.length)} Матеріали й обладнання</h2><div class="d-x"><table><thead><tr><th>Номер</th><th>Назва</th><th>Партія або заводський №</th></tr></thead><tbody>{uses.map((u) => <tr key={u.id}><td>{u.f.num}</td><td>{u.f.name}</td><td>{u.f.batch ?? u.f.serial}</td></tr>)}</tbody></table></div></section>}
+      {b?.sign && <section class="d-s d-g"><h2>{no(all.length + (uses.length ? 1 : 0))} Підписи</h2><div class="d-b">{signs(f).map((s) => <div key={s.name} data-w="4"><span>{s.name}</span><strong>{s.who || ' '}</strong><span>{s.at || ' '}</span></div>)}</div></section>}
+      <footer class="d-e"><span>{r ? protoName(r) : title}</span><span>Редакція шаблону {f.tplRev ?? f.rev ?? 1}</span></footer>
+    </article>
+  );
+}

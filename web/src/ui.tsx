@@ -1,0 +1,379 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { addPhoto, blobUrl, find, get, live, me, save, versions, type Rec } from './store.ts';
+import { card, matches, type Card, type State } from './domain.ts';
+import type { Entity, Fields, Photo } from './model.ts';
+
+// ---- адреси сторінок
+
+export const go = (path: string): void => {
+  location.hash = path;
+};
+export const back = (or = '/today'): void => {
+  if (history.length > 1) history.back();
+  else go(or);
+};
+const HOME: Partial<Record<Entity, string>> = { item: 'items', proto: 'protos', lot: 'lots', tool: 'tools', tpl: 'tpls', cmp: 'cmp' };
+export const pathOf = (r: { e: Entity; id: string }, tail = ''): string => `/${HOME[r.e]}/${r.id}${tail}`;
+export const newPath = (e: Entity, query = ''): string => `/${HOME[e]}/${crypto.randomUUID()}/edit${query}`;
+
+// ---- дрібні частини
+
+export const ICONS = {
+  today: 'M19 3H18V1H16V3H8V1H6V3H5C3.89 3 3 3.9 3 5V19C3 20.11 3.9 21 5 21H19C20.11 21 21 20.11 21 19V5C21 3.9 20.11 3 19 3M19 19H5V9H19V19M19 7H5V5H19V7Z',
+  items: 'M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5M12,4.15L6.04,7.5L12,10.85L17.96,7.5L12,4.15M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V9.21L13,12.58V19.29L19,15.91Z',
+  protos: 'M6,2A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2H6M6,4H13V9H18V20H6V4M8,12V14H16V12H8M8,16V18H13V16H8Z',
+  more: 'M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z',
+  cmp: 'M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z',
+  lots: 'M20 21H4V10H6V19H18V10H20V21M3 3H21V9H3V3M9.5 11H14.5C14.78 11 15 11.22 15 11.5V13H9V11.5C9 11.22 9.22 11 9.5 11M5 5V7H19V5H5Z',
+  tools: 'M1.39,18.36L3.16,16.6L4.58,18L5.64,16.95L4.22,15.54L5.64,14.12L8.11,16.6L9.17,15.54L6.7,13.06L8.11,11.65L9.53,13.06L10.59,12L9.17,10.59L10.59,9.17L13.06,11.65L14.12,10.59L11.65,8.11L13.06,6.7L14.47,8.11L15.54,7.05L14.12,5.64L15.54,4.22L18,6.7L19.07,5.64L16.6,3.16L18.36,1.39L22.61,5.64L5.64,22.61L1.39,18.36Z',
+  dots: 'M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z',
+  sync: 'M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z',
+  fold: 'M18.41,7.41L17,6L11,12L17,18L18.41,16.59L13.83,12L18.41,7.41M12.41,7.41L11,6L5,12L11,18L12.41,16.59L7.83,12L12.41,7.41Z',
+};
+export const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
+);
+export const Chip = ({ s }: { s: State | null | undefined }) => (s?.text ? <span class="a-c" data-t={s.tone || 'info'}>{s.text}</span> : null);
+export const Thumb = ({ c }: { c: Card }) => (c.pic ? <img class="a-th" src={c.pic} alt="" /> : c.hasPic ? <span class="a-th a-th0" /> : null);
+
+export const Link = ({ onClick, children, label }: { onClick: () => void; children: ComponentChildren; label?: string }) => (
+  <button type="button" class="a-lk" aria-label={label} onClick={onClick}>{children}</button>
+);
+export const Btn = ({ onClick, children, second, off, danger }: { onClick: () => void; children: ComponentChildren; second?: boolean; off?: boolean; danger?: boolean }) => (
+  <button type="button" class={`a-b${second ? ' a-b2' : ''}${danger ? ' a-del' : ''}`} disabled={off} onClick={onClick}>{children}</button>
+);
+
+export interface Opt {
+  v: string;
+  name: string;
+}
+/** Вибір одного варіанта кнопками. Повторне натискання знімає вибір, якщо `clear`. */
+export const Chips = ({ opts, value, onPick, label, clear }: { opts: Opt[]; value: string; onPick: (v: string) => void; label?: string; clear?: boolean }) => (
+  <div class="a-cs" role="group" aria-label={label}>
+    {opts.map((o) => <button type="button" class="a-ch" key={o.v} aria-pressed={o.v === value} onClick={() => onPick(clear && o.v === value ? '' : o.v)}>{o.name}</button>)}
+  </div>
+);
+export const Text = ({ name, value, onInput, note, bad, area, type = 'text', mode, placeholder, auto }: {
+  name: string; value: string; onInput: (v: string) => void; note?: ComponentChildren; bad?: boolean; area?: boolean; type?: string; mode?: string; placeholder?: string; auto?: string;
+}) => (
+  <label class="n-f">
+    <span>{name}</span>
+    {area
+      ? <textarea rows={2} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+      : <input type={type as any} inputMode={mode as any} autocomplete={(auto ?? 'off') as any} placeholder={placeholder} value={value} onInput={(e) => onInput(e.currentTarget.value)} />}
+    {note && <small class={bad ? 'n-e' : ''}>{note}</small>}
+  </label>
+);
+export const Select = ({ label, value, opts, onPick }: { label: string; value: string; opts: Opt[]; onPick: (v: string) => void }) => (
+  <select class="x-sel" aria-label={label} value={value} onChange={(e) => onPick(e.currentTarget.value)}>
+    {opts.map((o) => <option key={o.v} value={o.v}>{o.name}</option>)}
+  </select>
+);
+export const Sec = ({ title, action, children, hit, id }: { title: ComponentChildren; action?: ComponentChildren; children: ComponentChildren; hit?: boolean; id?: string }) => (
+  <section class="a-sec a-prt" id={id} data-hit={hit ? 'yes' : undefined}>
+    {action ? <div class="a-sh"><h2>{title}</h2>{action}</div> : <h2>{title}</h2>}
+    {children}
+  </section>
+);
+export const Empty = ({ children }: { children: ComponentChildren }) => <div class="a-row"><span class="a-rt"><span>{children}</span></span></div>;
+export const Kv = ({ rows }: { rows: [string, ComponentChildren][] }) => (
+  <div class="a-box">{rows.map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b || 'Не вказано'}</strong></div>)}</div>
+);
+export const CardText = ({ c, extra }: { c: Card; extra?: ComponentChildren }) => (
+  <span class="a-rt"><strong>{c.title}</strong>{c.l1 && <span>{c.l1}</span>}{c.l2 && <span>{c.l2}</span>}{extra}</span>
+);
+export const RecRow = ({ r, onClick, action, extra }: { r: Rec; onClick?: () => void; action?: ComponentChildren; extra?: ComponentChildren }) => {
+  const c = card(r);
+  const inner = <><Thumb c={c} /><CardText c={c} extra={extra} /><Chip s={c.state} />{action}</>;
+  return onClick ? <button type="button" class="a-row" onClick={onClick}>{inner}</button> : <div class="a-row">{inner}</div>;
+};
+
+/** Меню «⋯»; закривається натисканням будь-де або Esc. */
+export function Menu({ label, items, plain }: { label: string; items: { name: string; go: () => void; del?: boolean }[]; plain?: boolean }) {
+  const [open, set] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) set(false);
+    };
+    addEventListener('pointerdown', off);
+    addEventListener('keydown', off);
+    return () => {
+      removeEventListener('pointerdown', off);
+      removeEventListener('keydown', off);
+    };
+  }, [open]);
+  if (!items.length) return null;
+  return (
+    <div class="a-mn" ref={box}>
+      <button type="button" class={plain ? 'a-dt' : 'a-b a-b2'} aria-label={label} title="Дії" aria-expanded={open} onClick={() => set(!open)}><Icon d={ICONS.dots} size={24} /></button>
+      {open && <div class="a-ml">{items.map((i) => <button type="button" key={i.name} class={i.del ? 'a-del' : ''} onClick={() => { set(false); i.go(); }}>{i.name}</button>)}</div>}
+    </div>
+  );
+}
+
+/** Підтвердження в сторінці замість системного вікна. `why` — потрібне пояснення. */
+export function Ask({ text, yes, no = 'Скасувати', why, onYes, onNo }: { text: ComponentChildren; yes: string; no?: string; why?: string; onYes: (why: string) => void; onNo: () => void }) {
+  const [t, set] = useState('');
+  return (
+    <div class="n-note">
+      <p>{text}</p>
+      {why && <Text name={why} value={t} onInput={set} area />}
+      <div class="a-cs"><Btn off={!!why && !t.trim()} onClick={() => onYes(t.trim())}>{yes}</Btn><Btn second onClick={onNo}>{no}</Btn></div>
+    </div>
+  );
+}
+
+/** Вибір запису зі списку з фото, даними, станом і пошуком. */
+export function Picker({ from, onPick, empty = 'Нічого не знайдено.', label }: { from: Rec[]; onPick: (r: Rec) => void; empty?: string; label: string }) {
+  const [q, set] = useState('');
+  const found = from.map((r) => ({ r, c: card(r) })).filter((x) => !q.trim() || matches(x.c, q.trim()));
+  return (
+    <>
+      {from.length > 4 && <input class="a-find" type="search" aria-label={`${label}: пошук`} placeholder="Номер, назва, опис або стан" value={q} onInput={(e) => set(e.currentTarget.value)} />}
+      {found.length > 0 && (
+        <div class="a-pk" role="group" aria-label={label}>
+          {found.slice(0, 50).map(({ r, c }) => (
+            <button type="button" class="a-row" key={r.id} onClick={() => onPick(r)}><Thumb c={c} /><CardText c={c} /><Chip s={c.state} /></button>
+          ))}
+        </div>
+      )}
+      {!found.length && <p>{empty}</p>}
+      {found.length > 50 && <p>Показано перші 50. Уточніть пошук.</p>}
+    </>
+  );
+}
+
+/** Прив'язки до матеріалів і обладнання: однаково у виробі, протоколі й шаблоні. */
+export function LinkBox({ f, set, fixed, note, canNew }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<'lot' | 'tool'>('lot');
+  const own = Object.keys(f).filter((k) => k.startsWith('link.') && f[k]).map((k) => k.slice(5));
+  return (
+    <Sec title="Матеріали й обладнання" action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: матеріал або обладнання`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
+      <div class="a-box">
+        {open && !fixed && (
+          <div class="a-pad x-line">
+            <Chips label="Що прив'язати" opts={[{ v: 'lot', name: 'Матеріал' }, { v: 'tool', name: 'Обладнання' }]} value={kind} onPick={(v) => setKind(v as 'lot')} />
+            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`])} onPick={(r) => set(`link.${r.id}`, kind)} empty={kind === 'lot' ? 'Матеріалів для вибору немає.' : 'Обладнання для вибору немає.'} />
+            {canNew && <Link onClick={() => go(newPath(kind))}>{kind === 'lot' ? '+ Новий матеріал' : '+ Нове обладнання'}</Link>}
+          </div>
+        )}
+        {own.map((id) => {
+          const r = find(id);
+          const drop = !fixed && <Link label="Прибрати прив'язку" onClick={() => set(`link.${id}`, null)}>Прибрати</Link>;
+          return r ? <RecRow key={id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} action={drop} extra={r.deleted && <span data-bad="bad">Запис видалено</span>} />
+            : <div class="a-row" key={id}><span class="a-rt"><span>Запис ще не отримано з іншого пристрою</span></span>{drop}</div>;
+        })}
+        {!own.length && <Empty>Ще нічого не прив'язано</Empty>}
+      </div>
+      {note && <p>{note}</p>}
+    </Sec>
+  );
+}
+
+// ---- фото
+
+export function Full({ p, alt = 'Фото' }: { p: Photo; alt?: string }) {
+  const [src, set] = useState<string | null | undefined>();
+  useEffect(() => {
+    let on = true;
+    void blobUrl(p.n).then((u) => on && set(u));
+    return () => {
+      on = false;
+    };
+  }, [p.n]);
+  return <img class="x-full" src={src ?? p.t} alt={src === null ? `${alt}, повний розмір ще не отримано` : alt} />;
+}
+
+/** Вибір, знімання й вставлення фото. `main` — чи показувати вибір фото для списку. */
+export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v: Photo[]) => void; main?: boolean }) {
+  const [msg, say] = useState('');
+  const now = useRef(value);
+  now.current = value;
+  const add = async (files: Blob[]) => {
+    const pics = files.filter((f) => f.type.startsWith('image/'));
+    if (!pics.length) return say('Серед вибраного немає зображень.');
+    say('Зберігаю фото…');
+    let failed = 0;
+    for (const f of pics) {
+      try {
+        const p = await addPhoto(f);
+        if (!now.current.some((x) => x.n === p.n)) onChange((now.current = [...now.current, p]));
+      } catch {
+        failed += 1;
+      }
+    }
+    say(failed ? `Не вдалося прочитати: ${failed}. Підійдуть JPEG, PNG або WebP.` : '');
+  };
+  const paste = async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      const blobs = await Promise.all(items.flatMap((i) => i.types.filter((t) => t.startsWith('image/')).slice(0, 1).map((t) => i.getType(t))));
+      if (!blobs.length) return say('У буфері немає зображення. Скопіюйте саме фото, а не посилання.');
+      await add(blobs);
+    } catch {
+      say('Браузер не дав прочитати буфер. Збережіть фото й виберіть файл.');
+    }
+  };
+  return (
+    <>
+      {value.length > 0 && (
+        <div class="a-phs">
+          {value.map((p, i) => (
+            <div class="a-phe" key={p.n}>
+              <img class="a-pic" src={p.t} alt={`Фото ${i + 1}`} />
+              {main && (i ? <Link onClick={() => onChange([p, ...value.filter((x) => x !== p)])}>Показувати в списку</Link> : <Chip s={{ text: 'У списку', tone: '' }} />)}
+              <Link label={`Прибрати фото ${i + 1}`} onClick={() => onChange(value.filter((x) => x !== p))}>Прибрати</Link>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="a-cs">
+        <label class="a-b a-b2 a-file"><input type="file" accept="image/*" multiple onChange={(e) => { const t = e.currentTarget; void add([...(t.files ?? [])]).then(() => (t.value = '')); }} />Камера або файл</label>
+        <Btn second onClick={() => void paste()}>Вставити скопійоване</Btn>
+      </div>
+      {msg && <p role="status">{msg}</p>}
+    </>
+  );
+}
+
+/** Заголовок сторінки запису з фото, яке збільшується натисканням. */
+export function Head({ title, sub, photos = [], children, below }: { title: string; sub: ComponentChildren; photos?: Photo[]; children?: ComponentChildren; below?: ComponentChildren }) {
+  const [big, set] = useState(-1);
+  const pic = (i: number, cls: string) => (
+    <button type="button" class="a-phb" key={i} aria-label={`Збільшити фото ${i + 1}`} aria-pressed={big === i} onClick={() => set(big === i ? -1 : i)}><img class={cls} src={photos[i].t} alt="" /></button>
+  );
+  return (
+    <div class="a-hd">
+      <div class="a-tt">
+        <div class="a-hw">
+          {photos.length > 0 && <div class="a-hp">{pic(0, 'a-hi')}</div>}
+          <div><h1>{title}</h1><p>{sub}</p>{photos.length > 1 && <div class="a-hs">{photos.slice(1).map((_, i) => pic(i + 1, 'a-th'))}</div>}</div>
+        </div>
+        <div class="a-cs a-ac">{children}</div>
+      </div>
+      {photos[big] && <div class="a-big x-big"><Full p={photos[big]} /></div>}
+      {below}
+    </div>
+  );
+}
+
+// ---- форма запису
+
+export interface Form {
+  f: Fields;
+  set: (k: string, v: any) => void;
+  /** Форма ще не завершена: зміни зберігаються самі. */
+  auto: boolean;
+  isNew: boolean;
+  dirty: boolean;
+  savedAt: number | null;
+  error: string;
+  /** Завершує форму. `more` записується разом із нею. */
+  finish: (more?: Fields) => Promise<boolean>;
+  /** Записує чернетку негайно. */
+  flush: () => Promise<void>;
+  /** Забуває незбережене. */
+  drop: () => void;
+}
+
+/**
+ * Нова форма й чернетка зберігаються самі, завершений запис — лише кнопкою.
+ * Запис створюється після першої зміни, тож порожніх чернеток не буває.
+ */
+export function useForm(e: Entity, id: string, init: () => Fields, store: number): Form {
+  const rec = get(e, id);
+  const auto = !rec || !!rec.f.draft;
+  const ref = useRef<{ f: Fields; dirty: Set<string>; seen: ReturnType<typeof versions>; timer: any; off: boolean } | null>(null);
+  ref.current ??= { f: rec ? { ...rec.f } : init(), dirty: new Set(), seen: versions(rec), timer: 0, off: false };
+  const s = ref.current;
+  const [, draw] = useState(0);
+  const [savedAt, setAt] = useState<number | null>(null);
+  const [error, setError] = useState('');
+
+  // Зміни з іншого пристрою з'являються в полях, яких тут не чіпали.
+  useEffect(() => {
+    const now = get(e, id);
+    if (!now) return;
+    let changed = false;
+    for (const k of Object.keys(now.f)) {
+      if (s.dirty.has(k) || s.f[k] === now.f[k]) continue;
+      s.f = { ...s.f, [k]: now.f[k] };
+      s.seen[k] = versions(now)[k];
+      changed = true;
+    }
+    if (changed) draw((n) => n + 1);
+  }, [store]);
+
+  const write = async (more: Fields = {}): Promise<boolean> => {
+    clearTimeout(s.timer);
+    const known = get(e, id);
+    const keys = known ? [...s.dirty] : Object.keys(s.f);
+    const f = Object.fromEntries(keys.map((k) => [k, s.f[k]]).filter(([, v]) => v !== undefined));
+    if (!keys.length && !Object.keys(more).length) return true;
+    const sent = new Map(keys.map((k) => [k, s.f[k]]));
+    try {
+      await save(e, id, { ...f, ...(known ? {} : { draft: true, at: Date.now() }), ...more }, s.seen);
+      const now = versions(get(e, id));
+      for (const [k, v] of sent) if (s.f[k] === v) s.dirty.delete(k);
+      s.seen = { ...s.seen, ...Object.fromEntries([...keys, ...Object.keys(more)].map((k) => [k, now[k]])) };
+      s.f = { ...s.f, ...more };
+      setAt(Date.now());
+      setError('');
+      return true;
+    } catch (x) {
+      setError(x instanceof DOMException && x.name === 'QuotaExceededError' ? 'На пристрої немає місця. Звільніть пам\'ять і повторіть.' : 'Не вдалося зберегти. Повторіть або збережіть базу у файл.');
+      return false;
+    }
+  };
+  const flush = async () => {
+    if (!s.off && s.dirty.size && (!get(e, id) || get(e, id)!.f.draft)) await write();
+  };
+  const last = useRef(flush);
+  last.current = flush;
+  useEffect(() => {
+    const now = () => void last.current();
+    const hide = () => document.visibilityState === 'hidden' && now();
+    addEventListener('pagehide', now);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      removeEventListener('pagehide', now);
+      document.removeEventListener('visibilitychange', hide);
+      now();
+    };
+  }, []);
+
+  return {
+    f: s.f, auto, isNew: !rec, dirty: s.dirty.size > 0, savedAt, error,
+    set(k, v) {
+      s.f = { ...s.f, [k]: v };
+      s.dirty.add(k);
+      draw((n) => n + 1);
+      if (!auto) return;
+      clearTimeout(s.timer);
+      s.timer = setTimeout(() => void last.current(), 600);
+    },
+    finish: (more = {}) => write({ draft: false, ...more }),
+    flush,
+    drop() {
+      clearTimeout(s.timer);
+      s.off = true;
+    },
+  };
+}
+
+/** Кнопки форми внизу екрана. */
+export function Bar({ form, go: name, onSave, onQuit, off, say }: { form: Form; go: string; onSave: () => void; onQuit: () => void; off?: string; say?: string }) {
+  const text = form.error || off || say || (form.auto ? (form.isNew ? 'Незавершений запис збережеться як чернетка.' : 'Зміни в чернетці зберігаються самі.') : '');
+  return (
+    <div class="a-bar">
+      <Btn off={!!off} onClick={onSave}>{name}</Btn>
+      <Btn second onClick={onQuit}>{form.auto ? 'Закрити' : 'Скасувати'}</Btn>
+      {text && <p role="status" class={form.error ? 'n-e' : ''}>{text}</p>}
+    </div>
+  );
+}
+export const signer = (): { by: string; name: string; at: number } => ({ by: me()?.id ?? '', name: me()?.f.name ?? '', at: Date.now() });
