@@ -70,7 +70,7 @@ export function CmpPage({ id }: { id: string }) {
   let group = '';
   return (
     <>
-      <Head title={card(r).title} sub={[typeName(r.f.type), 'останні заповнені протоколи кожного виду'].filter(Boolean).join(', ')} below={<>{a.notice}<Chips label="Рядки" value={diff} opts={[{ v: '0', name: 'Усі рядки' }, { v: '1', name: 'Лише відмінності' }]} onPick={setDiff} /></>}>
+      <Head title={card(r).title} sub={[typeName(r.f.type), 'останні заповнені протоколи кожного типу робіт'].filter(Boolean).join(', ')} below={<>{a.notice}<Chips label="Рядки" value={diff} opts={[{ v: '0', name: 'Усі рядки' }, { v: '1', name: 'Лише відмінності' }]} onPick={setDiff} /></>}>
         <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
       </Head>
       <div class="a-box x-scroll"><table class="a-t a-tc">

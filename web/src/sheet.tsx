@@ -1,8 +1,9 @@
 /** Протокол лише для читання: записи на екрані й документ A4 для друку. */
 import { org, type Rec } from './store.ts';
-import { day, usesOf, protoName, protoState, sections, subjectOf, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { day, usesOf, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
-import { TOOL, type Body, type Fields } from './model.ts';
+import type { Body, Fields } from './model.ts';
+import { PhotoButton } from './gallery.tsx';
 import { Full } from './ui.tsx';
 
 const SIGNS = [['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']] as const;
@@ -28,7 +29,7 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
           {s.table && <div class="v-o"><Table s={s} /></div>}
           {s.opts && <div class="v-k"><div data-w="12"><strong data-no={s.opts.some((o) => o.on) ? undefined : 'yes'}>{s.opts.find((o) => o.on)?.name ?? 'Не вибрано'}</strong></div></div>}
           {s.text !== undefined && <div class="v-k"><div data-w="12"><strong data-no={s.text ? undefined : 'yes'} class="x-pre">{s.text || 'Не заповнено'}</strong></div></div>}
-          {s.photos && (s.photos.length ? <div class="v-f">{s.photos.map((p, i) => <div key={p.n}><Full p={p} alt={`Фото ${i + 1}`} /></div>)}</div> : <div class="v-k"><div data-w="12"><strong data-no="yes">Фото немає</strong></div></div>)}
+          {s.photos && (s.photos.length ? <div class="v-f">{s.photos.map((p, i) => <div key={p.n}><PhotoButton photos={s.photos!} i={i}><Full p={p} alt="" /></PhotoButton></div>)}</div> : <div class="v-k"><div data-w="12"><strong data-no="yes">Фото немає</strong></div></div>)}
         </section>
       ))}
     </div>
@@ -39,7 +40,8 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
 export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: boolean; title: string }) {
   const b = f.body as Body | undefined;
   const item = subjectOf(f);
-  const tool = item ? item.e === 'tool' : f.type === TOOL;
+  const kind = item ? item.e as Subject : subjectKind(f.type);
+  const thing = kind !== 'item';
   const o = org();
   const st = r && protoState(r);
   const no = (i: number) => String(i + 1).padStart(2, '0');
@@ -52,9 +54,9 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
         <div class="d-r">{st && <b data-t={st.tone || undefined}>{st.text}</b>}<span>{r ? protoName(r) : 'Протокол №'}</span><span>{r ? day(f.at) : 'Дата'}</span></div>
       </header>
       <section class="d-s"><div class="d-b">
-        <div data-w="4"><span>{tool ? 'Обладнання' : 'Виріб'}</span><strong>{item ? titleOf(item) : ''}</strong></div>
-        <div data-w="4"><span>{tool ? 'Назва' : 'Тип'}</span><strong>{tool ? item?.f.name : typeName(item ? item.f.type : f.type)}</strong></div>
-        <div data-w="4"><span>{tool ? 'Заводський №' : 'Креслення, ревізія'}</span><strong>{item && [item.f.serial, item.f.drawing, item.f.rev].filter(Boolean).join(', ')}</strong></div>
+        <div data-w="4"><span>{SUBJECT[kind].one}</span><strong>{item ? titleOf(item) : ''}</strong></div>
+        <div data-w="4"><span>{thing ? 'Назва' : 'Тип'}</span><strong>{thing ? item?.f.name : typeName(item ? item.f.type : f.type)}</strong></div>
+        <div data-w="4"><span>{{ item: 'Креслення, ревізія', lot: 'Партія', tool: 'Заводський №' }[kind]}</span><strong>{item && [item.f.batch, item.f.serial, item.f.drawing, item.f.rev].filter(Boolean).join(', ')}</strong></div>
       </div></section>
       {all.map((s, i) => (
         <section class="d-s" key={s.id}>
@@ -63,7 +65,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
           {s.table && <div class="d-x"><Table s={blank && !s.table.rows.length ? { ...s, table: { ...s.table, rows: [1, 2, 3].map(() => s.table!.head.map(() => ({ text: ' ', bad: false }))) } } : s} /></div>}
           {s.opts && <div class="d-o">{s.opts.map((x) => <span key={x.name} data-on={x.on ? 'yes' : undefined}>{x.name}</span>)}</div>}
           {s.text !== undefined && <div class="d-n x-pre">{s.text}</div>}
-          {s.photos && <div class="d-i" data-n={s.cols}>{s.photos.length ? s.photos.map((p, j) => <figure key={p.n}><Full p={p} alt={`Фото ${j + 1}`} /><figcaption>Фото {j + 1}</figcaption></figure>) : Array.from({ length: blank ? s.cols : 0 }, (_, j) => <figure key={j}><i /><figcaption>Фото {j + 1}</figcaption></figure>)}{!blank && !s.photos.length && <span>Фото немає</span>}</div>}
+          {s.photos && <div class="d-i" data-n={s.cols}>{s.photos.length ? s.photos.map((p, j) => <figure key={p.n}><PhotoButton photos={s.photos!} i={j}><Full p={p} alt="" /></PhotoButton><figcaption>Фото {j + 1}</figcaption></figure>) : Array.from({ length: blank ? s.cols : 0 }, (_, j) => <figure key={j}><i /><figcaption>Фото {j + 1}</figcaption></figure>)}{!blank && !s.photos.length && <span>Фото немає</span>}</div>}
         </section>
       ))}
       {uses.length > 0 && <section class="d-s"><h2>{no(all.length)} Матеріали й обладнання</h2><div class="d-x"><table><thead><tr><th>Номер</th><th>Назва</th><th>Партія або заводський №</th></tr></thead><tbody>{uses.map((u) => <tr key={u.id}><td>{u.f.num}</td><td>{u.f.name}</td><td>{u.f.batch ?? u.f.serial}</td></tr>)}</tbody></table></div></section>}

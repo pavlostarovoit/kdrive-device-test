@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
+import { PhotoButton } from './gallery.tsx';
 import { addPhoto, CanvasBlocked, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
 import { card, links, matches, usesOf, type Card, type State } from './domain.ts';
 import type { Entity, Fields, Photo } from './model.ts';
@@ -308,7 +309,7 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
         <div class="a-phs">
           {value.map((p, i) => (
             <div class="a-phe" key={p.n}>
-              <img class="a-pic" src={p.t} alt={`Фото ${i + 1}`} />
+              <PhotoButton photos={value} i={i}><img class="a-pic" src={p.t} alt="" /></PhotoButton>
               {main && (i ? <Link onClick={() => onChange([p, ...value.filter((x) => x !== p)])}>Показувати в списку</Link> : <Chip s={{ text: 'У списку', tone: '' }} />)}
               <Link label={`Обрізати фото ${i + 1}`} onClick={() => void recrop(p)}>Обрізати</Link>
               <Link label={`Прибрати фото ${i + 1}`} onClick={() => onChange(value.filter((x) => x !== p))}>Прибрати</Link>
@@ -328,11 +329,10 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
   );
 }
 
-/** Заголовок сторінки запису з фото, яке збільшується натисканням. */
+/** Заголовок сторінки запису з фото, які відкриваються в галереї. */
 export function Head({ title, sub, photos = [], children, below }: { title: string; sub: ComponentChildren; photos?: Photo[]; children?: ComponentChildren; below?: ComponentChildren }) {
-  const [big, set] = useState(-1);
   const pic = (i: number, cls: string) => (
-    <button type="button" class="a-phb" key={i} aria-label={`Збільшити фото ${i + 1}`} aria-pressed={big === i} onClick={() => set(big === i ? -1 : i)}><img class={cls} src={photos[i].t} alt="" /></button>
+    <PhotoButton key={photos[i].n} photos={photos} i={i}><img class={cls} src={photos[i].t} alt="" /></PhotoButton>
   );
   return (
     <div class="a-hd">
@@ -343,7 +343,6 @@ export function Head({ title, sub, photos = [], children, below }: { title: stri
         </div>
         <div class="a-cs a-ac">{children}</div>
       </div>
-      {photos[big] && <div class="a-big x-big"><Full p={photos[big]} /></div>}
       {below}
     </div>
   );

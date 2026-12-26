@@ -37,6 +37,8 @@ export interface Field {
   /** Індекс у PREFILL. */
   p: number;
   v: string;
+  /** Поле запису прибрали з шаблону: видно лише там, де його вже заповнили. */
+  off?: boolean;
 }
 export interface Section {
   id: string;
@@ -72,6 +74,10 @@ export const sid = (): string => Array.from(crypto.getRandomValues(new Uint8Arra
 
 export const field = (n: string, ty = 0, more: Partial<Field> = {}): Field => ({ id: sid(), n, ty, u: '', lo: '', hi: '', o: '', req: true, p: 0, v: '', ...more });
 export const section = (k: SecKind, t: string, f: Field[] = [], sty = 0, o = ''): Section => ({ id: sid(), k, t, sty, o, who: '', f });
+/** Умовна секція для власних полів матеріалу чи обладнання: значення лежать за ключами v.0.x.<поле>. */
+export const OWN: Section = { id: 'x', k: 'f', t: 'Поля', sty: 0, o: '', who: '', f: [] };
+/** Типи полів запису: ті самі, що в протоколі, але дата без часу й без посилань на інші записи. */
+export const OWN_TYPES = ['Число', 'Текст', 'Вибір', 'Так чи ні', 'Дата'];
 export const step = (t: string, s: Section[]): Step => ({ id: sid(), t, s });
 const body = (steps: Step[], look = 0): Body => ({ look, tight: false, sign: true, steps });
 
@@ -134,6 +140,11 @@ export function checkTemplate(name: string, b: Body): Problem[] {
   });
   return out;
 }
+
+/** Перевірка шаблону полів запису. */
+export const checkFields = (name: string, fields: Field[]): Problem[] =>
+  checkTemplate(name, { look: 0, tight: false, sign: false, steps: [step('-', [{ ...OWN, f: fields.filter((x) => !x.off) }])] })
+    .filter((p) => !p.text.endsWith('немає полів')).map((p) => ({ ...p, text: p.text.replace('-, Поля, ', '').replace('-, Поля: ', '') }));
 
 // ---- значення протоколу
 

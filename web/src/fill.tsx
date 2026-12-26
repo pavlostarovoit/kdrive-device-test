@@ -43,7 +43,8 @@ function RecPick({ kind, value, onPick, label }: { kind: 'lot' | 'tool'; value: 
   );
 }
 
-function One({ s, f, scope, v, bare }: { s: Section; f: Field; scope: string; v: Vals; bare?: boolean }) {
+/** `day` — дата без часу. */
+export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope: string; v: Vals; bare?: boolean; day?: boolean }) {
   const k = key(scope, s, f.id);
   const x = v.f[k];
   const put = (y: any) => {
@@ -60,10 +61,11 @@ function One({ s, f, scope, v, bare }: { s: Section; f: Field; scope: string; v:
     : f.ty === 1 ? <input type="text" autocomplete="off" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
       : f.ty === 2 ? <Chips clear label={name} value={x ?? ''} opts={list(f.o).map((o) => ({ v: o, name: o }))} onPick={put} />
         : f.ty === 3 ? <Chips clear label={name} value={x ?? ''} opts={['Так', 'Ні'].map((o) => ({ v: o, name: o }))} onPick={put} />
+          : f.ty === 4 && day ? <input type="date" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
           : f.ty === 4 ? <div class="x-time"><input type="datetime-local" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} /><Link label={`${name}: зараз`} onClick={() => put(localTime())}>Зараз</Link></div>
             : <RecPick label={name} kind={f.ty === 5 ? 'lot' : 'tool'} value={x ?? ''} onPick={put} />;
   return (
-    <div class="n-f" data-wide={!bare && f.ty > 4 ? 'yes' : undefined}>
+    <div class="n-f" data-own={day ? 'yes' : undefined} data-wide={!bare && f.ty > 4 ? 'yes' : undefined}>
       <span class="x-l">{name}{!f.req && ' (необов\'язково)'}</span>
       {input}
       {bad ? <small class="n-e">Введіть число</small> : lim && !(s.k === 'g' && s.sty === 1) && <small class={off ? 'n-e' : ''}>{off ? 'Поза допуском: ' : s.k === 'g' ? 'Ціль ' : 'Допустимо '}{lim}</small>}

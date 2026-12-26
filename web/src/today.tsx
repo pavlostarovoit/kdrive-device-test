@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { all, conflicts, every, events, find, get, getLocal, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
-import { day, duplicates, personName, protoPlaces, protoState, subjectOf, titleOf, typeName, when, progress } from './domain.ts';
-import { filled, missing, type Body, type Entity } from './model.ts';
+import { day, duplicates, personName, protoPlaces, protoState, ownFields, subjectOf, titleOf, typeName, when, progress } from './domain.ts';
+import { OWN, filled, missing, type Body, type Entity } from './model.ts';
 import { Btn, Empty, go, Icon, ICONS, Link, pathOf, RecRow, Sec } from './ui.tsx';
 import { Exchange } from './exchange.tsx';
 
@@ -143,10 +143,11 @@ const RecHead = ({ r }: { r: Rec }) => {
 
 // ---- узгодження
 
-const NAMES: Record<string, string> = { num: 'Номер', name: 'Назва', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', state: 'Стан', body: 'Кроки й поля', photos: 'Фото', item: 'Виріб', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', url: 'Посилання', sort: 'Вид', serial: 'Заводський №', draft: 'Чернетка', archived: 'Архів' };
+const NAMES: Record<string, string> = { num: 'Номер', name: 'Назва', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', state: 'Стан', body: 'Кроки й поля', fields: 'Поля шаблону', tpl: 'Шаблон', photos: 'Фото', item: 'Виріб', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', url: 'Посилання', sort: 'Вид', serial: 'Заводський №', draft: 'Чернетка', archived: 'Архів' };
 function nameOf(r: Rec, field: string): string {
   if (field.startsWith('v.')) {
     const [, , sec, f] = field.split('.');
+    if (sec === OWN.id) return ownFields(r.f).find((x) => x.id === f)?.n ?? 'Поле шаблону';
     for (const st of (r.f.body as Body | undefined)?.steps ?? []) for (const s of st.s) if (s.id === sec) return [st.t, s.t, s.f.find((x) => f.startsWith(x.id))?.n].filter(Boolean).join(', ');
   }
   if (field.startsWith('link.')) return `Прив'язка: ${titleOf(find(field.slice(5)) ?? ({ f: {} } as Rec))}`;

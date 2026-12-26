@@ -19,7 +19,7 @@ function Lazy({ name, value, onSave, note, mode }: { name: string; value: string
   return <label class="n-f"><span>{name}</span><input type="text" inputMode={mode as any} autocomplete="off" value={t} onInput={(e) => set(e.currentTarget.value)} onBlur={() => t !== value && onSave(t.trim())} />{note && <small>{note}</small>}</label>;
 }
 
-/** Довідник: люди, типи, види робіт. */
+/** Довідник: люди, типи, типи робіт. */
 function Dict({ r, children, first, used }: { r: Rec; children?: preact.ComponentChildren; first?: string; used?: boolean }) {
   const a = useActions(r);
   const [on, set] = useState(false);
@@ -70,7 +70,7 @@ function Codes() {
       <div class="a-pad"><Chips label="Вид запису" value={k} opts={CODED.map(([v, name]) => ({ v, name }))} onPick={(v) => { setK(v as Coded); set(null); }} />
         <div class="a-rt"><span>Наступний номер</span><strong class="x-code">{hasCount ? next(marks[0]?.f.mark ?? '') : 'Додайте лічильник'}</strong></div></div>
       {r.parts.map((p, i) => (
-        <div class="a-row" key={i}><span class="a-rt"><strong>{CODE_PARTS[p.k]}</strong>{p.k === 'text' && <input class="a-find" type="text" aria-label="Свій текст" value={p.v ?? ''} onInput={(e) => { const v = e.currentTarget.value; put((x) => { x.parts[i].v = v; }); }} />}{p.k === 'mark' && <span>{k === 'item' ? 'Позначка типу виробу' : 'Позначка виду робіт'}</span>}</span>
+        <div class="a-row" key={i}><span class="a-rt"><strong>{CODE_PARTS[p.k]}</strong>{p.k === 'text' && <input class="a-find" type="text" aria-label="Свій текст" value={p.v ?? ''} onInput={(e) => { const v = e.currentTarget.value; put((x) => { x.parts[i].v = v; }); }} />}{p.k === 'mark' && <span>{k === 'item' ? 'Позначка типу виробу' : 'Позначка типу робіт'}</span>}</span>
           <span><button type="button" class="a-ib" aria-label="Раніше" disabled={!i} onClick={() => put((x) => x.parts.splice(i - 1, 0, ...x.parts.splice(i, 1)))}>↑</button><button type="button" class="a-ib" aria-label="Пізніше" disabled={i === r.parts.length - 1} onClick={() => put((x) => x.parts.splice(i + 1, 0, ...x.parts.splice(i, 1)))}>↓</button><button type="button" class="a-ib" aria-label="Прибрати" onClick={() => put((x) => x.parts.splice(i, 1))}>✕</button></span></div>
       ))}
       <div class="a-pad x-top">
@@ -79,7 +79,7 @@ function Codes() {
         <div class="n-f"><span>Цифр у лічильнику</span><Chips label="Цифр у лічильнику" value={String(r.digits)} opts={['2', '3', '4', '5'].map((v) => ({ v, name: v }))} onPick={(v) => put((x) => { x.digits = +v; })} /></div>
         <div class="n-f"><span>Лічба</span><Chips label="Лічба" value={r.through ? '1' : '0'} opts={[{ v: '0', name: 'Окремо для кожної позначки й року' }, { v: '1', name: 'Наскрізна' }]} onPick={(v) => put((x) => { x.through = v === '1'; })} /></div>
         <div class="a-cs"><Btn off={same || !hasCount} onClick={() => void setOrg({ [`code.${k}`]: r }).then(() => set(null))}>Зберегти правило</Btn><Btn second off={same} onClick={() => set(null)}>Скасувати зміни</Btn></div>
-        <p>Правило діє для нових записів. {hasMark && marks.length > 0 && 'Позначки задають у вкладках «Типи виробів» і «Види робіт».'}</p>
+        <p>Правило діє для нових записів. {hasMark && marks.length > 0 && 'Позначки задають у вкладках «Типи виробів» і «Типи робіт».'}</p>
       </div>
     </div></Sec>
   );
@@ -114,8 +114,8 @@ const Types = () => (
 );
 
 const Works = () => (
-      <Sec title="Види робіт"><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} first={`позначка ${t.f.mark || 'немає'}`}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Dict>)}
-        <Add label="Назва нового виду робіт" onAdd={(n) => void addWork(n)} /></div></Sec>
+      <Sec title="Типи робіт"><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} first={`позначка ${t.f.mark || 'немає'}`}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Dict>)}
+        <Add label="Назва нового типу робіт" onAdd={(n) => void addWork(n)} /></div></Sec>
 );
 
 function Alerts() {
@@ -220,8 +220,8 @@ function Safety() {
 }
 
 /** Порядок налаштування нової бази: хто працює, що виготовляють, які роботи, за якими шаблонами й номерами. */
-const TABS: [string, string, (p: { wide: boolean }) => preact.JSX.Element][] = [['', 'Люди й документи', General], ['types', 'Типи виробів', Types], ['works', 'Види робіт', Works],
-  ['tpls', 'Шаблони протоколів', ({ wide }) => <List page="tpls" wide={wide} inner />], ['codes', 'Номери', Codes], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
+const TABS: [string, string, (p: { wide: boolean }) => preact.JSX.Element][] = [['', 'Люди й документи', General], ['types', 'Типи виробів', Types], ['works', 'Типи робіт', Works],
+  ['tpls', 'Шаблони', ({ wide }) => <List page="tpls" wide={wide} inner />], ['codes', 'Номери', Codes], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
 
 export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wide: boolean; onLock: () => void; onExit: () => void }) {
   useStore();

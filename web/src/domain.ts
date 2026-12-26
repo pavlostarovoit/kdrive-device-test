@@ -1,7 +1,7 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
 import { all, every, find, get, live, type Rec } from './store.ts';
 import {
-  decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, showNum, toneOf, LOT, TOOL,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, showNum, toneOf, LOT, TOOL,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -74,10 +74,18 @@ export const parentOf = (id: string): Rec | null => all('item').find((r) => part
 // ---- протоколи
 
 export const bodyOf = (p: Rec | { f: Fields }): Body | null => (p.f.body as Body) ?? null;
-/** Про що протокол: виріб або обладнання. */
+/** Про що буває протокол. */
+export type Subject = 'item' | 'lot' | 'tool';
+export const SUBJECT: Record<Subject, { one: string; many: string; whole: string; pick: string; empty: string; noTpl: string; page: string; go: string }> = {
+  item: { one: 'Виріб', many: 'Вироби', whole: 'Виріб загалом', pick: 'Виберіть виріб.', empty: 'Виробів ще немає. Створіть виріб, а потім протокол до нього.', noTpl: 'Для цього типу робіт і типу виробу шаблону немає.', page: '/items', go: 'Перейти до виробів' },
+  lot: { one: 'Матеріал', many: 'Матеріали', whole: 'Матеріал загалом', pick: 'Виберіть матеріал.', empty: 'Матеріалів ще немає. Додайте матеріал, а потім протокол до нього.', noTpl: 'Для цього типу робіт немає шаблону для матеріалів.', page: '/lots', go: 'Перейти до матеріалів' },
+  tool: { one: 'Обладнання', many: 'Обладнання', whole: 'Обладнання загалом', pick: 'Виберіть обладнання.', empty: 'Обладнання ще немає. Додайте його, а потім протокол до нього.', noTpl: 'Для цього типу робіт немає шаблону для обладнання.', page: '/tools', go: 'Перейти до обладнання' },
+};
+/** Для чого шаблон або протокол із таким типом. */
+export const subjectKind = (type = ''): Subject => (type === LOT ? 'lot' : type === TOOL ? 'tool' : 'item');
 export const subjectOf = (f: Fields): Rec | null => (f.item ? find(f.item) : null);
 /** Тип основи протоколу для добору шаблону. */
-export const subjectType = (r: Rec | null): string => (r?.e === 'tool' ? TOOL : r?.f.type ?? '');
+export const subjectType = (r: Rec | null): string => (r?.e === 'tool' ? TOOL : r?.e === 'lot' ? LOT : r?.f.type ?? '');
 /** Склад виробу: у чернетці чинний, у заповненому протоколі зафіксований. */
 export function protoParts(f: Fields): { id: string; type: string }[] {
   if (f.parts) return f.parts;
@@ -132,6 +140,14 @@ export function itemState(r: Rec): State {
   return { text: 'Без протоколу', tone: '', why: 'Стан з\'явиться після першого протоколу.' };
 }
 
+// ---- власні поля матеріалів і обладнання
+
+/** Шаблон описує поля нового запису, а не протокол. */
+export const recTpls = (e: 'lot' | 'tool'): Rec[] => live('tpl').filter((t) => t.f.for === e).sort(byOrder);
+export const ownKey = (x: Field): string => key('0', OWN, x.id);
+export const ownFields = (f: Fields): Field[] => ((f.tpl ? find(f.tpl)?.f.fields : null) as Field[] | null ?? []).filter((x) => !x.off || filled(f[ownKey(x)]));
+export const ownShow = (f: Fields, x: Field): string => (x.ty === 4 && filled(f[ownKey(x)]) ? day(f[ownKey(x)]) : show(OWN, x, f[ownKey(x)]));
+
 // ---- короткий опис запису для списків і вибору
 
 export interface Card {
@@ -141,6 +157,8 @@ export interface Card {
   l2: string;
   state: State | null;
   pic: string | null;
+  /** Ще текст, за яким запис знаходять. */
+  more?: string;
   /** У цього виду записів буває фото. */
   hasPic: boolean;
 }
@@ -151,7 +169,7 @@ export const titleOf = (r: Rec): string => {
 };
 export function card(r: Rec): Card {
   const f = r.f;
-  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: ['item', 'lot', 'tool'].includes(r.e) };
+  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: ['item', 'lot', 'tool'].includes(r.e), more: r.e === 'lot' || r.e === 'tool' ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
   const plain = f.archived ? { text: 'В архіві', tone: '' as Tone } : f.draft ? { text: 'Чернетка', tone: '' as Tone } : null;
   if (r.e === 'item') {
     const up = parentOf(r.id);
@@ -163,11 +181,12 @@ export function card(r: Rec): Card {
   }
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
   if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`), state: plain ?? thingState(r) };
+  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: f.for === 'lot' ? 'Новий матеріал' : 'Нове обладнання', l2: join(`своїх полів: ${((f.fields ?? []) as Field[]).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
   if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи виробів'), l2: `ред. ${f.rev ?? 1}`, state: plain };
   return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
 }
 export const matches = (c: Card, q: string): boolean => {
-  const text = `${c.title} ${c.l1} ${c.l2} ${c.state?.text ?? ''}`.toLowerCase();
+  const text = `${c.title} ${c.l1} ${c.l2} ${c.state?.text ?? ''} ${c.more ?? ''}`.toLowerCase();
   return q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
 };
 

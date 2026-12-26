@@ -4,7 +4,7 @@ import './build.css';
 import './sheet.css';
 import './extra.css';
 import { render } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { find, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
 import { clock, initials, titleOf } from './domain.ts';
 import { hasPin, lockAfter } from './pin.ts';
@@ -91,9 +91,9 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
             : !id ? <List key={page} page={page} wide={wide} />
               : page === 'items' ? (act ? <ItemForm key={id} id={id} query={query} /> : <ItemPage key={id} id={id} />)
                 : page === 'protos' ? (act ? <ProtoForm key={id} id={id} query={query} /> : <ProtoPage key={r.key} id={id} query={query} />)
-                  : page === 'tpls' ? (act ? <TemplateForm key={id} id={id} /> : <TemplatePage key={id} id={id} />)
+                  : page === 'tpls' ? (act ? <TemplateForm key={id} id={id} query={query} /> : <TemplatePage key={id} id={id} />)
                     : page === 'cmp' ? (act ? <CmpForm key={id} id={id} /> : <CmpPage key={id} id={id} />)
-                      : (act ? <ThingForm key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} /> : <ThingPage key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} />);
+                      : (act ? <ThingForm key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} query={query} /> : <ThingPage key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} />);
   const up = parentPage(page, id, act, wide);
   return (
     <div class="a"><div class="a-fr"><div class="a-mid">
@@ -104,7 +104,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
           {nav('today')}<hr class="a-hr a-h2" />{nav('items')}
           <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools'].map(nav)}</div>
           <hr class="a-hr a-h2" />{nav('cmp')}<hr class="a-hr" />
-          {hasPin() && <button type="button" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /><span>Заблокувати</span></button>}
+          {hasPin() && <><button type="button" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /><span>Заблокувати</span></button><hr class="a-hr a-h2" /></>}
           <button type="button" class="a-me" title={`${name}, налаштування`} aria-current={section === 'settings' ? 'page' : undefined} onClick={() => go('/settings')}><i class="a-av" aria-hidden="true">{initials(name)}</i><span class="a-who">{name}<small>Налаштування</small></span></button>
           <Clock />
         </nav>
@@ -131,7 +131,7 @@ const More = ({ onLock }: { onLock: () => void }) => (
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
     <div class="a-box">
       {['lots', 'tools', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
-      <button type="button" class="a-row" onClick={() => go('/settings/tpls')}><span class="a-rt"><strong>Шаблони протоколів</strong></span></button>
+      <button type="button" class="a-row" onClick={() => go('/settings/tpls')}><span class="a-rt"><strong>Шаблони</strong></span></button>
       <button type="button" class="a-row" onClick={() => go('/settings')}><span class="a-rt"><strong>Налаштування</strong><span>{me()?.f.name}</span></span></button>
       {hasPin() && <button type="button" class="a-row" onClick={onLock}><span class="a-rt"><strong>Заблокувати</strong></span></button>}
     </div>
@@ -143,6 +143,13 @@ function App() {
   const [state, set] = useState<'wait' | 'start' | 'who' | 'locked' | 'open' | 'fail'>('wait');
   // Екран блокування лежить поверх застосунку: відкрита форма й фото з камери не губляться.
   const [locked, setLocked] = useState(false);
+  // Відкрите вікно (галерея, обрізання фото) блокувало б і екран PIN-коду, тому на час блокування його закрито.
+  useLayoutEffect(() => {
+    if (!locked) return;
+    const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+    open.forEach((d) => d.close());
+    return () => open.forEach((d) => d.isConnected && d.showModal());
+  }, [locked]);
   const enter = () => {
     set(!isOpen() ? 'start' : getLocal('locked', false) ? 'locked' : 'open');
     setLocked(false);
