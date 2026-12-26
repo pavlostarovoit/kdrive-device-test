@@ -1,0 +1,154 @@
+/** Передавання бази файлом: зберегти, перевірити збережене, додати файл з іншого пристрою. */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { CoreError } from '../../core/src/index.ts';
+import { getLocal, loadFile, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
+import { plural, when } from './domain.ts';
+import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
+import { Btn, Empty, Link, Sec } from './ui.tsx';
+
+export const readFile = async (f: File): Promise<Bytes> => new Uint8Array(await f.arrayBuffer());
+export function explain(e: unknown): string {
+  const code = e instanceof CoreError ? e.code : '';
+  const text: Record<string, string> = {
+    'not-container': 'Це не файл бази. Потрібен файл із закінченням .prtb.', damaged: 'Файл пошкоджено або завантажено не повністю. Збережіть його ще раз.',
+    'wrong-vault': 'Це файл іншої бази. Об\'єднати можна лише копії однієї бази.', 'wrong-secret': 'Пароль не підходить.', 'bad-recovery-key': 'У ключі відновлення є друкарська помилка.',
+    'unsupported-version': 'Файл створено новішою версією застосунку. Оновіть застосунок.', invalid: 'Вміст файлу не відповідає формату.',
+  };
+  return text[code] ?? 'Не вдалося прочитати файл.';
+}
+
+interface Ready {
+  file: File;
+  saved: Saved;
+}
+
+const phone = () => matchMedia('(pointer: coarse)').matches;
+
+export function FileOut({ primary }: { primary?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState<Ready | null>(null);
+  const [msg, say] = useState('');
+  const check = useRef<HTMLInputElement>(null);
+  useStore();
+  const { saved } = syncState();
+  const download = async (r: Ready) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(r.file);
+    a.download = r.file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    await markSaved(r.saved);
+    setReady(null);
+    say(`Файл ${r.file.name} передано браузеру для завантаження. Щоб переконатися, що він записався, виберіть його кнопкою «Перевірити файл».`);
+  };
+  const share = async (r: Ready) => {
+    try {
+      await navigator.share({ files: [r.file] });
+      await markSaved(r.saved);
+      setReady(null);
+      say('Файл передано. Перевірте його кнопкою «Перевірити файл».');
+    } catch (e) {
+      // Скасоване меню не є збереженням, тож стан не змінюється.
+      setReady(r);
+      say(e instanceof DOMException && e.name === 'AbortError' ? 'Меню закрито, файл не збережено.' : 'Файл готовий, виберіть, куди його зберегти.');
+    }
+  };
+  const make = async () => {
+    setBusy(true);
+    say('');
+    try {
+      const { bytes, name, saved: s } = await makeFile();
+      const r = { file: new File([bytes], name, { type: 'application/octet-stream' }), saved: s };
+      if (phone() && navigator.canShare?.({ files: [r.file] })) await share(r);
+      else await download(r);
+    } catch {
+      say('Не вдалося створити файл. Повторіть.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verify = async (f?: File) => {
+    if (!f || !saved) return;
+    const ok = toHex(sha256(await readFile(f))) === saved.hash;
+    if (ok) await markSaved({ ...saved, checked: true });
+    say(ok ? 'Файл збігається з записаним, його можна передавати.' : 'Це не останній збережений файл або він пошкоджений.');
+  };
+  return (
+    <>
+      <div class="a-cs">
+        {ready ? <><Btn onClick={() => void share(ready)}>Поділитися файлом</Btn><Btn second onClick={() => void download(ready)}>Завантажити</Btn></>
+          : <Btn second={!primary} off={busy} onClick={() => void make()}>{busy ? 'Готую файл…' : 'Зберегти базу у файл'}</Btn>}
+        {saved && !saved.checked && !ready && <Btn second onClick={() => check.current?.click()}>Перевірити файл</Btn>}
+        <input ref={check} type="file" hidden data-role="check" onChange={(e) => { const t = e.currentTarget; void verify(t.files?.[0]).then(() => (t.value = '')); }} />
+      </div>
+      {msg && <p role="status">{msg}</p>}
+    </>
+  );
+}
+
+export function FileIn() {
+  const [msg, say] = useState('');
+  const [bad, setBad] = useState(false);
+  const load = async (files: File[]) => {
+    if (!files.length) return;
+    let [added, photos, dup] = [0, 0, 0];
+    const errors: string[] = [];
+    say('Читаю файл…');
+    for (const f of files) {
+      try {
+        for (const r of await loadFile(await readFile(f))) {
+          if (!r.ok) errors.push(explain(new CoreError(r.code, '')));
+          else {
+            added += r.added;
+            photos += r.type === 'blob' ? r.blobs : 0;
+            dup += r.duplicates;
+            for (const p of r.problems) errors.push(p.code === 'clock-ahead' ? 'Годинник іншого пристрою поспішає більш ніж на 10 хвилин. Перевірте час.' : 'Історії пристроїв розходяться: можливо, один із них відновлено зі старої копії.');
+          }
+        }
+      } catch (e) {
+        errors.push(explain(e));
+      }
+    }
+    setBad(errors.length > 0);
+    say([...new Set(errors), added || photos ? `Додано ${plural(added, 'зміну', 'зміни', 'змін')}${photos ? ` і ${photos} фото` : ''}.` : dup ? 'Нових змін у файлі немає.' : ''].filter(Boolean).join(' '));
+  };
+  return (
+    <>
+      <div class="a-cs"><label class="a-b a-b2 a-file"><input type="file" multiple data-role="import" onChange={(e) => { const t = e.currentTarget; void load([...(t.files ?? [])]).then(() => (t.value = '')); }} />Додати файл з іншого пристрою</label></div>
+      {msg && <p role="status" class={bad ? 'n-e' : ''}>{msg}</p>}
+    </>
+  );
+}
+
+export function Exchange() {
+  const v = useStore();
+  const s = syncState();
+  const [list, set] = useState<Awaited<ReturnType<typeof peers>>>([]);
+  useEffect(() => void peers().then(set), [v]);
+  const names = getLocal<Record<string, string>>('devices', {});
+  const steps: [string, boolean][] = [['На пристрої', true], ['У файлі', !s.unsaved && !!s.saved], ['Файл перевірено', !s.unsaved && (!!s.saved?.checked || (s.total > 0 && s.received === s.total))], ['Отримано іншим', s.total > 0 && s.received === s.total]];
+  return (
+    <>
+      <Sec title="Мої зміни"><div class="a-box a-pad">
+        <div class="a-rt"><strong>{s.unsaved ? `${plural(s.unsaved, 'запис', 'записи', 'записів')} не передано` : s.saved ? 'Усі зміни є у файлі' : 'Змін ще немає'}</strong>
+          <span>{s.unsaved && s.oldest ? `Найдавніша зміна: ${when(s.oldest)}. ` : ''}{s.saved ? `Останній файл: ${when(s.saved.at)}.` : 'Базу ще не зберігали у файл.'}</span></div>
+        <ol class="a-st">{steps.map(([n, on]) => <li key={n} data-on={on ? 'yes' : undefined}>{n}</li>)}</ol>
+        <FileOut primary />
+        <p>Файл містить усю базу з фото й зашифрований паролем бази.</p>
+      </div></Sec>
+      <Sec title="Зміни з іншого пристрою"><div class="a-box a-pad"><FileIn /><p>Записи об'єднуються, ваші зміни не зникають. Щоб обидва пристрої мали однакові дані, передайте файли в обидва боки.</p></div></Sec>
+      <Sec title="Пристрої"><div class="a-box">
+        {list.map((p, i) => (
+          <div class="a-row" key={p.device}><span class="a-rt"><strong>{names[p.device] ?? `Інший пристрій ${i + 1}`}</strong><span>{p.at ? `Останній файл від нього: ${when(p.at)}` : 'Файлів від нього ще не було, є лише його зміни'}</span><span>{p.ackAt ? `Підтвердив ваші зміни: ${when(p.ackAt)}` : 'Ваших змін ще не підтвердив'}</span></span>
+            <Rename value={names[p.device] ?? ''} onSave={(n) => void setLocal('devices', { ...names, [p.device]: n })} /></div>
+        ))}
+        {!list.length && <Empty>Інших пристроїв ще немає. На іншому пристрої відкрийте застосунок і виберіть «Відкрити базу з файлу».</Empty>}
+      </div></Sec>
+    </>
+  );
+}
+function Rename({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [t, set] = useState<string | null>(null);
+  if (t === null) return <Link onClick={() => set(value)}>Назвати</Link>;
+  return <span class="a-act"><input class="a-find" aria-label="Назва пристрою" value={t} onInput={(e) => set(e.currentTarget.value)} /><Link onClick={() => { if (t.trim()) onSave(t.trim()); set(null); }}>Зберегти</Link></span>;
+}

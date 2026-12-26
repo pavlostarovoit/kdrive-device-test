@@ -1,0 +1,28 @@
+{
+  "name": "protocols-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "build": "vite build",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@fontsource-variable/ibm-plex-sans": "^6.0.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "fake-indexeddb": "^6.2.9",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

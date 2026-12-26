@@ -1,0 +1,167 @@
+/** Перший запуск: нова база або база з файлу; екран входу після «Вийти». */
+import type * as preact from 'preact';
+import { useState } from 'preact/hooks';
+import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
+import { live, loadFile, me, openStore, save, setLocal, setVault, theVault } from './store.ts';
+import { byOrder, initials } from './domain.ts';
+import { explain, readFile } from './exchange.tsx';
+import { Btn, Chips, Link, Text } from './ui.tsx';
+
+export const Logo = () => <svg class="a-logo" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#000" stroke-width="1.25"><circle cx="7" cy="10" r="5.75" /><circle cx="13" cy="10" r="5.75" /></svg>;
+const Page = ({ title, children }: { title: string; children: preact.ComponentChildren }) => <div class="x-start"><div class="x-card"><Logo /><h1>{title}</h1>{children}</div></div>;
+const keep = () => void navigator.storage?.persist?.().catch(() => false);
+/** Запис людини, яка працює на цьому пристрої. */
+export async function addPerson(name: string, use = false): Promise<void> {
+  const id = crypto.randomUUID();
+  if (use) await setLocal('me', id);
+  await save('person', id, { name: name.trim(), at: Date.now() });
+}
+
+export function Start({ onDone }: { onDone: () => void }) {
+  const [mode, setMode] = useState<'' | 'new' | 'file' | 'key' | 'who'>('');
+  const [name, setName] = useState('');
+  const [p1, set1] = useState('');
+  const [p2, set2] = useState('');
+  const [key, setKey] = useState('');
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, say] = useState('');
+  const [file, setFile] = useState<{ name: string; bytes: Bytes; vault: VaultFile } | null>(null);
+  const [rec, setRec] = useState(false);
+
+  const create = async () => {
+    setBusy(true);
+    say('');
+    try {
+      const { vault, keys, recoveryKey } = await createVault(p1);
+      await openStore(keys);
+      await setVault(vault);
+      await addPerson(name, true);
+      keep();
+      setKey(recoveryKey);
+      setMode('key');
+    } catch {
+      say('Не вдалося створити базу. Можливо, браузер у приватному режимі або на пристрої немає місця.');
+    }
+    setBusy(false);
+  };
+  const choose = async (f?: File) => {
+    if (!f) return;
+    try {
+      const bytes = await readFile(f);
+      setFile({ name: f.name, bytes, vault: readBackup(bytes).vault });
+      say('');
+    } catch (e) {
+      setFile(null);
+      say(explain(e));
+    }
+  };
+  const open = async () => {
+    setBusy(true);
+    say('');
+    try {
+      const keys = await unlockVault(file!.vault, rec ? { recoveryKey: p1 } : { password: p1 });
+      await openStore(keys);
+      await setVault(file!.vault);
+      const bad = (await loadFile(file!.bytes)).find((r) => !r.ok);
+      keep();
+      if (bad && !bad.ok) say('Частину файлу пошкоджено. Попросіть зберегти його ще раз і додайте в «Сьогодні», вкладка «Обмін».');
+      setMode('who');
+    } catch (e) {
+      say(explain(e));
+    }
+    setBusy(false);
+  };
+
+  if (mode === 'key') {
+    return (
+      <Page title="Ключ відновлення">
+        <p>Відкриє базу, якщо пароль забудуть. Запишіть або надрукуйте його й зберігайте окремо від пристрою. Більше його не буде показано.</p>
+        <div class="n-key">{key}</div>
+        <Link onClick={() => void navigator.clipboard?.writeText(key).then(() => say('Скопійовано.'), () => say('Скопіюйте вручну.'))}>Скопіювати</Link>
+        <label class="b-ck"><input type="checkbox" checked={ok} onChange={() => setOk(!ok)} /><span>Ключ збережено</span></label>
+        <Btn off={!ok} onClick={onDone}>Перейти до застосунку</Btn>
+        {msg && <p role="status">{msg}</p>}
+      </Page>
+    );
+  }
+  if (mode === 'who') {
+    const people = live('person').sort(byOrder);
+    return (
+      <Page title="Хто працює на цьому пристрої">
+        <p>Від цього імені буде підписано протоколи.</p>
+        <Chips label="Люди" value="" opts={people.map((p) => ({ v: p.id, name: p.f.name }))} onPick={(id) => void setLocal('me', id).then(onDone)} />
+        <Text name="Або нова людина" placeholder="Прізвище та ініціали" value={name} onInput={setName} />
+        <Btn off={!name.trim()} onClick={() => void addPerson(name, true).then(onDone)}>Додати й продовжити</Btn>
+        {msg && <p role="status" class="n-e">{msg}</p>}
+      </Page>
+    );
+  }
+  if (mode === 'new') {
+    const short = [...p1].length < MIN_PASSWORD_LENGTH;
+    const why = !name.trim() ? 'Вкажіть прізвище та ініціали.' : short ? `Пароль: щонайменше ${MIN_PASSWORD_LENGTH} символів.` : p1 !== p2 ? 'Паролі не збігаються.' : '';
+    return (
+      <Page title="Нова база">
+        <form onSubmit={(e) => { e.preventDefault(); if (!why && !busy) void create(); }}>
+          <Text name="Прізвище та ініціали" value={name} onInput={setName} note="Для підписів у протоколах" />
+          <Text name="Пароль бази" type="password" auto="new-password" value={p1} onInput={set1} note="Ним шифрується файл бази. Він потрібен, щоб відкрити її на іншому пристрої." />
+          <Text name="Пароль ще раз" type="password" auto="new-password" value={p2} onInput={set2} />
+          <div class="a-cs"><button type="submit" class="a-b" disabled={!!why || busy}>{busy ? 'Створюю…' : 'Створити базу'}</button><Btn second onClick={() => setMode('')}>Назад</Btn></div>
+          {(msg || why) && <p role="status" class={msg ? 'n-e' : ''}>{msg || why}</p>}
+        </form>
+      </Page>
+    );
+  }
+  if (mode === 'file') {
+    return (
+      <Page title="База з файлу">
+        <form onSubmit={(e) => { e.preventDefault(); if (file && p1 && !busy) void open(); }}>
+          <p>Виберіть файл .prtb, збережений на іншому пристрої.</p>
+          <label class="a-b a-b2 a-file"><input type="file" data-role="open" onChange={(e) => void choose(e.currentTarget.files?.[0])} />{file ? 'Вибрати інший файл' : 'Вибрати файл'}</label>
+          {file && <p>{file.name}</p>}
+          {file && <Text name={rec ? 'Ключ відновлення' : 'Пароль бази'} type={rec ? 'text' : 'password'} auto={rec ? 'off' : 'current-password'} value={p1} onInput={set1} />}
+          {file && <Link onClick={() => { setRec(!rec); set1(''); }}>{rec ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
+          <div class="a-cs"><button type="submit" class="a-b" disabled={!file || !p1 || busy}>{busy ? 'Відкриваю…' : 'Відкрити'}</button><Btn second onClick={() => { setMode(''); say(''); }}>Назад</Btn></div>
+          {msg && <p role="status" class="n-e">{msg}</p>}
+        </form>
+      </Page>
+    );
+  }
+  const ios = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
+  return (
+    <Page title="Протоколи">
+      <p>Дані зберігаються на цьому пристрої й працюють без інтернету. Між пристроями їх передають одним зашифрованим файлом.</p>
+      {ios && <div class="n-note"><p>Спершу додайте застосунок на екран «Домівка»: «Поділитися», потім «На початковий екран». Відкрийте його звідти й лише тоді створюйте базу: у Safari вона була б окремою.</p></div>}
+      <Btn onClick={() => { set1(''); setMode('new'); }}>Створити нову базу</Btn>
+      <Btn second onClick={() => { set1(''); setMode('file'); }}>Відкрити базу з файлу</Btn>
+    </Page>
+  );
+}
+
+export function Locked({ onDone }: { onDone: () => void }) {
+  const [p, set] = useState('');
+  const [rec, setRec] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, say] = useState('');
+  const name = me()?.f.name ?? '';
+  const enter = async () => {
+    setBusy(true);
+    try {
+      await unlockVault(theVault(), rec ? { recoveryKey: p } : { password: p });
+      await setLocal('locked', false);
+      onDone();
+    } catch (e) {
+      say(explain(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="x-start"><form class="x-card" onSubmit={(e) => { e.preventDefault(); if (p && !busy) void enter(); }}>
+      <i class="a-av" aria-hidden="true">{initials(name)}</i><h1>{name}</h1>
+      <Text name={rec ? 'Ключ відновлення' : 'Пароль бази'} type={rec ? 'text' : 'password'} auto="current-password" value={p} onInput={set} />
+      <Link onClick={() => { setRec(!rec); set(''); }}>{rec ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>
+      <button type="submit" class="a-b" disabled={!p || busy}>{busy ? 'Перевіряю…' : 'Увійти'}</button>
+      {msg && <p role="status" class="n-e">{msg}</p>}
+    </form></div>
+  );
+}

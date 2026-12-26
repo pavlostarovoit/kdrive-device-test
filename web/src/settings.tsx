@@ -1,0 +1,200 @@
+import type * as preact from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { changePassword, MIN_PASSWORD_LENGTH } from '../../core/src/index.ts';
+import { addPhoto, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, wipe, type Rec } from './store.ts';
+import { byOrder, initials, types, typeName, works } from './domain.ts';
+import { CODE_PARTS, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
+import { explain } from './exchange.tsx';
+import { Ask, Btn, Chips, go, Icon, Link, Menu, Sec, Text } from './ui.tsx';
+import { addType, addWork, useActions } from './records.tsx';
+import { addPerson } from './start.tsx';
+import { LATE } from './today.tsx';
+
+const setOrg = (f: Record<string, any>) => save('org', ORG, f);
+/** Поле налаштувань записується після виходу з нього, а не на кожну літеру. */
+function Lazy({ name, value, onSave, note, mode }: { name: string; value: string; onSave: (v: string) => void; note?: string; mode?: string }) {
+  const [t, set] = useState(value);
+  useEffect(() => set(value), [value]);
+  return <label class="n-f"><span>{name}</span><input type="text" inputMode={mode as any} autocomplete="off" value={t} onInput={(e) => set(e.currentTarget.value)} onBlur={() => t !== value && onSave(t.trim())} />{note && <small>{note}</small>}</label>;
+}
+
+/** Довідник: люди, типи, види робіт. */
+function Dict({ r, children, first, used }: { r: Rec; children?: preact.ComponentChildren; first?: string; used?: boolean }) {
+  const a = useActions(r);
+  const [on, set] = useState(false);
+  return (
+    <div class="x-line">
+      <div class="a-row"><span class="a-rt"><strong>{r.f.name}</strong>{first && <span>{first}</span>}</span>
+        <Menu plain label={`Дії: ${r.f.name}`} items={[{ name: on ? 'Закрити' : 'Редагувати', go: () => set(!on) }, ...a.menu.filter((m) => !['Редагувати', 'Архівувати'].includes(m.name) && !(used && m.del))]} /></div>
+      {a.notice && <div class="a-ask">{a.notice}</div>}
+      {on && <div class="a-pad"><Lazy name="Назва" value={r.f.name} onSave={(name) => name && void save(r.e, r.id, { name })} />{children}<Link onClick={() => set(false)}>Готово</Link></div>}
+    </div>
+  );
+}
+function Add({ label, onAdd }: { label: string; onAdd: (n: string) => void }) {
+  const [t, set] = useState('');
+  return <form class="a-pad x-add" onSubmit={(e) => { e.preventDefault(); if (t.trim()) onAdd(t.trim()); set(''); }}><input class="a-find" type="text" aria-label={label} placeholder={label} value={t} onInput={(e) => set(e.currentTarget.value)} /><button type="submit" class="a-b a-b2" disabled={!t.trim()}>Додати</button></form>;
+}
+
+function People() {
+  const list = live('person').sort(byOrder);
+  return (
+    <Sec title="Люди"><div class="a-box">
+      {list.map((p) => <Dict key={p.id} r={p} first={p.id === me()?.id ? 'Працює на цьому пристрої' : ''} used={p.id === me()?.id} />)}
+      <Add label="Прізвище та ініціали" onAdd={(n) => void addPerson(n)} />
+    </div><p>Імена у вже поставлених підписах не змінюються.</p></Sec>
+  );
+}
+
+const CODED: [Coded, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['lot', 'Матеріали'], ['tool', 'Обладнання']];
+function Codes() {
+  const [k, setK] = useState<Coded>('item');
+  const saved = codeRule(k);
+  const [own, set] = useState<CodeRule | null>(null);
+  const r = own ?? saved;
+  const put = (fn: (x: CodeRule) => void) => {
+    const x = structuredClone(r);
+    fn(x);
+    set(x);
+  };
+  const marks = k === 'item' ? types() : k === 'proto' ? works() : [];
+  const hasCount = r.parts.some((p) => p.k === 'count');
+  const hasMark = r.parts.some((p) => p.k === 'mark');
+  const same = JSON.stringify(r) === JSON.stringify(saved);
+  // Наступний номер рахується за правилом, яке ще редагують.
+  const used = every(k).map((x) => x.f.num ?? '');
+  const next = (m: string) => nextNumber(r, m, used);
+  return (
+    <Sec title="Номери й коди"><div class="a-box">
+      <div class="a-pad"><Chips label="Вид запису" value={k} opts={CODED.map(([v, name]) => ({ v, name }))} onPick={(v) => { setK(v as Coded); set(null); }} />
+        <div class="a-rt"><span>Наступний номер</span><strong class="x-code">{hasCount ? next(marks[0]?.f.mark ?? '') : 'Додайте лічильник'}</strong></div></div>
+      {r.parts.map((p, i) => (
+        <div class="a-row" key={i}><span class="a-rt"><strong>{CODE_PARTS[p.k]}</strong>{p.k === 'text' && <input class="a-find" type="text" aria-label="Свій текст" value={p.v ?? ''} onInput={(e) => { const v = e.currentTarget.value; put((x) => { x.parts[i].v = v; }); }} />}{p.k === 'mark' && <span>{k === 'item' ? 'Позначка типу виробу' : 'Позначка виду робіт'}</span>}</span>
+          <span><button type="button" class="a-ib" aria-label="Раніше" disabled={!i} onClick={() => put((x) => x.parts.splice(i - 1, 0, ...x.parts.splice(i, 1)))}>↑</button><button type="button" class="a-ib" aria-label="Пізніше" disabled={i === r.parts.length - 1} onClick={() => put((x) => x.parts.splice(i + 1, 0, ...x.parts.splice(i, 1)))}>↓</button><button type="button" class="a-ib" aria-label="Прибрати" onClick={() => put((x) => x.parts.splice(i, 1))}>✕</button></span></div>
+      ))}
+      <div class="a-pad x-top">
+        <div class="n-f"><span>Додати частину</span><div class="a-cs">{(Object.keys(CODE_PARTS) as (keyof typeof CODE_PARTS)[]).filter((p) => p === 'text' || (!r.parts.some((x) => x.k === p) && (p !== 'mark' || marks.length))).map((p) => <button type="button" class="a-ch" key={p} onClick={() => put((x) => x.parts.push({ k: p }))}>+ {CODE_PARTS[p]}</button>)}</div></div>
+        <div class="n-f"><span>Розділювач</span><Chips label="Розділювач" value={r.sep} opts={[{ v: '-', name: 'Дефіс' }, { v: '/', name: 'Коса риска' }, { v: '.', name: 'Крапка' }, { v: '', name: 'Без розділювача' }]} onPick={(v) => put((x) => { x.sep = v; })} /></div>
+        <div class="n-f"><span>Цифр у лічильнику</span><Chips label="Цифр у лічильнику" value={String(r.digits)} opts={['2', '3', '4', '5'].map((v) => ({ v, name: v }))} onPick={(v) => put((x) => { x.digits = +v; })} /></div>
+        <div class="n-f"><span>Лічба</span><Chips label="Лічба" value={r.through ? '1' : '0'} opts={[{ v: '0', name: 'Окремо для кожної позначки й року' }, { v: '1', name: 'Наскрізна' }]} onPick={(v) => put((x) => { x.through = v === '1'; })} /></div>
+        <div class="a-cs"><Btn off={same || !hasCount} onClick={() => void setOrg({ [`code.${k}`]: r }).then(() => set(null))}>Зберегти правило</Btn><Btn second off={same} onClick={() => set(null)}>Скасувати зміни</Btn></div>
+        <p>Правило діє для нових записів. {hasMark && marks.length > 0 && 'Позначки задають у списках нижче.'}</p>
+      </div>
+    </div></Sec>
+  );
+}
+
+function Docs() {
+  const o = org();
+  const [msg, say] = useState('');
+  const logo = async (f?: File) => {
+    if (!f) return;
+    try {
+      const p = await addPhoto(f);
+      await setOrg({ logo: p });
+      say('');
+    } catch {
+      say('Не вдалося прочитати зображення.');
+    }
+  };
+  return (
+    <>
+      <Sec title="Шапка документів"><div class="a-box a-pad"><Lazy name="Назва компанії" value={o.company ?? ''} onSave={(company) => void setOrg({ company })} note="Лише в документі A4. Зберігається в зашифрованій базі, не в коді застосунку." />
+        <div class="a-cs">{o.logo && <img class="a-th" src={o.logo.t} alt="Логотип" />}<label class="a-b a-b2 a-file"><input type="file" accept="image/*" onChange={(e) => void logo(e.currentTarget.files?.[0])} />{o.logo ? 'Замінити логотип' : 'Додати логотип'}</label>{o.logo && <Link onClick={() => void setOrg({ logo: null })}>Прибрати</Link>}</div>{msg && <p class="n-e">{msg}</p>}</div></Sec>
+      <Sec title="Шаблони протоколів" action={<Link onClick={() => go('/tpls')}>Відкрити</Link>}><p>Чинних шаблонів: {live('tpl').length}</p></Sec>
+      <Codes />
+      <Sec title="Типи виробів"><div class="a-box">{types().map((t) => (
+        <Dict key={t.id} r={t} first={[`позначка ${t.f.mark || 'немає'}`, (t.f.kids ?? []).length && `типові складники: ${t.f.kids.map(typeName).join(', ')}`].filter(Boolean).join(', ')}>
+          <Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('type', t.id, { mark })} />
+          <div class="n-f"><span>Типові складники</span><div class="a-cs">{types().filter((x) => x.id !== t.id).map((x) => { const on = (t.f.kids ?? []).includes(x.id); return <button type="button" class="a-ch" key={x.id} aria-pressed={on} onClick={() => void save('type', t.id, { kids: on ? t.f.kids.filter((y: string) => y !== x.id) : [...(t.f.kids ?? []), x.id] })}>{x.f.name}</button>; })}</div></div>
+        </Dict>))}<Add label="Назва нового типу" onAdd={(n) => void addType(n)} /></div></Sec>
+      <Sec title="Види робіт"><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} first={`позначка ${t.f.mark || 'немає'}`}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Dict>)}
+        <Add label="Назва нового виду робіт" onAdd={(n) => void addWork(n)} /></div></Sec>
+    </>
+  );
+}
+
+function Alerts() {
+  const late = { ...LATE, ...(org().late ?? {}) };
+  const put = (k: 'draft' | 'sync', v: string) => void setOrg({ late: { ...late, [k]: +v } });
+  const o = [['4', '4 год'], ['24', '1 доба'], ['72', '3 доби'], ['168', '7 діб']].map(([v, name]) => ({ v, name }));
+  return (
+    <Sec title="Коли нагадувати"><div class="a-box a-pad">
+      <div class="n-f"><span>Протокол не заповнено довше ніж</span><Chips label="Незаповнений протокол" value={String(late.draft)} opts={o} onPick={(v) => put('draft', v)} /></div>
+      <div class="n-f"><span>Базу не збережено у файл довше ніж</span><Chips label="Незбережена база" value={String(late.sync)} opts={o} onPick={(v) => put('sync', v)} /></div>
+      <p>Нагадування видно в застосунку, коли він відкритий. Системні сповіщення в цій версії не надходять: для них потрібен сервер.</p>
+    </div></Sec>
+  );
+}
+
+function Safety() {
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, say] = useState('');
+  const [ask, setAsk] = useState(false);
+  const [kept, setKept] = useState<boolean | null>(null);
+  const [used, setUsed] = useState(0);
+  const { unsaved } = syncState();
+  useEffect(() => {
+    void navigator.storage?.persisted?.().then(setKept);
+    void navigator.storage?.estimate?.().then((e) => setUsed(e.usage ?? 0));
+  }, []);
+  const change = async () => {
+    setBusy(true);
+    try {
+      await setVault(await changePassword(theVault(), { password: a }, b));
+      setA('');
+      setB('');
+      say('Пароль змінено. Нові файли бази відкриватимуться новим паролем, раніше збережені — старим.');
+    } catch (e) {
+      say(explain(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <Sec title="Пароль бази"><div class="a-box a-pad"><Text name="Поточний пароль" type="password" auto="current-password" value={a} onInput={setA} /><Text name="Новий пароль" type="password" auto="new-password" value={b} onInput={setB} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів`} />
+        <div class="a-cs"><Btn second off={busy || !a || [...b].length < MIN_PASSWORD_LENGTH} onClick={() => void change()}>{busy ? 'Змінюю…' : 'Змінити пароль'}</Btn></div>{msg && <p role="status">{msg}</p>}</div></Sec>
+      <Sec title="Що захищено"><div class="a-box a-pad"><p>Файл бази зашифровано: без пароля чи ключа відновлення його не прочитати.</p><p>На самому пристрої дані захищає його блокування. «Вийти» закриває екран застосунку паролем, але не шифрує дані в браузері повторно.</p>
+        <p>{kept ? 'Браузер обіцяє не стирати дані сам.' : 'Браузер може стерти дані, якщо на пристрої закінчиться місце. Регулярно зберігайте базу у файл.'} {used > 0 && `Зайнято ${(used / 1e6).toFixed(1).replace('.', ',')} МБ.`}</p>
+        {!kept && <div class="a-cs"><Btn second onClick={() => void navigator.storage?.persist?.().then(setKept)}>Просити браузер не стирати</Btn></div>}</div></Sec>
+      <Sec title="Видалити базу з цього пристрою"><div class="a-box a-pad"><p>{unsaved ? 'Є зміни, яких немає в жодному файлі. Спершу збережіть базу у файл у «Сьогодні», вкладка «Обмін».' : 'Дані зникнуть лише з цього пристрою. Повернути їх можна зі збереженого файлу бази.'}</p>
+        {ask ? <Ask text="Видалити всі дані застосунку на цьому пристрої?" yes="Видалити базу" no="Не видаляти" onNo={() => setAsk(false)} onYes={() => void wipe().then(() => { location.hash = ''; location.reload(); }, () => say('Закрийте інші вкладки застосунку й повторіть.'))} />
+          : <div class="a-cs"><Btn second danger off={unsaved > 0} onClick={() => setAsk(true)}>Видалити базу</Btn></div>}</div></Sec>
+    </>
+  );
+}
+
+const TABS: [string, string, () => preact.JSX.Element][] = [['', 'Люди', People], ['docs', 'Документи', Docs], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
+
+export function Settings({ tab, onLock }: { tab: string; onLock: () => void }) {
+  useStore();
+  const [act, setAct] = useState('');
+  const [open, setOpen] = useState(false);
+  const p = me();
+  const [t, set] = useState('');
+  const { unsaved } = syncState();
+  const Body = (TABS.find(([k]) => k === tab) ?? TABS[0])[2];
+  const pick = (k: string) => {
+    setAct(k);
+    setOpen(false);
+    set(p?.f.name ?? '');
+  };
+  return (
+    <>
+      <div class="a-hd">
+        <div class="a-tt"><h1>Налаштування</h1>
+          <div class="a-mn a-pr"><button type="button" class="a-pb" aria-expanded={open} onClick={() => setOpen(!open)}><i class="a-av" aria-hidden="true">{initials(p?.f.name ?? '')}</i><span class="a-rt"><strong>{p?.f.name ?? 'Людину не вибрано'}</strong></span><Icon d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" /></button>
+            {open && <div class="a-ml"><button type="button" onClick={() => pick('name')}>Редагувати профіль</button><button type="button" onClick={() => pick('who')}>Змінити людину</button><button type="button" onClick={() => pick('out')}>Вийти</button></div>}</div></div>
+        {act === 'name' && p && <div class="n-note a-calm"><Text name="Прізвище та ініціали" value={t} onInput={set} note="Діятиме для наступних підписів" /><div class="a-cs"><Btn off={!t.trim()} onClick={() => void save('person', p.id, { name: t.trim() }).then(() => setAct(''))}>Зберегти</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>}
+        {act === 'who' && <div class="n-note a-calm"><p>Хто працює на цьому пристрої:</p><Chips label="Люди" value={p?.id ?? ''} opts={live('person').sort(byOrder).map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id).then(() => setAct(''))} /><Link onClick={() => setAct('')}>Закрити</Link></div>}
+        {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть базу.</p><div class="a-cs"><Btn onClick={() => go('/today/sync')}>Перейти до обміну</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
+          : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onLock)} />)}
+        <nav class="a-tb" aria-label="Розділи налаштувань">{TABS.map(([k, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => go(`/settings${k && `/${k}`}`)}><span>{n}</span></button>)}</nav>
+      </div>
+      <div class="a-td a-one"><Body /></div>
+      <p class="x-ver">Версія {__BUILD__}</p>
+    </>
+  );
+}

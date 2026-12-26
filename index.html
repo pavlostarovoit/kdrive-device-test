@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="kDrive-тест">
+<title>Перевірка обміну з kDrive</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+:root{--a:#1F4E79;--t:#1A1A1A;--m:#555;--l:#C9CED6;--f:#F6F7F9}
+*{box-sizing:border-box}
+body{margin:0;padding:max(16px,env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));font:16px/1.45 system-ui,sans-serif;color:var(--t);background:#fff;max-width:720px;margin-inline:auto}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:0 0 6px}
+p{margin:6px 0}.m{color:var(--m);font-size:14px}
+section{border-top:1px solid var(--l);padding:16px 0}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 14px;border:1px solid var(--a);border-radius:6px;background:var(--a);color:#fff;margin:4px 6px 4px 0}
+button.s{background:#fff;color:var(--a)}button:disabled{opacity:.45}
+button.v{background:#fff;color:var(--t);border-color:var(--l);font-weight:400}
+button.v[aria-pressed=true]{background:var(--a);color:#fff;border-color:var(--a);font-weight:600}
+input[type=text],textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--l);border-radius:6px}
+input[type=file]{font:inherit;max-width:100%;padding:8px 0}
+.o{font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--f);border:1px solid var(--l);border-radius:6px;padding:8px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.o:empty{display:none}
+nav{margin:12px 0}[hidden]{display:none!important}
+.w{border-left:3px solid #B26A00;padding:4px 10px;background:#FFF8EC}
+</style></head><body>
+<h1>Перевірка обміну з kDrive</h1>
+<p class="m">Етап 1, §3.5. Сторінка створює лише файли з випадковими байтами. Нікуди, крім вибраної вами папки, вони не надсилаються.</p>
+<nav aria-label="Пристрій"><button class="v" data-role="android">Android</button><button class="v" data-role="laptop">Ноутбук</button><button class="v" data-role="iphone">iPhone</button></nav>
+<div class="o" id="env"></div>
+
+<div id="direct" hidden>
+<section><h2>1. Вибір папки</h2>
+<p>Заздалегідь створіть у kDrive порожню папку <b>Protocols-test</b>. Вибирайте її, а не робочу папку.</p>
+<button id="pick">Вибрати папку</button><div class="o" id="o1"></div><div data-q="1. kDrive видно у виборі, папку вибрано"></div></section>
+<section><h2>2. Створення, читання, перелік</h2>
+<p>Один файл записується, зчитується до збігу хешу (до 90 с), потім двічі перезаписується. Не закривайте сторінку.</p>
+<button id="write">Запустити</button><div class="o" id="o2"></div></section>
+<section><h2>3. Обмін між пристроями</h2>
+<p>Спершу виконайте крок 2 на обох пристроях. Потім натисніть кнопку на кожному: сторінка 5 хв шукає файли іншого пристрою і звіряє їхні хеші.</p>
+<button id="watch">Шукати файли інших пристроїв</button><button class="s" id="watchStop" disabled>Зупинити</button><div class="o" id="o3"></div></section>
+<section><h2>4. Доступ після перезапуску</h2>
+<p>Установіть сторінку як застосунок (меню Chrome → «Додати на головний екран» або «Установити»), відкрийте її з іконки, виконайте крок 1. Потім повністю закрийте застосунок, відкрийте знову і натисніть кнопку. Повторіть після перезавантаження телефона.</p>
+<button id="again">Перевірити доступ</button><div class="o" id="o4"></div></section>
+<section><h2>5. Папка з 500 файлами</h2>
+<p id="bulkHint"></p>
+<button id="bulkMake" class="s">Створити 500 файлів</button><button id="bulkList">Виміряти перелік</button><div class="o" id="o5"></div><div data-q="5. Швидкість прийнятна, браузер не зависав"></div></section>
+<section><h2>Прибирання</h2><p>Видаляє у вибраній папці лише файли з назвою <code>kdtest-…</code> і підпапку <code>kdtest-bulk</code>. Робіть це після всіх перевірок.</p>
+<button class="s" id="clean">Видалити тестові файли</button><div class="o" id="o6"></div></section>
+</div>
+
+<div id="ios" hidden>
+<p>Спершу: Safari → «Поділитися» → «На початковий екран». Далі відкривайте сторінку з іконки. Дані в Safari та в іконці зберігаються окремо.</p>
+<section><h2>1. «Поділитися» → kDrive</h2>
+<p>а) Натисніть «Поділитися файлом», виберіть kDrive, папку <b>Protocols-test</b> і збережіть.</p>
+<button id="share">Поділитися файлом .chg</button><div class="o" id="i1"></div>
+<div data-q="1а. Файл .chg збережено в папку kDrive"></div>
+<p>б) Натисніть ще раз і закрийте меню, нічого не вибравши.</p><button class="s" id="shareCancel">Поділитися і скасувати</button><div class="o" id="i1b"></div></section>
+<section><h2>2. Вибір файлу з kDrive</h2>
+<p>Виберіть файл, збережений у кроці 1. Сторінка звірить хеш. Якщо kDrive немає в списку: «Файли» → «Огляд» → «…» → «Змінити» → увімкнути kDrive.</p>
+<input type="file" id="file" multiple aria-label="Файл із kDrive"><div class="o" id="i2"></div>
+<div data-q="2. kDrive видно у виборі файлів"></div></section>
+<section><h2>3. Швидка команда</h2>
+<p>У «Командах» створіть команду: увімкніть «Показувати в аркуші поширення», тип вхідних даних «Файли»; дія «Зберегти файл», вимкніть «Питати, де зберегти», виберіть папку Protocols-test у kDrive. Потім натисніть кнопку і виберіть цю команду. Результат перевірте вибором файлу нижче.</p>
+<button id="shareSc">Поділитися новим файлом</button><div class="o" id="i3"></div><input type="file" id="fileSc" aria-label="Файл, збережений командою"><div class="o" id="i3b"></div>
+<div data-q="3. Команда зберігає в kDrive без запиту папки"></div></section>
+<section><h2>4. Календар (.ics)</h2>
+<p>Подія «ТЕСТ» повторюється 3 дні з 04.01.2027, 17:30. Спробуйте кожен спосіб і видаліть зайві події.</p>
+<p class="w">Способи Б і В можуть відкрити екран без кнопки «Назад» (помилка WebKit 290847). Тоді закрийте застосунок і відкрийте знову: журнал збережено.</p>
+<button id="icsShare">А. Через «Поділитися»</button><div class="o" id="i4"></div><div data-q="4А. Подію додано"></div>
+<button id="icsBlob">Б. Згенерований файл</button><div data-q="4Б. Подію додано"></div>
+<button id="icsUrl">В. Файл із сервера</button><div data-q="4В. Подію додано"></div></section>
+</div>
+
+<section id="rep" hidden><h2>Звіт</h2>
+<label for="note">Примітки: модель, версія ОС, версія kDrive, що було не так</label><textarea id="note" rows="3"></textarea>
+<button id="copy">Копіювати звіт</button><button class="s" id="shareRep">Поділитися звітом</button><button class="s" id="wipe">Очистити журнал</button>
+<div class="o" id="repOut"></div><textarea id="repText" rows="10" readonly aria-label="Текст звіту"></textarea></section>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id), VER="1.0", PRE="kdtest-", BULK="kdtest-bulk", N=500;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)), now=()=>performance.now(), sec=t=>((now()-t)/1000).toFixed(1)+" с";
+/* Журнал пишеться до і після кожної дії, тож зависання видно як «start» без завершення. */
+let S; try{S=JSON.parse(localStorage.kdtest)}catch{} S=S||{role:null,id:Math.random().toString(16).slice(2,8),log:[],q:{},note:"",exp:{}};
+const save=()=>{try{localStorage.kdtest=JSON.stringify(S)}catch{}};
+const log=(step,data)=>{S.log.push({t:new Date().toISOString(),step,...data});save();report()};
+const err=e=>`${e&&e.name||"Error"}: ${e&&e.message||e}`;
+const out=(id,s,add)=>{$(id).textContent=add&&$(id).textContent?$(id).textContent+"\n"+s:s};
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const sha=async b=>hex(await crypto.subtle.digest("SHA-256",b));
+const stamp=()=>new Date().toISOString().replace(/[-:]/g,"").slice(0,15);
+
+/* Формат тестового файлу: рядок JSON-заголовка, \n, випадкові байти. Хеш у заголовку дає змогу перевірити файл на будь-якому пристрої. */
+async function make(size,extra){const p=crypto.getRandomValues(new Uint8Array(size));
+ const h=new TextEncoder().encode(JSON.stringify({kdtest:1,role:S.role,dev:S.id,at:Date.now(),sha:await sha(p),...extra})+"\n");
+ const b=new Uint8Array(h.length+p.length);b.set(h);b.set(p,h.length);return b}
+async function parse(buf){const b=new Uint8Array(buf);if(!b.length)return{ok:false,why:"порожній"};
+ const i=b.indexOf(10);if(i<0||i>2000)return{ok:false,why:"немає заголовка"};
+ try{const h=JSON.parse(new TextDecoder().decode(b.subarray(0,i)));return{ok:h.sha===await sha(b.subarray(i+1)),why:"хеш не збігся",h}}catch{return{ok:false,why:"заголовок пошкоджено"}}}
+
+const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const env=()=>({ver:VER,ua:navigator.userAgent,secure:isSecureContext,top:window.top===window,standalone:standalone(),dirPicker:"showDirectoryPicker"in window,share:!!navigator.share,online:navigator.onLine});
+function report(){$("repText").value=JSON.stringify({role:S.role,dev:S.id,env:env(),answers:S.q,note:S.note,log:S.log},null,1)}
+
+function idb(mode,fn){return new Promise((ok,no)=>{const r=indexedDB.open("kdtest",1);r.onupgradeneeded=()=>r.result.createObjectStore("h");r.onerror=()=>no(r.error);
+ r.onsuccess=()=>{const d=r.result,t=d.transaction("h",mode);let q;try{q=fn(t.objectStore("h"))}catch(e){d.close();no(e);return}t.oncomplete=()=>{d.close();ok(q.result)};t.onerror=t.onabort=()=>{d.close();no(t.error)}}})}
+let dir=null;
+const perm=async(h,ask)=>{const f=h[ask?"requestPermission":"queryPermission"];return f?f.call(h,{mode:"readwrite"}):"n/a"};
+async function needDir(o){
+ if(!dir)dir=await idb("readonly",s=>s.get("dir")).catch(()=>null)||null;
+ if(!dir){out(o,"Спершу виберіть папку в кроці 1.");return false}
+ let p=await perm(dir);if(p!=="granted"&&p!=="n/a")p=await perm(dir,true);
+ if(p!=="granted"&&p!=="n/a"){out(o,"Немає дозволу на запис: "+p);return false}return true}
+async function names(d){const a=[];for await(const[n,h]of d.entries())a.push([n,h]);return a}
+
+/* Кнопка: блокування на час роботи і запис start/помилки в журнал. */
+function act(id,o,fn){$(id).onclick=async()=>{const b=$(id);b.disabled=true;log(id,{ev:"start"});try{await fn()}catch(e){log(id,{ev:"error",err:err(e)});out(o,err(e),true)}finally{b.disabled=false}}}
+
+act("pick","o1",async()=>{
+ if(!window.showDirectoryPicker){out("o1","showDirectoryPicker недоступний у цьому браузері. Потрібен Chrome 132+ на Android або Chrome/Edge на ноутбуці.");log("pick",{ev:"unsupported"});return}
+ const h=await showDirectoryPicker({mode:"readwrite",id:"kdtest"});const p=await perm(h);dir=h;let st="збережено";try{await idb("readwrite",s=>s.put(h,"dir"))}catch(e){st=err(e)}
+ log("pick",{ev:"ok",name:h.name,perm:p,stored:st});out("o1",`Папка: ${h.name}\nДозвіл на запис: ${p}\nПосилання на папку: ${st}`)});
+
+/* Постачальник kDrive віддає перелік асинхронно, тому рахуємо кілька разів до стабільного значення. */
+async function settle(d,o,maxTry=8,expect=0){const r=[];let same=0;for(let i=0;i<maxTry;i++){const t=now(),n=(await names(d)).length,ms=Math.round(now()-t);r.push({n,ms});out(o,`Перелік ${i+1}: ${n} елементів за ${ms} мс`,true);
+  same=i&&r[i-1].n===n?same+1:0;if((expect?n>=expect:same>=2))break;await sleep(1500)}return r}
+async function writeTo(h,b){const w=await h.createWritable();await w.write(b);await w.close()}
+async function readBack(h,want,limit){const t=now();let tries=0,last="";while(now()-t<limit){tries++;try{const f=await h.getFile(),b=await f.arrayBuffer();if(await sha(b)===want)return{ok:true,ms:Math.round(now()-t),tries,firstBad:last};last=last||`${b.byteLength} байт, інший вміст`}catch(e){last=last||err(e)}await sleep(tries<5?1000:4000)}return{ok:false,ms:Math.round(now()-t),tries,firstBad:last}}
+
+act("write","o2",async()=>{ if(!await needDir("o2"))return; out("o2","");
+ const l0=await settle(dir,"o2",5);log("write",{ev:"list-before",runs:l0});
+ const name=`${PRE}${S.role}-${S.id}-${stamp()}.chg`;let b=await make(20000,{n:1}),t=now(),h;
+ try{h=await dir.getFileHandle(name,{create:true})}catch(e){log("write",{ev:"create-error",err:err(e)});out("o2","Створення повернуло помилку: "+err(e)+"\nПеревіряю, чи файл усе ж з'явився…",true);
+  for(let i=0;i<8&&!h;i++){await sleep(2000);h=await dir.getFileHandle(name).catch(()=>null)}
+  log("write",{ev:"create-late",found:!!h});if(!h){out("o2","Файл не з'явився. Перевірте папку в застосунку kDrive.",true);return}}
+ const c=Math.round(now()-t);t=now();await writeTo(h,b);const w=Math.round(now()-t);out("o2",`Створено за ${c} мс, записано за ${w} мс: ${name}`,true);log("write",{ev:"written",name,createMs:c,writeMs:w});
+ let r=await readBack(h,await sha(b),90000);out("o2",r.ok?`Прочитано, хеш збігся через ${(r.ms/1000).toFixed(1)} с (спроб: ${r.tries})`:`Хеш не збігся за 90 с. Перше читання: ${r.firstBad}`,true);log("write",{ev:"readback",...r});
+ let miss=0;for(let i=0;i<5;i++){await dir.getFileHandle(name).catch(()=>miss++);await sleep(500)}
+ out("o2",`Пошук за назвою: ${5-miss} з 5 успішних`,true);log("write",{ev:"lookup",miss});
+ /* Другий запис коротший за перший: видно, чи лишається «хвіст» старого вмісту. */
+ for(let k=2;k<=3;k++){b=await make(k===2?5000:30000,{n:k});try{const g=await dir.getFileHandle(name,{create:true});await writeTo(g,b);r=await readBack(g,await sha(b),90000)}catch(e){r={ok:false,err:err(e)}}
+  out("o2",`Перезапис ${k-1}: ${r.ok?"хеш збігся через "+(r.ms/1000).toFixed(1)+" с":"не підтверджено, "+(r.err||r.firstBad)}`,true);log("write",{ev:"overwrite"+(k-1),...r})}
+ const l1=await settle(dir,"o2",8),stem=name.replace(".chg",""),mine=(await names(dir)).map(x=>x[0]).filter(n=>n.startsWith(stem));
+ out("o2",`Файлів із цією назвою: ${mine.length}${mine.length>1?" — створено дублікати: "+mine.join(", "):""}\nГотово.`,true);log("write",{ev:"done",runs:l1,copies:mine})});
+
+let stop=false;$("watchStop").onclick=()=>{stop=true};
+act("watch","o3",async()=>{ if(!await needDir("o3"))return;stop=false;$("watchStop").disabled=false;const t0=now(),seen=new Map;out("o3","Шукаю…");
+ try{while(!stop&&now()-t0<300000){let a=[];try{a=await names(dir)}catch(e){log("watch",{ev:"list-error",err:err(e)})}
+  for(const[n,h]of a){if(h.kind!=="file"||!n.startsWith(PRE)||n.includes(S.id)||seen.get(n)===true)continue;
+   try{const f=await h.getFile(),p=await parse(await f.arrayBuffer()),was=seen.get(n);seen.set(n,p.ok);if(p.ok||was===undefined){const o={ev:p.ok?"ok":"bad",name:n,from:p.h&&p.h.role,why:p.ok?undefined:p.why,ageS:p.h&&Math.round((Date.now()-p.h.at)/1000)};log("watch",o);out("o3",`${n}: ${p.ok?"хеш збігся, від створення "+o.ageS+" с":p.why}`,true)}}catch(e){if(!seen.has(n)){seen.set(n,false);log("watch",{ev:"read-error",name:n,err:err(e)});out("o3",n+": "+err(e),true)}}}
+  await sleep(5000)}}finally{$("watchStop").disabled=true}
+ const ok=[...seen.values()].filter(Boolean).length;log("watch",{ev:"end",ok,total:seen.size,sec:Math.round((now()-t0)/1000)});out("o3",`Завершено. Підтверджено файлів: ${ok} із ${seen.size}`,true)});
+
+act("again","o4",async()=>{const h=await idb("readonly",s=>s.get("dir"));if(!h){out("o4","Збереженої папки немає. Виконайте крок 1.");return}
+ const before=await perm(h),after=before==="granted"?before:await perm(h,true);let n=null,e1;try{n=(await names(h)).length}catch(e){e1=err(e)}
+ dir=h;log("again",{ev:"ok",before,after,n,err:e1,standalone:standalone()});
+ out("o4",`Стан до запиту: ${before}${before==="granted"?" — доступ зберігся":" — потрібен повторний дозвіл"}\nПісля запиту: ${after}\nПерелік: ${e1||n+" елементів"}`)});
+
+act("bulkMake","o5",async()=>{if(!await needDir("o5"))return;const d=await dir.getDirectoryHandle(BULK,{create:true}),t=now();out("o5","");const have=new Set((await names(d)).map(x=>x[0]));let bad=0;
+ for(let i=0;i<N;i++){const n=`${PRE}b${String(i).padStart(3,"0")}.chg`;if(have.has(n))continue;try{await writeTo(await d.getFileHandle(n,{create:true}),await make(1000))}catch(e){if(++bad===1)log("bulkMake",{ev:"file-error",err:err(e)});if(bad>=10)throw e}if(i%10===9)out("o5",`${i+1} із ${N}, ${sec(t)}`)}
+ log("bulkMake",{ev:"done",sec:Math.round((now()-t)/1000),bad});out("o5",`Готово за ${sec(t)}, помилок: ${bad}`,true)});
+act("bulkList","o5",async()=>{if(!await needDir("o5"))return;out("o5","");const d=await dir.getDirectoryHandle(BULK),r=await settle(d,"o5",12,N),t=now();let k=0;for(const[,h]of(await names(d)).slice(0,20)){await h.getFile().then(f=>f.arrayBuffer());k++}
+ const ms=Math.round(now()-t);log("bulkList",{ev:"done",runs:r,read20ms:ms,read:k});out("o5",`Перелік і читання ${k} файлів: ${ms} мс`,true)});
+
+act("clean","o6",async()=>{if(!await needDir("o6"))return;let k=0,f=0;for(const[n]of await names(dir))if(n.startsWith(PRE))try{await dir.removeEntry(n,{recursive:true});k++}catch(e){f++;log("clean",{ev:"error",name:n,err:err(e)})}
+ log("clean",{ev:"done",removed:k,failed:f});out("o6",`Видалено: ${k}, не вдалося: ${f}`)});
+
+/* iPhone. Файл готуємо заздалегідь: navigator.share() вимагає щойно виконаного натискання. */
+let next={};async function prep(){for(const k of["share","shareCancel","shareSc"]){const b=await make(20000);next[k]={sha:await sha(b),file:new File([b],`${PRE}iphone-${S.id}-${k}-${stamp()}.chg`,{type:"application/octet-stream"})}}}
+function shareBtn(id,o){$(id).onclick=()=>{const x=next[id];if(!x)return;let can=null;try{can=navigator.canShare({files:[x.file]})}catch(e){can=err(e)}
+ S.exp[x.file.name]=x.sha;log(id,{ev:"start",name:x.file.name,canShare:can});out(o,`Файл: ${x.file.name}\ncanShare: ${can}`);
+ const t=now(),pend=setTimeout(()=>{log(id,{ev:"pending-60s"});out(o,"Проміс не завершився за 60 с",true)},60000);
+ let p;try{p=navigator.share({files:[x.file]})}catch(e){p=Promise.reject(e)}
+ p.then(()=>{log(id,{ev:"resolved",ms:Math.round(now()-t)});out(o,"Меню завершилося без помилки. Куди збережено, iOS не повідомляє.",true)},e=>{log(id,{ev:"rejected",err:err(e),ms:Math.round(now()-t)});out(o,err(e),true)}).finally(()=>{clearTimeout(pend);prep()})}}
+shareBtn("share","i1");shareBtn("shareCancel","i1b");shareBtn("shareSc","i3");
+function fileIn(id,o){$(id).onchange=async()=>{out(o,"");for(const f of $(id).files){const t=now();try{const b=await f.arrayBuffer(),h=await sha(b),exact=S.exp[f.name]===h,any=Object.values(S.exp).includes(h),p=await parse(b);
+  const r=exact?"хеш збігся":any?"вміст збігся, назву змінено":p.ok?"файл цілий, створений на: "+p.h.role:"не збігся: "+p.why;log(id,{ev:"file",name:f.name,size:f.size,type:f.type,res:r,ms:Math.round(now()-t)});out(o,f.name+": "+r,true)}catch(e){log(id,{ev:"error",name:f.name,err:err(e)});out(o,err(e),true)}}$(id).value=""}}
+fileIn("file","i2");fileIn("fileSc","i3b");
+const ics=k=>["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//kDrive test//UK","BEGIN:VEVENT",`UID:kdrive-test-${k}@example.invalid`,"DTSTAMP:20261224T000000Z","DTSTART:20270104T173000","DURATION:PT5M","RRULE:FREQ=DAILY;COUNT=3",`SUMMARY:ТЕСТ: експорт протоколів (${k})`,"BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:PT0M","DESCRIPTION:ТЕСТ","END:VALARM","END:VEVENT","END:VCALENDAR",""].join("\r\n");
+$("icsShare").onclick=()=>{const f=new File([ics("А")],"kdtest.ics",{type:"text/calendar"});log("icsShare",{ev:"start"});let p;try{p=navigator.share({files:[f]})}catch(e){p=Promise.reject(e)}p.then(()=>{log("icsShare",{ev:"resolved"});out("i4","Меню завершилося без помилки")},e=>{log("icsShare",{ev:"rejected",err:err(e)});out("i4",err(e))})};
+$("icsBlob").onclick=()=>{log("icsBlob",{ev:"start"});const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([ics("Б")],{type:"text/calendar"}));a.download="kdtest.ics";document.body.append(a);a.click();a.remove()};
+$("icsUrl").onclick=()=>{log("icsUrl",{ev:"start"});location.href="test.ics"};
+
+for(const d of document.querySelectorAll("[data-q]")){const q=d.dataset.q,p=document.createElement("p");p.textContent=q+"?";p.className="m";d.append(p);for(const v of["так","ні","частково"]){const b=document.createElement("button");b.className="v";b.textContent=v;b.setAttribute("aria-label",q+": "+v);b.setAttribute("aria-pressed",S.q[q]===v);b.onclick=()=>{S.q[q]=v;save();report();for(const x of d.querySelectorAll("button"))x.setAttribute("aria-pressed",x===b)};d.append(b)}}
+function role(r,user){if(user&&r!==S.role){S.role=r;save()}S.role=r;for(const b of document.querySelectorAll("[data-role]"))b.setAttribute("aria-pressed",b.dataset.role===r);
+ $("direct").hidden=!(r==="android"||r==="laptop");$("ios").hidden=r!=="iphone";$("rep").hidden=!r;
+ $("bulkHint").textContent=r==="android"?"Файли створіть на ноутбуці, дочекайтеся синхронізації, тут натисніть лише «Виміряти перелік».":"Створіть файли тут і дочекайтеся, поки kDrive їх вивантажить. Вимір потрібен насамперед на Android.";
+ if(r==="iphone")prep();report()}
+for(const b of document.querySelectorAll("[data-role]"))b.onclick=()=>role(b.dataset.role,true);
+$("note").value=S.note;$("note").oninput=e=>{S.note=e.target.value;save();report()};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("repText").value);out("repOut","Скопійовано.")}catch{$("repText").select();out("repOut","Скопіюйте виділений текст вручну.")}};
+$("shareRep").onclick=()=>{if(!navigator.share)return out("repOut","«Поділитися» недоступне, скористайтеся копіюванням.");navigator.share({text:$("repText").value}).catch(e=>out("repOut",err(e)))};
+let armed=0;$("wipe").onclick=()=>{if(Date.now()-armed>5000){armed=Date.now();out("repOut","Натисніть ще раз протягом 5 с, щоб очистити журнал.");return}S.log=[];S.q={};S.exp={};S.note="";save();location.reload()};
+const e0=env();out("env",[`Захищений контекст: ${e0.secure?"так":"ні"}`,`Окреме вікно верхнього рівня: ${e0.top?"так":"ні"}`,`Відкрито як застосунок: ${e0.standalone?"так":"ні"}`,`Прямий доступ до папок: ${e0.dirPicker?"є":"немає"}`,`«Поділитися»: ${e0.share?"є":"немає"}`].join("\n"));
+if(!e0.secure||!e0.top)out("env","Результати недійсні: відкрийте сторінку за адресою https:// в окремій вкладці.",true);
+const guess=/iPhone|iPad/.test(e0.ua)||(/Mac/.test(e0.ua)&&navigator.maxTouchPoints>1)?"iphone":/Android/.test(e0.ua)?"android":"laptop";
+role(S.role||guess);save();
+(async()=>{let p="немає збереженої папки";try{const h=await idb("readonly",s=>s.get("dir"));if(h)p=await perm(h)}catch(e){p=err(e)}log("open",{ev:"boot",standalone:e0.standalone,folderPerm:p})})();
+</script></body></html>
