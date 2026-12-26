@@ -56,16 +56,20 @@ export const Btn = ({ onClick, children, second, off, danger }: { onClick: () =>
 );
 
 export interface Opt {
+  /** Група, під назвою якої стоїть варіант. */
+  group?: string;
   icon?: string;
   v: string;
   name: string;
 }
 /** Вибір одного варіанта кнопками. Повторне натискання знімає вибір, якщо `clear`. */
-export const Chips = ({ opts, value, onPick, label, clear }: { opts: Opt[]; value: string; onPick: (v: string) => void; label?: string; clear?: boolean }) => (
-  <div class="a-cs" role="group" aria-label={label}>
-    {opts.map((o) => <button type="button" class="a-ch" key={o.v} aria-pressed={o.v === value} onClick={() => onPick(clear && o.v === value ? '' : o.v)}>{o.icon && <Icon d={o.icon} size={16} />}{o.name}</button>)}
-  </div>
-);
+/** Варіанти за групами; варіанти без групи стоять першими. */
+const byGroup = (opts: Opt[]): [string, Opt[]][] => [...new Set(opts.map((o) => o.group ?? ''))].sort((a, b) => +!!a - +!!b).map((g) => [g, opts.filter((o) => (o.group ?? '') === g)]);
+export const Chips = ({ opts, value, onPick, label, clear }: { opts: Opt[]; value: string; onPick: (v: string) => void; label?: string; clear?: boolean }) => {
+  const chip = (o: Opt) => <button type="button" class="a-ch" key={o.v} aria-pressed={o.v === value} onClick={() => onPick(clear && o.v === value ? '' : o.v)}>{o.icon && <Icon d={o.icon} size={16} />}{o.name}</button>;
+  if (!opts.some((o) => o.group)) return <div class="a-cs" role="group" aria-label={label}>{opts.map(chip)}</div>;
+  return <div class="b-ty" role="group" aria-label={label}>{byGroup(opts).map(([g, a]) => <div key={g} role={g ? 'group' : undefined} aria-label={g || undefined}>{g && <span>{g}</span>}<div class="a-cs">{a.map(chip)}</div></div>)}</div>;
+};
 export const Text = ({ name, value, onInput, note, bad, area, type = 'text', mode, placeholder, auto }: {
   name: string; value: string; onInput: (v: string) => void; note?: ComponentChildren; bad?: boolean; area?: boolean; type?: string; mode?: string; placeholder?: string; auto?: string;
 }) => (
@@ -79,7 +83,7 @@ export const Text = ({ name, value, onInput, note, bad, area, type = 'text', mod
 );
 export const Select = ({ label, value, opts, onPick }: { label: string; value: string; opts: Opt[]; onPick: (v: string) => void }) => (
   <select class="x-sel" aria-label={label} value={value} onChange={(e) => onPick(e.currentTarget.value)}>
-    {opts.map((o) => <option key={o.v} value={o.v}>{o.name}</option>)}
+    {byGroup(opts).map(([g, a]) => { const x = a.map((o) => <option key={o.v} value={o.v}>{o.name}</option>); return g ? <optgroup key={g} label={g}>{x}</optgroup> : x; })}
   </select>
 );
 export const Sec = ({ title, action, children, hit, id }: { title: ComponentChildren; action?: ComponentChildren; children: ComponentChildren; hit?: boolean; id?: string }) => (
@@ -180,35 +184,36 @@ export function Picker({ from, onPick, empty = 'Нічого не знайден
 
 const listed = (x: string[]): string => x.map((n) => n.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' або $1');
 /** Прив'язаний виріб у формі виробу: позначка каже, чи він є частиною. */
-const Inside = ({ r, on, why, onToggle, onDrop }: { r: Rec; on?: boolean; why?: string; onToggle: () => void; onDrop: () => void }) => (
+const Inside = ({ r, into, on, why, onToggle, onDrop }: { r: Rec; /** Номер запису, який редагують. */ into: string; on?: boolean; why?: string; onToggle: () => void; onDrop: () => void }) => (
   <div class="x-in">
     <RecRow r={r} action={<Link label={`Прибрати ${titleOf(r)}`} onClick={onDrop}>Прибрати</Link>} />
-    <label class="b-ck"><input type="checkbox" checked={!!on} disabled={!!why} onChange={onToggle} /><span>Входить у цей виріб{why && `. ${why}`}</span></label>
+    <label class="b-ck"><input type="checkbox" checked={!!on} disabled={!!why} onChange={onToggle} /><span><b>{titleOf(r)}</b> входить у <b>{into}</b>{why && `. ${why}`}</span></label>
   </div>
 );
 /** Прив'язані записи: однаково у виробі, протоколі, шаблоні й на сторінці креслення. */
-export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tree, kinds = tree ? ['item', ...THINGS] : items ? [...THINGS, 'item'] : THINGS }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean; /** Сторінка виробу: прив'язаний виріб може входити в нього. */ tree?: boolean; kinds?: (Thing | 'item')[]; /** Запис, для якого показати й записи, прив'язані з їхнього боку. */ id?: string }) {
+export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tree, kinds = tree === 'tool' ? ['tool', 'draw'] : tree ? ['item', ...THINGS] : items ? [...THINGS, 'item'] : THINGS }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean; /** Сторінка виробу або обладнання: прив'язаний запис того самого виду може входити в нього. */ tree?: 'item' | 'tool'; kinds?: (Thing | 'item')[]; /** Запис, для якого показати й записи, прив'язані з їхнього боку. */ id?: string }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Thing | 'item'>(kinds[0]);
   const only = kinds.length === 1;
   // Виріб, що входить у цей, записано як частину, решту — як прив'язку; у формі це один список.
   const parts = tree ? partsOf(f) : [];
   const [slot, setSlot] = useState('');
+  const name = f.num || f.name || 'цей запис';
   const up = tree && self ? parentOf(self) : null;
   const all = (fixed ? usesOf(f) : links(f)).filter((id) => !only || (find(id)?.e ?? f[`link.${id}`]) === kinds[0] && !parts.some((p) => p.item === id));
-  const own = tree && !fixed ? all.filter((id) => f[`link.${id}`] !== 'item') : all;
-  const beside = tree && !fixed ? all.filter((id) => f[`link.${id}`] === 'item') : [];
+  const own = tree && !fixed ? all.filter((id) => f[`link.${id}`] !== tree) : all;
+  const beside = tree && !fixed ? all.filter((id) => f[`link.${id}`] === tree) : [];
   /** Чому виріб не може входити в цей. */
   const stuck = (r: Rec): string => {
     const at = parentOf(r.id);
-    return at && at.id !== self ? `Уже входить у ${titleOf(at)}` : deepParts(r.f).some((p) => p.id === self) ? 'Цей виріб сам входить у нього' : '';
+    return at && at.id !== self ? `Уже входить у ${titleOf(at)}` : deepParts(r.f).some((p) => p.id === self) ? `Навпаки: ${name} уже входить у ${titleOf(r)}` : '';
   };
   const inside = (r: Rec) => {
     const free = parts.find((p) => p.slot === slot) ?? parts.find((p) => !p.item && p.type === r.f.type);
     set(`part.${free?.slot ?? crypto.randomUUID()}`, { t: free?.type || (r.f.type ?? ''), i: r.id });
     setSlot('');
   };
-  const add = (r: Rec) => (tree && r.e === 'item' && !stuck(r) ? inside(r) : set(`link.${r.id}`, r.e));
+  const add = (r: Rec) => (tree && r.e === tree && !stuck(r) ? inside(r) : set(`link.${r.id}`, r.e));
   const want = parts.find((p) => p.slot === slot)?.type;
   const far = self ? linkedFrom(self).filter((r) => !own.includes(r.id)) : [];
   return (
@@ -217,23 +222,23 @@ export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tre
         {open && !fixed && (
           <div class="a-pad x-line">
             {!only && <Chips label="Що прив'язати" opts={kinds.map((v) => ({ v, name: THING[v].one, icon: REC_ICON[v] }))} value={kind} onPick={(v) => setKind(v as Thing)} />}
-            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item && r.id !== self && !far.includes(r) && !parts.some((p) => p.item === r.id) && (!want || kind !== 'item' || r.f.type === want) && (!slot || !stuck(r)))} onPick={add} empty={kind === 'item' ? 'Виробів для вибору немає.' : THING[kind].none} />
+            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item && r.id !== self && !far.includes(r) && !parts.some((p) => p.item === r.id) && (!want || kind !== tree || r.f.type === want) && (!slot || !stuck(r)))} onPick={add} empty={kind === 'item' ? 'Виробів для вибору немає.' : THING[kind].none} />
             {canNew && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>+ {THING[kind].add}</Link>}
           </div>
         )}
-        {fixed && parts.length > 0 && <h3 class="x-gh">Входять у цей виріб</h3>}
+        {fixed && parts.length > 0 && <h3 class="x-gh">Входить у {name}</h3>}
         {parts.map((p) => {
           const r = p.item ? find(p.item) : null;
           const k = `part.${p.slot}`;
-          if (r) return fixed ? <RecRow key={p.slot} r={r} onClick={() => go(pathOf(r))} extra={!protosOf(r.id).length && !protosWith(r.id).length && <span data-bad="bad">Встановлено без протоколу</span>} />
-            : <Inside key={p.slot} r={r} on onToggle={() => { set(k, null); set(`link.${r.id}`, 'item'); }} onDrop={() => set(k, null)} />;
+          if (r) return fixed ? <RecRow key={p.slot} r={r} onClick={() => go(pathOf(r))} extra={tree === 'item' && !protosOf(r.id).length && !protosWith(r.id).length && <span data-bad="bad">Встановлено без протоколу</span>} />
+            : <Inside key={p.slot} r={r} into={name} on onToggle={() => { set(k, null); set(`link.${r.id}`, tree); }} onDrop={() => set(k, null)} />;
           return <div class="a-row" key={p.slot}><span class="a-rt"><strong>{typeName(p.type) || 'Без типу'}</strong><span>{p.item ? 'Запис ще не отримано з іншого пристрою' : 'Ще не вибрано'}</span></span>{!fixed && <span class="a-act">{!p.item && <Link label={`${typeName(p.type)}: вибрати`} onClick={() => { setKind('item'); setSlot(p.slot); setOpen(true); }}>Вибрати</Link>}<Link onClick={() => set(k, null)}>Прибрати</Link></span>}</div>;
         })}
         {beside.map((id) => {
           const r = find(id);
-          return r && <Inside key={id} r={r} why={stuck(r)} onToggle={() => { set(`link.${id}`, null); inside(r); }} onDrop={() => set(`link.${id}`, null)} />;
+          return r && <Inside key={id} r={r} into={name} why={stuck(r)} onToggle={() => { set(`link.${id}`, null); inside(r); }} onDrop={() => set(`link.${id}`, null)} />;
         })}
-        {fixed && up && <><h3 class="x-gh">Цей виріб входить у</h3><RecRow r={up} onClick={() => go(pathOf(up))} /></>}
+        {fixed && up && <><h3 class="x-gh">{name} входить у</h3><RecRow r={up} onClick={() => go(pathOf(up))} /></>}
         {fixed && (parts.length > 0 || up) && own.length + far.length > 0 && <h3 class="x-gh">Інші прив'язки</h3>}
         {own.map((id) => {
           const r = find(id);

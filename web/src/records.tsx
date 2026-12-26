@@ -1,10 +1,11 @@
 /** Списки, сторінки й форми виробів, матеріалів, обладнання. */
+import { useWidths } from './widths.tsx';
 import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
   byOrder, card, ownFields, ownKey, ownShow, recTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
-  typeName, types, usedIn, works, workName,
+  typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
 import { cardFields, filled, isNumber, isThing, num, OWN, prefill, THINGS, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
@@ -109,7 +110,7 @@ export const LISTS: Record<string, ListDef> = {
   items: {
     e: 'item', title: 'Вироби', add: '+ Новий виріб', first: 'Номер', std: ['type', 'note', 'drawing', 'state'],
     cols: () => [col('type', 'Тип', (r) => typeName(r.f.type)), col('note', 'Опис'), col('drawing', 'Креслення', drawing), col('rev', 'Ревізія', revision), col('parent', 'У складі', (r) => parentOf(r.id)?.f.num ?? ''), col('used', 'Протоколів', (r) => String(protosOf(r.id).length)), MADE, STATE],
-    drops: [{ k: 'type', label: 'Усі типи', opts: () => named(types()) }],
+    drops: [{ k: 'type', label: 'Усі типи', opts: typeOpts }],
   },
   protos: {
     e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['kind', 'item', 'at', 'state'],
@@ -133,7 +134,7 @@ export const LISTS: Record<string, ListDef> = {
 
 const kept: Record<string, { q: string; show: string; drop: Record<string, string> }> = {};
 
-/** Складники стоять одразу під своїм виробом. Якщо виріб не потрапив у список, складник стоїть окремо. */
+/** Те, що входить у виріб чи обладнання, стоїть одразу під ним; якщо верхнього запису в списку немає, то окремо. */
 function nest(rows: Rec[]): { r: Rec; depth: number }[] {
   const here = new Map(rows.map((r) => [r.id, r]));
   const kids = new Map(rows.map((r) => [r.id, partsOf(r.f).map((p) => here.get(p.item)).filter((x): x is Rec => !!x)]));
@@ -171,7 +172,7 @@ function Row({ r, cols, wide, depth = 0 }: { r: Rec; cols: Col[]; wide: boolean;
   return (
     <>
       <tr>
-        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у виріб вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}</div></th>
+        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у запис вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}</div></th>
         {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : <Long>{x.get(r)}</Long>}</td>)}
         <td class="a-tm">{menu}</td>
       </tr>
@@ -191,7 +192,7 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   const pool = every(base.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
   const rows = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v)).map((r) => ({ r, c: card(r) }))
     .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => (b.r.f.at ?? 0) - (a.r.f.at ?? 0) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
-  const tree = base.e === 'item' ? nest(rows) : rows.map((r) => ({ r, depth: 0 }));
+  const tree = base.e === 'item' || base.e === 'tool' ? nest(rows) : rows.map((r) => ({ r, depth: 0 }));
   const none = !all(base.e).length;
   const can = def.cols();
   const own = getLocal<string[] | null>(`cols.${page}`, null);
@@ -199,6 +200,7 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   const byTpl = isThing(LISTS[page].e) ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5).map((x) => x.id) : [];
   const chosen = own ?? (byTpl.length ? ['name', ...byTpl, 'state'] : def.std);
   const cols = can.filter((x) => chosen.includes(x.k));
+  const w = useWidths(page, ['_', ...cols.map((x) => x.k)], 48);
   return (
     <>
       <div class={inner ? 'x-inner' : 'a-hd'}>
@@ -210,14 +212,14 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
         </div>
         {wide && pick && (
           <div class="x-cols" role="group" aria-label="Стовпці таблиці">
-            <p>{def.first} є завжди. Вибір діє лише на цьому пристрої.</p>
+            <p>{def.first} є завжди. Вибір діє лише на цьому пристрої. Ширину змінюють, потягнувши межу стовпця в шапці таблиці.</p>
             <div>{can.map((x) => <label class="b-ck" key={x.k}><input type="checkbox" checked={chosen.includes(x.k)} onChange={() => void setLocal(`cols.${page}`, chosen.includes(x.k) ? chosen.filter((k) => k !== x.k) : [...chosen, x.k])} /><span>{x.name}</span></label>)}</div>
-            <div class="a-cs"><Btn second onClick={() => setPick(false)}>Готово</Btn>{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}</div>
+            <div class="a-cs"><Btn second onClick={() => setPick(false)}>Готово</Btn>{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}{w.on && <Link onClick={w.reset}>Повернути типову ширину</Link>}</div>
           </div>
         )}
       </div>
       {rows.length > 0 && (wide
-        ? <div class={cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t"><thead><tr><th scope="col">{def.first}</th>{cols.map((x) => <th scope="col" key={x.k}>{x.name}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{tree.map(({ r, depth }) => <Row key={r.id} r={r} cols={cols} wide depth={depth} />)}</tbody></table></div>
+        ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col">{def.first}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k}>{x.name}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{tree.map(({ r, depth }) => <Row key={r.id} r={r} cols={cols} wide depth={depth} />)}</tbody></table></div>
         : <div class="a-box">{tree.map(({ r, depth }) => <Row key={r.id} r={r} cols={cols} wide={false} depth={depth} />)}</div>)}
       {!rows.length && (none && !st.show
         ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший.' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
@@ -238,7 +240,7 @@ export function History({ r, v }: { r: Rec; v: number }) {
         const what = c.field === '_deleted' ? (c.value ? 'Видалено' : 'Відновлено') : c.field === 'archived' ? (c.value ? 'В архів' : 'З архіву') : c.field.startsWith('part.') ? 'Що входить' : c.field.startsWith('link.') ? 'Прив\'язки' : c.field.startsWith('v.0.x.') ? 'Поля шаблону' : FIELD[c.field];
         if (!what) continue;
         const at = hlcTime(c.hlc);
-        const key = `${day(at)}, ${new Date(at).toTimeString().slice(0, 5)}`;
+        const key = when(at);
         const line = `${what}`;
         const who = personName(c.by ?? '');
         const last = out.at(-1);
@@ -312,7 +314,7 @@ export function ItemPage({ id }: { id: string }) {
           <Sec title="Протоколи" action={a.edit && !f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}>
             <div class="a-box">{own.map((p) => <RecRow key={p.id} r={p} onClick={() => go(pathOf(p, p.f.draft && !p.f.back ? '/edit' : ''))} />)}{!own.length && <Empty>Протоколів ще немає</Empty>}</div>
           </Sec>
-          <LinkBox tree f={f} id={id} set={() => {}} fixed />
+          <LinkBox tree="item" f={f} id={id} set={() => {}} fixed />
           {through.length > 0 && <Sec title="Використано в протоколах"><div class="a-box">{through.map((x) => find(x)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
           <History r={r} v={v} />
         </div>
@@ -348,6 +350,7 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
   const kind = get('type', f.type);
   const n = useNumber(form, 'item', id);
   const [newType, setNewType] = useState<string | null>(null);
+  const [group, setGroup] = useState('');
   const [plan, setPlan] = useState(false);
   // Нові вироби мають прив'язані креслення; введене раніше текстом можна й далі змінити.
   const [typed] = useState(() => !!(f.drawing || f.rev));
@@ -373,10 +376,11 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
           <Sec title="Дані">
             <div class="a-box a-pad">
               <div class="n-f"><span>Тип виробу</span>
-                <Chips clear label="Тип виробу" value={f.type ?? ''} opts={types().map((t) => ({ v: t.id, name: t.f.name }))} onPick={pickType} />
+                <Chips clear label="Тип виробу" value={f.type ?? ''} opts={typeOpts()} onPick={pickType} />
                 {newType === null ? <Link onClick={() => setNewType('')}>+ Новий тип</Link> : (
                   <div class="a-cs"><input class="a-find" type="text" aria-label="Назва нового типу" placeholder="Назва нового типу" value={newType} onInput={(e) => setNewType(e.currentTarget.value)} />
-                    <Btn second off={!newType.trim()} onClick={() => { const t = crypto.randomUUID(); void addType(newType.trim(), t).then(() => pickType(t)); setNewType(null); }}>Додати тип</Btn></div>
+                    {typeGroups().length > 0 && <Select label="Група нового типу" value={group} opts={[{ v: '', name: 'Без групи' }, ...typeGroups().map((v) => ({ v, name: v }))]} onPick={setGroup} />}
+                    <Btn second off={!newType.trim()} onClick={() => { const t = crypto.randomUUID(); void addType(newType.trim(), t, group).then(() => pickType(t)); setNewType(null); }}>Додати тип</Btn></div>
                 )}
               </div>
               <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
@@ -400,7 +404,7 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
               {!own.length && !plans.length && <Empty>Протоколів ще немає</Empty>}
             </div>
           </Sec>
-          <LinkBox tree f={f} id={id} set={set} canNew={form.auto} />
+          <LinkBox tree="item" f={f} id={id} set={set} canNew={form.auto} />
           {typical.length > 0 && <Link onClick={() => typical.forEach((t) => set(`part.${crypto.randomUUID()}`, { t, i: '' }))}>Додати те, що зазвичай входить: {typical.map(typeName).join(', ')}</Link>}
         </div>
       </div>
@@ -418,7 +422,7 @@ function markFor(e: 'type' | 'work', name: string): string {
   for (let i = 2; used.has(mark); i++) mark = `${base}${i}`;
   return mark;
 }
-export const addType = (name: string, id = crypto.randomUUID()): Promise<void> => save('type', id, { name, mark: markFor('type', name), kids: [], ord: all('type').length + 1 }) as Promise<void>;
+export const addType = (name: string, id = crypto.randomUUID(), group = ''): Promise<void> => save('type', id, { name, mark: markFor('type', name), kids: [], group, ord: all('type').length + 1 }) as Promise<void>;
 export const addWork = (name: string, id = crypto.randomUUID()): Promise<void> => save('work', id, { name, mark: markFor('work', name), ord: all('work').length + 1 }) as Promise<void>;
 /** Новий тип робіт просто у формі: у новій базі довідник порожній. */
 export function NewWork({ onAdd }: { onAdd: (id: string) => void }) {
@@ -474,7 +478,7 @@ export function ThingPage({ e, id }: { e: Thing; id: string }) {
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={a.edit && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
-          {e !== 'draw' && <LinkBox kinds={TIES[e]} f={r.f} id={id} set={() => {}} fixed />}
+          {e !== 'draw' && <LinkBox tree={e === 'tool' ? 'tool' : undefined} kinds={TIES[e]} f={r.f} id={id} set={() => {}} fixed />}
           <Sec title={e === 'draw' ? 'До чого прив\'язано' : 'Вироби й шаблони'}><div class="a-box">{other.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!other.length && <Empty>Ще не прив'язано</Empty>}</div></Sec>
           <History r={r} v={v} />
         </div>
@@ -528,7 +532,7 @@ export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSe
         </div></Sec></div>
         <div class="a-g">
         {e === 'draw' && <Sec title="Файли"><Files value={f.files ?? []} onChange={(x) => set('files', x)} /></Sec>}
-        <LinkBox kinds={TIES[e]} f={f} id={id} set={set} canNew={form.auto && e !== 'draw'} />
+        <LinkBox tree={e === 'tool' ? 'tool' : undefined} kinds={TIES[e]} f={f} id={id} set={set} canNew={form.auto && e !== 'draw'} />
         {(shown(f, 'url') || shown(f, 'photos')) && <Sec title={!shown(f, 'photos') ? 'Посилання' : shown(f, 'url') ? 'Посилання й фото' : 'Фото'}><div class="a-box a-pad">
           {shown(f, 'url') && <Text name={k.url} type="url" mode="url" value={f.url ?? ''} onInput={(x) => set('url', x.trim())} note={badUrl && 'Посилання має починатися з https:// або http://'} bad />}
           {f.url && !badUrl && <a class="a-lk" href={f.url} target="_blank" rel="noopener noreferrer">{e === 'draw' ? 'Відкрити посилання' : 'Відкрити сторінку товару'}</a>}

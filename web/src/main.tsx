@@ -7,6 +7,7 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { find, get, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
 import { clock, initials, protoName, titleOf } from './domain.ts';
+import { wall } from './time.ts';
 import { hasPin, lockAfter } from './pin.ts';
 import { drop, listen, reload as resetRuns, ringing } from './clock.ts';
 import { Btn, go, Icon, ICONS, pathOf } from './ui.tsx';
@@ -42,8 +43,8 @@ function Clock() {
     const t = setInterval(() => set(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
-  const m = d.toLocaleDateString('uk-UA', { month: 'short', day: 'numeric' });
-  return <p class="a-clk"><span>{m}<i> {d.getFullYear()}</i></span><b>{clock(d, true)}</b></p>;
+  const m = wall(d).toLocaleDateString('uk-UA', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  return <p class="a-clk"><span>{m}<i> {wall(d).getUTCFullYear()}</i></span><b>{clock(d, true)}</b></p>;
 }
 
 const NAV: Record<string, [string, string]> = {
@@ -137,15 +138,14 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   );
 }
 
+const MoreRow = ({ icon, name, onClick }: { icon: string; name: string; onClick: () => void }) => <button type="button" class="a-row x-mr" onClick={onClick}><Icon d={icon} size={24} /><span class="a-rt"><strong>{name}</strong></span></button>;
 const More = ({ onLock }: { onLock: () => void }) => (
   <>
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
-    <div class="a-box">
-      {['lots', 'tools', 'draws', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
-      <button type="button" class="a-row" onClick={() => go('/settings/tpls')}><span class="a-rt"><strong>Шаблони</strong></span></button>
-      <button type="button" class="a-row" onClick={() => go('/settings')}><span class="a-rt"><strong>Налаштування</strong><span>{me()?.f.name}</span></span></button>
-      {hasPin() && <button type="button" class="a-row" onClick={onLock}><span class="a-rt"><strong>Заблокувати</strong></span></button>}
-    </div>
+    <div class="a-box">{['lots', 'tools', 'draws'].map((k) => <MoreRow key={k} icon={NAV[k][1]} name={NAV[k][0]} onClick={() => go(`/${k}`)} />)}</div>
+    <div class="a-box"><MoreRow icon={NAV.cmp[1]} name={NAV.cmp[0]} onClick={() => go('/cmp')} /></div>
+    <div class="a-box"><button type="button" class="a-row x-mr" onClick={() => go('/settings')}><i class="a-av" aria-hidden="true">{initials(me()?.f.name ?? '')}</i><span class="a-rt"><strong>{me()?.f.name ?? 'Людину не вибрано'}</strong><span>Налаштування</span></span></button></div>
+    {hasPin() && <div class="a-box"><MoreRow icon={ICONS.lock} name="Заблокувати" onClick={onLock} /></div>}
     <Clock />
   </>
 );

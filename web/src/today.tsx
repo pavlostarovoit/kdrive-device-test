@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { wall } from './time.ts';
 import { all, conflicts, every, events, find, get, getLocal, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
 import { day, duplicates, personName, protoPlaces, protoState, ownFields, subjectOf, titleOf, typeName, when, progress } from './domain.ts';
 import { mixed, OWN, filled, missing, type Body, type Entity } from './model.ts';
@@ -108,7 +109,7 @@ export function Today({ box, tab }: { box: Inbox; tab: string }) {
     const t = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(t);
   }, []);
-  const date = now.toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const date = wall(now).toLocaleDateString('uk-UA', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <>
       <div class="a-hd">

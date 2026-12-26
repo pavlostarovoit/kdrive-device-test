@@ -2,7 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { find, get, live, save as put0, useStore, type Rec } from './store.ts';
-import { card, links, SUBJECT, subjectKind, THING, titleOf, typeName, types, workName, works } from './domain.ts';
+import { card, links, SUBJECT, subjectKind, THING, titleOf, typeName, typeOpts as allTypes, workName, works } from './domain.ts';
 import {
   blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, isThing, THINGS, KINDS, type Kind, WHO, whoThing, type Thing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
@@ -317,7 +317,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
   };
   const tabs = ['Основа', 'Вигляд', 'Кроки й поля', 'Перегляд'];
   const isItem = subjectKind(f.type) === 'item';
-  const typeOpts = types().map((t) => ({ v: t.id, name: t.f.name as string }));
+  const typeOpts = allTypes();
 
   const others = live('tpl').filter((t) => t.id !== id && !t.f.draft && !t.f.for);
   const editor = tab === 0 ? (
@@ -359,7 +359,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
             {ask === s.id && <Ask text={`Видалити «${s.t || 'Без назви'}» з усіма полями? Повернути їх не можна.`} yes="Видалити секцію" onYes={() => inStep((y) => y.splice(j, 1))} onNo={() => setAsk('')} />}
             {!hid && <>
             <Fold icon={ACT.whole} name="Чого стосується" value={!s.who || s.who === f.type ? SUBJECT[subjectKind(f.type)].whole : [s.who === WHO.item ? 'Вибраний виріб' : typeName(s.who), ...(s.pre ?? []).map((id) => titleOf(find(id) ?? NO))].join(', ')}>
-              <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...KINDS.map((e) => WHO[e]).filter((t) => t !== f.type).map((t) => ({ v: t, name: t === WHO.item ? 'Вибраний виріб' : typeName(t), icon: REC_ICON[whoThing(t)!] }))]} onPick={(v) => inStep((y) => { y[j].who = v; delete y[j].pre; delete y[j].lock; })} />
+              <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => typeOpts.find((x) => x.v === t) ?? { v: t, name: typeName(t) }), ...KINDS.map((e) => WHO[e]).filter((t) => t !== f.type).map((t) => ({ v: t, name: t === WHO.item ? 'Вибраний виріб' : typeName(t), icon: REC_ICON[whoThing(t)!] }))]} onPick={(v) => inStep((y) => { y[j].who = v; delete y[j].pre; delete y[j].lock; })} />
               {!!f.type && isItem && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший тип виробу</Link>}
               {s.who && s.who === f.type ? null : isPicked(s) ? <small>Записів може бути кілька, секція повториться для кожного. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого виробу, що входить у цей. Результат буде видно на його сторінці.</small>}
             {isPicked(s) && s.who !== f.type && <Presets s={s} f={f} edit={(fn) => inStep((y) => fn(y[j]))} />}

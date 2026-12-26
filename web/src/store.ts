@@ -4,6 +4,7 @@ import {
   deliverySummary, hlcTime, importBackup, parseVault, readBackup, Replica, serializeVault, writeBackup,
   type Bytes, type EntityView, type ImportResult, type VaultFile, type VaultKeys,
 } from '../../core/src/index.ts';
+import { wall } from './time.ts';
 import { CODES, ENTITIES, isThing, nextNumber, ORG, type Attached, type CodeRule, type Coded, type Entity, type Fields, type Photo } from './model.ts';
 
 export const DB_NAME = 'protocols';
@@ -245,7 +246,7 @@ export async function addFile(file: File): Promise<Attached> {
 
 export const org = (): Fields => get('org', ORG)?.f ?? {};
 export const codeRule = (e: Coded): CodeRule => org()[`code.${e}`] ?? CODES[e];
-export const freeNumber = (e: Coded, mark = '', except = ''): string => nextNumber(codeRule(e), mark, every(e).filter((r) => r.id !== except).map((r) => r.f.num ?? ''));
+export const freeNumber = (e: Coded, mark = '', except = ''): string => nextNumber(codeRule(e), mark, every(e).filter((r) => r.id !== except).map((r) => r.f.num ?? ''), wall());
 
 // ---- файл бази
 
@@ -265,9 +266,7 @@ export const syncState = (): SyncState => sync;
 export async function makeFile(): Promise<{ bytes: Bytes; name: string; saved: Saved }> {
   await settled();
   const { bytes, hash, seq, createdAt } = await writeBackup(replica!, vault!);
-  const d = new Date(createdAt);
-  const p = (n: number) => String(n).padStart(2, '0');
-  const name = `lims-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.prtb`;
+  const name = `lims-${wall(createdAt).toISOString().slice(0, 16).replace('T', '-').replace(':', '')}.prtb`;
   return { bytes, name, saved: { seq, at: createdAt, hash, checked: false } };
 }
 export async function markSaved(s: Saved): Promise<void> {

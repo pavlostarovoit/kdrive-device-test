@@ -1,12 +1,13 @@
 import type * as preact from 'preact';
+import { parseShift, setZone, showShift, wall, zone, zoneOffset } from './time.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
 import { addPhoto, CanvasBlocked, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, type Rec } from './store.ts';
-import { byOrder, initials, types, typeName, works } from './domain.ts';
+import { byOrder, clock, day, initials, typeGroups, types, typeName, works } from './domain.ts';
 import { CODE_PARTS, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
 import { explain } from './exchange.tsx';
-import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Text } from './ui.tsx';
+import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Select, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
 import { addPerson } from './start.tsx';
 import { Erase } from './erase.tsx';
@@ -66,7 +67,7 @@ function Codes() {
   const same = JSON.stringify(r) === JSON.stringify(saved);
   // Наступний номер рахується за правилом, яке ще редагують.
   const used = every(k).map((x) => x.f.num ?? '');
-  const next = (m: string) => nextNumber(r, m, used);
+  const next = (m: string) => nextNumber(r, m, used, wall());
   return (
     <Sec title="Номери й коди"><div class="a-box">
       <div class="a-pad"><Chips label="Вид запису" value={k} opts={CODED.map(([v, name]) => ({ v, name }))} onPick={(v) => { setK(v as Coded); set(null); }} />
@@ -107,18 +108,76 @@ function Head() {
 }
 const General = () => <><People /><Head /></>;
 
-const Types = () => (
-      <Sec title="Типи виробів"><div class="a-box">{types().map((t) => (
+/** Група типу: наявну вибирають, нову вписують. */
+function Group({ value, onPick }: { value: string; onPick: (g: string) => void }) {
+  const [t, set] = useState<string | null>(null);
+  const add = () => { if (t?.trim()) onPick(t.trim()); set(null); };
+  return (
+    <div class="n-f"><span>Група</span>
+      <Chips label="Група" value={value} opts={[{ v: '', name: 'Без групи' }, ...typeGroups().map((v) => ({ v, name: v }))]} onPick={onPick} />
+      {t === null ? <Link onClick={() => set('')}>+ Нова група</Link>
+        : <div class="a-cs"><input class="a-find" type="text" aria-label="Назва нової групи" placeholder="Назва нової групи" value={t} onInput={(e) => set(e.currentTarget.value)} /><Btn second off={!t.trim()} onClick={add}>Додати групу</Btn></div>}
+    </div>
+  );
+}
+function GroupHead({ name }: { name: string }) {
+  const [t, set] = useState<string | null>(null);
+  const put = (g: string) => { for (const x of types().filter((y) => y.f.group === name)) void save('type', x.id, { group: g }); set(null); };
+  return (
+    <div class="x-grh"><h3>{name}</h3>
+      {t === null ? <Link label={`Перейменувати групу ${name}`} onClick={() => set(name)}>Перейменувати</Link>
+        : <div class="a-cs"><input class="a-find" type="text" aria-label="Назва групи" value={t} onInput={(e) => set(e.currentTarget.value)} /><Btn second off={!t.trim()} onClick={() => put(t.trim())}>Зберегти</Btn><Link onClick={() => set(null)}>Скасувати</Link></div>}
+    </div>
+  );
+}
+
+const Types = () => {
+  const groups = typeGroups();
+  const row = (t: Rec) => (
         <Dict key={t.id} r={t} first={[`позначка ${t.f.mark || 'немає'}`, (t.f.kids ?? []).length && `зазвичай входить: ${t.f.kids.map(typeName).join(', ')}`].filter(Boolean).join(', ')}>
           <Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('type', t.id, { mark })} />
+          <Group value={t.f.group ?? ''} onPick={(group) => void save('type', t.id, { group })} />
           <div class="n-f"><span>Що зазвичай входить у такий виріб</span><div class="a-cs">{types().filter((x) => x.id !== t.id).map((x) => { const on = (t.f.kids ?? []).includes(x.id); return <button type="button" class="a-ch" key={x.id} aria-pressed={on} onClick={() => void save('type', t.id, { kids: on ? t.f.kids.filter((y: string) => y !== x.id) : [...(t.f.kids ?? []), x.id] })}>{x.f.name}</button>; })}</div></div>
-        </Dict>))}<Add label="Назва нового типу" onAdd={(n) => void addType(n)} /></div></Sec>
-);
+        </Dict>
+  );
+  const loose = types().filter((t) => !t.f.group);
+  return (
+    <Sec title="Типи виробів"><div class="a-box">
+      {/* один список: після зміни групи відкритий тип лишається відкритим */}
+      {[...groups.flatMap((g) => [<GroupHead key={`g ${g}`} name={g} />, ...types().filter((t) => t.f.group === g).map(row)]),
+        groups.length > 0 && loose.length > 0 && <div key="g" class="x-grh"><h3>Без групи</h3></div>, ...loose.map(row)]}
+      <Add label="Назва нового типу" onAdd={(n) => void addType(n)} /></div><p>Група допомагає вибирати тип у формах і фільтрах. Щоб задати її, відкрийте «Редагувати» в меню типу.</p></Sec>
+  );
+};
 
 const Works = () => (
       <Sec title="Типи робіт"><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} first={`позначка ${t.f.mark || 'немає'}`}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Dict>)}
         <Add label="Назва нового типу робіт" onAdd={(n) => void addWork(n)} /></div></Sec>
 );
+
+/** Назви поясів зі зсувом; перелік той самий, доки відкрито застосунок. */
+let zones: { v: string; name: string }[] | undefined;
+const allZones = () => (zones ??= [{ v: '', name: 'Виберіть пояс' }, ...Intl.supportedValuesOf('timeZone').map((v) => ({ v, name: `${v.replace(/_/g, ' ').replace('Kiev', 'Kyiv')} (UTC${showShift(zoneOffset(v, Date.now()))})` }))]);
+
+function Time() {
+  const z = zone();
+  const [t, set] = useState(showShift(z.min ?? 0));
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const i = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(i);
+  }, []);
+  const bad = Number.isNaN(parseShift(t));
+  return (
+    <Sec title="Дата й час"><div class="a-box a-pad">
+      <div class="n-f"><span>Зараз у застосунку</span><strong class="x-code">{day(Date.now())}, {clock(Date.now(), true)}</strong></div>
+      <div class="n-f"><span>Часовий пояс</span><Chips label="Часовий пояс" value={z.mode} opts={[{ v: '', name: 'Як у браузері' }, { v: 'zone', name: 'Вибрати пояс' }, { v: 'shift', name: 'Поправка' }]} onPick={(v) => void setZone({ ...z, mode: v as typeof z.mode })} /></div>
+      {z.mode === 'zone' && <div class="n-f"><span>Пояс</span><Select label="Пояс" value={z.zone ?? ''} opts={allZones()} onPick={(v) => void setZone({ ...z, zone: v })} /><small>Літній і зимовий час враховано.</small></div>}
+      {z.mode === 'shift' && <Text name="Поправка до часу браузера, год:хв" value={t} bad={bad} note={bad ? 'Введіть, наприклад, +2:00 або -1:30' : 'Після переходу на літній чи зимовий час поправку треба змінити.'} onInput={(v) => { set(v); const min = parseShift(v); if (!Number.isNaN(min)) void setZone({ ...z, min }); }} />}
+      <p>Діє лише на цьому пристрої. Дата й час, уже записані в полях протоколів, не зміняться.</p>
+    </div></Sec>
+  );
+}
 
 function Alerts() {
   const late = { ...LATE, ...(org().late ?? {}) };
@@ -219,7 +278,7 @@ function Safety() {
 
 /** Порядок налаштування нової бази: хто працює, що виготовляють, які роботи, за якими шаблонами й номерами. */
 const TABS: [string, string, (p: { wide: boolean }) => preact.JSX.Element][] = [['', 'Люди й документи', General], ['types', 'Типи виробів', Types], ['works', 'Типи робіт', Works],
-  ['tpls', 'Шаблони', ({ wide }) => <List page="tpls" wide={wide} inner />], ['codes', 'Номери', Codes], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
+  ['tpls', 'Шаблони', ({ wide }) => <List page="tpls" wide={wide} inner />], ['codes', 'Номери', Codes], ['time', 'Дата й час', Time], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
 
 export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wide: boolean; onLock: () => void; onExit: () => void }) {
   useStore();

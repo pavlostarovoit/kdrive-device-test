@@ -1,7 +1,8 @@
 /** Збережені порівняння виробів за останніми протоколами. */
+import { useWidths } from './widths.tsx';
 import { useState } from 'preact/hooks';
 import { get, live, useStore, type Rec } from './store.ts';
-import { card, drawing, revision, protoName, protosOf, protosWith, sections, titleOf, typeName, types, workName, type DocSec } from './domain.ts';
+import { card, drawing, revision, protoName, protosOf, protosWith, sections, titleOf, typeName, typeOpts, workName, type DocSec } from './domain.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, go, Head, Link, Long, Menu, pathOf, Picker, RecRow, Sec, Text, Thumb, useForm } from './ui.tsx';
 import { History, Missing, useActions } from './records.tsx';
 
@@ -62,6 +63,7 @@ export function CmpPage({ id }: { id: string }) {
   const r = get('cmp', id);
   const a = useActions(r, true);
   const [diff, setDiff] = useState('0');
+  const w = useWidths('cmp-page', ['_', ...((r?.f.items ?? []) as string[])]);
   if (!r) return <Missing />;
   const items = (r.f.items ?? []) as string[];
   const { lines: rows, from } = compare(items);
@@ -73,8 +75,8 @@ export function CmpPage({ id }: { id: string }) {
       <Head title={card(r).title} sub={[typeName(r.f.type), 'останні заповнені протоколи кожного типу робіт'].filter(Boolean).join(', ')} below={<>{a.notice}<Chips label="Рядки" value={diff} opts={[{ v: '0', name: 'Усі рядки' }, { v: '1', name: 'Лише відмінності' }]} onPick={setDiff} /></>}>
         <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
       </Head>
-      <div class="a-box x-scroll"><table class="a-t a-tc">
-        <thead><tr><th scope="col">Параметр</th>{items.map((i, n) => { const x = get('item', i); return <th scope="col" key={i}>{x ? <div class="a-tn"><Thumb c={card(x)} /><div><button type="button" class="a-lk" onClick={() => go(pathOf(x))}>{titleOf(x)}</button><div class="x-l">{from[n] || 'Протоколів немає'}</div></div></div> : 'Не отримано'}</th>; })}</tr></thead>
+      <div class={w.on ? 'a-box x-fix' : 'a-box x-scroll'}><table class="a-t a-tc" ref={w.ref} style={w.style}>{w.cols}
+        <thead><tr><th scope="col">Параметр{w.grip('_', 'Параметр')}</th>{items.map((i, n) => { const x = get('item', i); return <th scope="col" key={i}>{x ? <div class="a-tn"><Thumb c={card(x)} /><div><button type="button" class="a-lk" onClick={() => go(pathOf(x))}>{titleOf(x)}</button><div class="x-l">{from[n] || 'Протоколів немає'}</div></div></div> : 'Не отримано'}{w.grip(i, x ? titleOf(x) : String(n + 1))}</th>; })}</tr></thead>
         <tbody>{shown.map((l) => {
           const head = l.group !== group && <tr class="a-gr" key={`g${l.group}`}><th colSpan={items.length + 1} scope="colgroup">{(group = l.group)}</th></tr>;
           const d = differs(l);
@@ -99,7 +101,7 @@ export function CmpForm({ id }: { id: string }) {
       <div class="a-two">
         <div class="a-g"><Sec title="Дані"><div class="a-box a-pad">
           <Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />
-          <div class="n-f"><span>Тип виробу</span><Chips label="Тип виробу" value={f.type ?? ''} opts={[{ v: '', name: 'Будь-який' }, ...types().map((t) => ({ v: t.id, name: t.f.name }))]} onPick={(x) => set('type', x)} /></div>
+          <div class="n-f"><span>Тип виробу</span><Chips label="Тип виробу" value={f.type ?? ''} opts={[{ v: '', name: 'Будь-який' }, ...typeOpts()]} onPick={(x) => set('type', x)} /></div>
         </div></Sec></div>
         <div class="a-g"><Sec title="Вироби" action={<Link onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Додати'}</Link>}><div class="a-box">
           {open && <div class="a-pad x-line"><Picker label="Вироби" from={live('item').filter((r) => !items.includes(r.id) && (!f.type || r.f.type === f.type))} onPick={(r) => set('items', [...items, r.id])} empty="Виробів для вибору немає." /></div>}

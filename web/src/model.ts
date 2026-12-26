@@ -498,9 +498,9 @@ export const CODES: Record<Coded, CodeRule> = {
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Наступний вільний номер. `used` — номери всіх записів, зокрема чернеток і вилучених. */
-export function nextNumber(r: CodeRule, mark: string, used: string[], now = new Date()): string {
+export function nextNumber(r: CodeRule, mark: string, used: string[], /** Місцевий час у полях UTC. */ now: Date): string {
   const fixed = (p: CodeRule['parts'][number]) =>
-    p.k === 'text' ? p.v ?? '' : p.k === 'mark' ? mark : p.k === 'year' ? String(now.getFullYear()) : p.k === 'month' ? String(now.getMonth() + 1).padStart(2, '0') : '';
+    p.k === 'text' ? p.v ?? '' : p.k === 'mark' ? mark : p.k === 'year' ? String(now.getUTCFullYear()) : p.k === 'month' ? String(now.getUTCMonth() + 1).padStart(2, '0') : '';
   const parts = r.parts.filter((p) => p.k === 'count' || fixed(p));
   const any = { mark: '.+?', year: '\\d{4}', month: '\\d{2}' } as Record<string, string>;
   const re = new RegExp(`^${parts.map((p) => (p.k === 'count' ? '(\\d+)' : r.through && any[p.k] ? any[p.k] : esc(fixed(p)))).join(esc(r.sep))}$`);
