@@ -4,12 +4,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { find, get, live, save as put0, useStore, type Rec } from './store.ts';
 import { card, links, SUBJECT, subjectKind, THING, titleOf, typeName, typeOpts as allTypes, workName, works } from './domain.ts';
 import {
-  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, isKind, THINGS, KINDS, type Kind, WHO, whoThing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
+  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, tieIds, isKind, THINGS, KINDS, type Kind, WHO, whoThing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
-import { Ask, CardText, Thumb, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, ICONS, REC_ICON, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
+import { Ask, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, ICONS, REC_ICON, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
 import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
-import { RecPick, SectionFill, Steps } from './fill.tsx';
+import { Chosen, RecPick, SectionFill, Steps } from './fill.tsx';
 import { Sheet } from './sheet.tsx';
 import { ACT, TYPE_ICON } from './icons.ts';
 
@@ -91,18 +91,21 @@ function Options({ value, onInput }: { value: string; onInput: (v: string) => vo
 
 const NO = { e: 'item', f: { name: 'ще не отримано' } } as unknown as Rec;
 
-/** Записи, які секція матиме в кожному новому протоколі. */
-function Presets({ s, f, edit }: { s: Section; f: Fields; edit: (fn: (y: Section) => void) => void }) {
-  const kind = whoThing(s.who)!;
-  const own = s.pre ?? [];
-  return (
-    <div class="n-f"><span>Записи наперед (необов'язково)</span>
-      {own.map((id) => { const r = find(id); return <div class="x-pick" key={id}>{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}<Link label={`Прибрати ${titleOf(r ?? NO)}`} onClick={() => edit((y) => { y.pre = own.filter((x) => x !== id); })}>Прибрати</Link></div>; })}
-      <RecPick key={own.length} label={`${s.t}: запис наперед`} kind={kind} f={{ ...f, body: undefined }} skip={own} value="" onPick={(id) => edit((y) => { y.pre = [...own, id]; })} />
-      <label class="b-ck"><input type="checkbox" checked={!s.lock} onChange={() => edit((y) => { y.lock = !y.lock; })} /><span>Дозволити вибирати й змінювати записи в протоколі</span></label>
-    </div>
-  );
-}
+/** Записи, які поле або секція матиме в кожному новому протоколі. */
+const Ahead = ({ ids, kind, label, f, put }: { ids: string[]; kind: Kind | ''; label: string; f: Fields; put: (ids: string[]) => void }) => (
+  <>
+    <span class="b-sub">Записи наперед (необов'язково)</span>
+    {ids.map((id) => <Chosen key={id} id={id} label={label} onDrop={() => put(ids.filter((x) => x !== id))} />)}
+    <RecPick key={`${kind}${ids.length}`} more={ids.length > 0} label={label} kind={kind} f={f} skip={ids} value="" onPick={(id) => put([...ids, id])} />
+  </>
+);
+const Presets = ({ s, f, edit }: { s: Section; f: Fields; edit: (fn: (y: Section) => void) => void }) => (
+  <div class="n-f">
+    <Ahead ids={s.pre ?? []} kind={whoThing(s.who)!} label={`${s.t}: запис наперед`} f={{ ...f, body: undefined }} put={(ids) => edit((y) => { y.pre = ids; })} />
+    <label class="b-ck"><input type="checkbox" checked={!s.lock} onChange={() => edit((y) => { y.lock = !y.lock; })} /><span>Дозволити вибирати й змінювати записи в протоколі</span></label>
+    <label class="b-ck"><input type="checkbox" checked={!!s.each} onChange={() => edit((y) => { y.each = !y.each; })} /><span>Окремі поля для кожного запису</span></label>
+  </div>
+);
 
 const COLUMN: Section = { id: 'column', k: 't', t: '', sty: 0, o: '', who: '', f: [] };
 
@@ -130,7 +133,7 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
   const cols = x.f ?? [];
   const unit = isNum && x.u ? `, ${x.u}` : '';
   const typeName_ = `${x.k ? KIND[x.k] : types[x.ty]}${unit}`;
-  const tied = x.tie ? (x.tie.id ? titleOf(find(x.tie.id) ?? NO) : x.tie.k ? THING[x.tie.k].one.toLowerCase() : 'будь-який запис') : '';
+  const tied = x.tie ? (tieIds(x.tie).length ? tieIds(x.tie).map((id) => titleOf(find(id) ?? NO)).join(', ') : x.tie.k ? THING[x.tie.k].one.toLowerCase() : 'будь-який запис') : '';
   const sum = [x.k === 't' && cols.map((c) => c.n).join(', '), choice && [...list(x.o), ...(x.any ? ['інше'] : [])].join(', '), x.k === 'd' && 'визначає стан', !x.req && x.k !== 'r' && 'необов\'язкове', ['', x.v && x.k !== 'r' ? `заповнено: ${x.v}` : 'заповнено з шаблону', 'з попереднього', 'теперішній час'][pre], tied && `прив'язка: ${tied}`].filter(Boolean).join(', ');
   const pick = (v: string) => {
     setKinds(false);
@@ -188,8 +191,7 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
             <Fold icon={ACT.link} name="Прив'язка до запису" value={tied || 'Немає'}>
               <Chips label="Прив'язка до запису" value={x.tie ? x.tie.k || 'any' : ''} opts={[{ v: '', name: 'Немає' }, ...KINDS.map((k) => ({ v: k, name: THING[k].one, icon: REC_ICON[k] })), { v: 'any', name: 'Будь-який запис' }]}
                 onPick={(k) => edit((y) => { if (k) y.tie = { k: k === 'any' ? '' : k as Kind, ask: y.tie?.ask ?? true }; else delete y.tie; })} />
-              {x.tie && <><span class="b-sub">Запис наперед (необов'язково)</span>
-                <RecPick key={x.tie.k} label="Запис наперед" kind={x.tie.k} f={links_} value={x.tie.id ?? ''} onPick={(id) => edit((y) => { y.tie = { ...y.tie!, id: id || undefined }; })} />
+              {x.tie && <><Ahead ids={tieIds(x.tie)} kind={x.tie.k} label="Запис наперед" f={links_} put={(ids) => edit((y) => { y.tie = { k: y.tie!.k, ask: y.tie!.ask, ids }; })} />
                 <label class="b-ck"><input type="checkbox" checked={!!x.tie.ask} onChange={() => edit((y) => { y.tie = { ...y.tie!, ask: !y.tie!.ask }; })} /><span>Дозволити вибирати або змінювати запис у протоколі</span></label></>}
             </Fold>
           )}
@@ -363,7 +365,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
             <Fold icon={ACT.whole} name="Чого стосується" value={!s.who || s.who === f.type ? SUBJECT[subjectKind(f.type)].whole : [s.who === WHO.item ? 'Вибраний виріб' : typeName(s.who), ...(s.pre ?? []).map((id) => titleOf(find(id) ?? NO))].join(', ')}>
               <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => typeOpts.find((x) => x.v === t) ?? { v: t, name: typeName(t) }), ...KINDS.map((e) => WHO[e]).filter((t) => t !== f.type).map((t) => ({ v: t, name: t === WHO.item ? 'Вибраний виріб' : typeName(t), icon: REC_ICON[whoThing(t)!] }))]} onPick={(v) => inStep((y) => { y[j].who = v; delete y[j].pre; delete y[j].lock; })} />
               {!!f.type && isItem && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший тип виробу</Link>}
-              {s.who && s.who === f.type ? null : isPicked(s) ? <small>Записів може бути кілька, секція повториться для кожного. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого виробу, що входить у цей. Результат буде видно на його сторінці.</small>}
+              {s.who && s.who === f.type ? null : isPicked(s) ? <small>Записів може бути кілька, поля для них спільні. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого виробу, що входить у цей. Результат буде видно на його сторінці.</small>}
             {isPicked(s) && s.who !== f.type && <Presets s={s} f={f} edit={(fn) => inStep((y) => fn(y[j]))} />}
             </Fold>
             {s.f.length > 0 && <div class="b-fl">{s.f.map((x, n) => (

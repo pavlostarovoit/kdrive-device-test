@@ -57,7 +57,8 @@ export const PREFILL = ['Порожнє', 'З шаблону', 'З попере�
 export interface Tie {
   /** Вид запису; порожньо — будь-який. */
   k: Kind | '';
-  /** Запис, вибраний у шаблоні. */
+  /** Записи, вибрані в шаблоні; до версії 0.15 — один запис в `id`. */
+  ids?: string[];
   id?: string;
   /** Під час заповнення запис можна вибрати або змінити. */
   ask?: boolean;
@@ -105,6 +106,8 @@ export interface Section {
   who: string;
   /** Записи, вибрані в шаблоні для секції з WHO. */
   pre?: string[];
+  /** Кожен вибраний запис має власні поля; інакше поля спільні для всіх. */
+  each?: boolean;
   /** Під час заповнення вибрані в шаблоні записи не змінюють. */
   lock?: boolean;
   f: Field[];
@@ -288,7 +291,7 @@ export function checkTemplate(name: string, b: Body): Problem[] {
       names(s.f, v, 'поле');
       for (const f of s.f) {
         const w = `${v}, ${f.n.trim()}`;
-        if (f.tie && !f.tie.ask && !f.tie.id) at(`${v}, ${f.n.trim() || 'поле'}: виберіть запис або дозвольте вибір у протоколі`, f.id);
+        if (f.tie && !f.tie.ask && !tieIds(f.tie).length) at(`${v}, ${f.n.trim() || 'поле'}: виберіть запис або дозвольте вибір у протоколі`, f.id);
         if (f.k === 'r' && !f.v.trim()) at(`${v}, довідковий текст ${f.n.trim()}: немає тексту`, f.id);
         if (f.k === 'd' && list(f.o).length < 2) at(`${w}: потрібні щонайменше два варіанти`, f.id);
         else if (f.k === 't') {
@@ -315,7 +318,7 @@ export const checkFields = (name: string, fields: Field[]): Problem[] =>
  *   row.<місце>.<секція>.<рядок> порядок рядка таблиці, null — вилучений
  *   rep.<замір>                  порядок заміру в журналі
  *   ref.<місце>.<секція>.<uuid>  порядок матеріалу чи обладнання, якого стосується секція
- *   tie.<місце>.<поле>           запис, до якого прив'язано поле; порожньо — прив'язку з шаблону прибрано
+ *   tie.<місце>.<поле>           записи, до яких прив'язано поле (до версії 0.15 — один); порожньо — прив'язку з шаблону прибрано
  *   link.<uuid>                  прив'язаний запис ('draw' | 'lot' | 'tool' | 'item')
  *   pre.<поле>                   true — заповнене наперед ще не перевірено
  *   parts                        склад виробу, зафіксований під час заповнення
@@ -333,13 +336,14 @@ export const refs = (f: Fields, scope: string, s: Section): string[] => {
   return [...(s.pre ?? []).filter((id) => f[at + id] === undefined), ...ordered(f, at)];
 };
 export const tieKey = (scope: string, s: Section): string => `tie.${scope}.${s.tid}`;
-export const tieOf = (f: Fields, scope: string, s: Section): string => (s.tie ? f[tieKey(scope, s)] ?? s.tie.id ?? '' : '');
+export const tieIds = (t?: Tie): string[] => t?.ids ?? (t?.id ? [t.id] : []);
+export const tiesOf = (f: Fields, scope: string, s: Section): string[] => (s.tie ? [f[tieKey(scope, s)] ?? tieIds(s.tie)].flat().filter(Boolean) : []);
 /** Записи, до яких протокол або шаблон прив'язує поля й секції. */
 export function bound(f: Fields): string[] {
-  const out = Object.keys(f).filter((k) => k.startsWith('tie.') && f[k]).map((k) => f[k] as string);
+  const out = Object.keys(f).filter((k) => k.startsWith('tie.') && f[k]).flatMap((k) => f[k] as string | string[]);
   if (f.body) for (const st of mixed(f.body as Body).steps) for (const s of st.s) {
     if (isPicked(s)) out.push(...(s.pre ?? []).filter((id) => f[`ref.0.${s.id}.${id}`] === undefined));
-    for (const x of s.f) if (x.tie?.id && f[`tie.0.${x.id}`] === undefined) out.push(x.tie.id);
+    for (const x of s.f) if (x.tie && f[`tie.0.${x.id}`] === undefined) out.push(...tieIds(x.tie));
   }
   return [...new Set(out)];
 }
@@ -363,6 +367,8 @@ export interface Place {
   rep?: number;
   /** id складника, матеріалу або обладнання. */
   part?: string;
+  /** Записи, для яких поля спільні. */
+  with?: string[];
   /** Місце вибору записів для секції; самі записи йдуть окремими місцями після нього. */
   pick?: string[];
   /** Заповнювати нічого: складника такого типу у виробі немає або це місце вибору. */
@@ -386,7 +392,12 @@ export function places(b: Body, f: Fields, type: string, parts: { id: string; ty
         const own = refs(f, base || '0', s);
         const host = `pick.${base}.${s.id}`;
         out.push({ gid: host, title: s.t, sub: '', step: st, index, section: s, scope: base || '0', rep, gap: true, pick: own });
-        for (const id of own) put(st, index, s, [base, `c${id}`].filter(Boolean).join(':'), rep, { part: id, host });
+        const at = (id: string) => [base, `c${id}`].filter(Boolean).join(':');
+        // До версії 0.15 кожен запис мав власні поля. Якщо їх уже почали заповнювати, протокол лишається таким.
+        const keys = split(s).map(({ v }) => `.${v.id}.`);
+        const begun = own.some((id) => Object.keys(f).some((k) => k.startsWith(`v.${at(id)}`) && keys.some((x) => k.includes(x)) && filled(f[k])));
+        if (s.each || begun) for (const id of own) put(st, index, s, at(id), rep, { part: id, host });
+        else if (own.length) put(st, index, s, base || '0', rep, { with: own, host });
         continue;
       }
       const own = parts.filter((p) => p.type === s.who);
@@ -472,7 +483,7 @@ export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
 
 /** Рішення протоколу: про виріб загалом або про складник. Діє останнє за порядком. */
 export function decision(v: Fields, all: Place[], part = ''): string {
-  const d = all.filter((p) => p.section.k === 'd' && !p.gap && (p.part ?? '') === part).map((p) => v[key(p.scope, p.section, 'd')]).filter(filled);
+  const d = all.filter((p) => p.section.k === 'd' && !p.gap && (p.with ? p.with.includes(part) : (p.part ?? '') === part)).map((p) => v[key(p.scope, p.section, 'd')]).filter(filled);
   return d.at(-1) ?? '';
 }
 /** Власна відповідь не з переліку сама не робить виріб придатним. */

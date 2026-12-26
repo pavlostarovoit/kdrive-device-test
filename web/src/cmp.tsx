@@ -45,13 +45,13 @@ export function compare(items: string[]): { lines: Line[]; from: string[] } {
       seen.add(p.f.kind);
       used.push(protoName(p));
       for (const s of sections(p.f)) {
-        const own = s.part ? `${typeName(s.who)}: ` : '';
+        const own = s.part || s.with.length ? `${typeName(s.who)}: ` : '';
         for (const l of lines(s)) put(i, workName(p.f.kind), `${own}${s.title.split(': ').at(-1)}, ${l.name}`, l.text, l.bad);
       }
     }
     for (const p of protosWith(id).filter(good)) {
       used.push(protoName(p));
-      for (const s of sections(p.f).filter((x) => x.part === id)) for (const l of lines(s)) put(i, `${workName(p.f.kind)} у складі збірки`, `${s.title.split(': ').at(-1)}, ${l.name}`, l.text, l.bad);
+      for (const s of sections(p.f).filter((x) => x.part === id || x.with.includes(id))) for (const l of lines(s)) put(i, `${workName(p.f.kind)} у складі збірки`, `${s.title.split(': ').at(-1)}, ${l.name}`, l.text, l.bad);
     }
     from[i] = used.join(', ');
   });

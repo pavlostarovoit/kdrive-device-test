@@ -1,3 +1,4 @@
+import { Clock } from './clockface.tsx';
 import { useState } from 'preact/hooks';
 import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
@@ -157,6 +158,8 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
         {pages.length > 1 && <Steps names={pages} at={at} done={pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))} onPick={pick} />}
       </div>
+      {/* На телефоні бічного меню немає, тому час закріплено вгорі. */}
+      <div class="x-now"><span>{pages.length > 1 ? `${at + 1}. ${pages[at]}` : protoName(r)}</span><Clock /></div>
       {!item && <Sec title="Про що протокол"><div class="a-box a-pad"><p>Без цього протокол не можна позначити заповненим.</p><Picker label="Записи" from={[...live('item'), ...THINGS.flatMap((e) => live(e))]} onPick={(x) => set('item', x.id)} /></div></Sec>}
       {pre.length > 0 && <div class="n-note"><p>Частину полів заповнено наперед: {pre.map((x) => x.n).join(', ')}.</p><div class="a-cs"><Btn second onClick={() => pre.forEach((x) => set(`pre.${x.id}`, false))}>Усе правильно</Btn></div></div>}
       <div class="a-g x-fill">
@@ -213,7 +216,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
     await save('proto', id, { state: 'approved', 'sign.approved': signer() });
     if (old && old.f.state !== 'cancelled') await save('proto', old.id, { state: 'replaced' });
   };
-  const verdicts = f.body ? [['', verdict(f)] as const, ...[...new Set(places.map((p) => p.part).filter(Boolean))].map((p) => [p!, verdict(f, p)] as const)].filter(([, d]) => d) : [];
+  const verdicts = f.body ? [['', verdict(f)] as const, ...[...new Set(places.flatMap((p) => p.with ?? [p.part]).filter(Boolean))].map((p) => [p!, verdict(f, p)] as const)].filter(([, d]) => d) : [];
   const step = PATH.findIndex(([k]) => k === state);
   return (
     <>

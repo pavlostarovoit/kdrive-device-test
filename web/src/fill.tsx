@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.ts';
 import { find, get, live, type Rec } from './store.ts';
 import { card, drawsOf, protoParts, usesOf, localTime, subjectOf, THING, titleOf, typeName } from './domain.ts';
-import { whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tieOf } from './model.ts';
+import { whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tiesOf } from './model.ts';
 import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, REC_ICON } from './ui.tsx';
 
 export interface Vals {
@@ -40,7 +40,7 @@ const linked = (f: Fields, kind: Entity, skip: string[] = []): Rec[] => {
 const Ready = ({ from, label, onPick }: { from: Rec[]; label: string; onPick: (r: Rec) => void }) => (from.length ? <div class="x-ready"><span class="x-l">Є в протоколі або шаблоні</span><Picker label={`${label}: уже є`} from={from} onPick={onPick} /></div> : null);
 
 /** `kind` порожній — можна вибрати запис будь-якого виду. */
-export function RecPick({ kind, value, onPick, label, f, skip = [], calm }: { /** Наявні записи показати лише після натискання. */ calm?: boolean; kind: Kind | ''; skip?: string[]; value: string; onPick: (id: string) => void; label: string; f: Fields }) {
+export function RecPick({ kind, value, onPick, label, f, skip = [], calm, more }: { /** Уже є вибрані: пропонується додати ще один. */ more?: boolean; /** Наявні записи показати лише після натискання. */ calm?: boolean; kind: Kind | ''; skip?: string[]; value: string; onPick: (id: string) => void; label: string; f: Fields }) {
   const [open, set] = useState(false);
   const r = value ? find(value) : null;
   const [any, setAny] = useState<Kind>('item');
@@ -55,7 +55,7 @@ export function RecPick({ kind, value, onPick, label, f, skip = [], calm }: { /*
       <div class="x-pick">
         {r && <Thumb c={card(r)} />}
         {value && (r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>)}
-        {(value || !near.length || open || calm) && <Link label={`${label}: ${open ? 'закрити список' : value ? 'змінити' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : value ? 'Змінити' : 'Вибрати'}</Link>}
+        {(value || !near.length || open || calm) && <Link label={`${label}: ${open ? 'закрити список' : value ? 'змінити' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : value ? 'Змінити' : more ? '+ Ще запис' : 'Вибрати'}</Link>}
         {value && !open && <Link label={`${label}: прибрати`} onClick={() => onPick('')}>Прибрати</Link>}
       </div>
       {(open || (!value && !calm)) && <Ready from={near} label={label} onPick={pick} />}
@@ -115,12 +115,24 @@ function Span({ k, f, name, value, v, onInput }: { k: string; f: Field; name: st
   );
 }
 
-/** Запис, до якого прив'язано поле. Без дозволу на вибір його лише показано. */
+/** Вибраний запис і посилання, щоб його прибрати. */
+export function Chosen({ id, label, onDrop }: { id: string; label: string; onDrop?: () => void }) {
+  const r = find(id);
+  return <div class="x-pick">{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}{onDrop && <Link label={`${label}: прибрати ${r ? titleOf(r) : 'запис'}`} onClick={onDrop}>Прибрати</Link>}</div>;
+}
+/** Записи, до яких прив'язано поле. Без дозволу на вибір їх лише показано. */
 function TieRow({ s, scope, v, name }: { s: Section; scope: string; v: Vals; name: string }) {
-  const id = tieOf(v.f, scope, s);
-  const r = id ? find(id) : null;
-  if (!s.tie!.ask) return id ? <div class="x-tie"><span class="x-l">Прив'язано до запису</span><div class="x-pick">{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}</div></div> : null;
-  return <div class="x-tie"><span class="x-l">Прив'язка до запису{s.tie!.k && `: ${THING[s.tie!.k].one.toLowerCase()}`}</span><RecPick calm label={`${name}: прив'язка`} kind={s.tie!.k} f={v.f} value={id} onPick={(x) => v.set(tieKey(scope, s), x)} /></div>;
+  const ids = tiesOf(v.f, scope, s);
+  const t = s.tie!;
+  const label = `${name}: прив'язка`;
+  const put = (x: string[]) => v.set(tieKey(scope, s), x);
+  if (!t.ask && !ids.length) return null;
+  return (
+    <div class="x-tie"><span class="x-l">{t.ask ? `Прив'язка до запису${t.k ? `: ${THING[t.k].one.toLowerCase()}` : ''}` : ids.length > 1 ? 'Прив\'язано до записів' : 'Прив\'язано до запису'}</span>
+      {ids.map((id) => <Chosen key={id} id={id} label={label} onDrop={t.ask ? () => put(ids.filter((x) => x !== id)) : undefined} />)}
+      {t.ask && <RecPick key={ids.length} calm more={ids.length > 0} label={label} kind={t.k} f={v.f} skip={ids} value="" onPick={(id) => put([...ids, id])} />}
+    </div>
+  );
 }
 
 /** Варіанти з шаблону; якщо жоден не підходить, відповідь пишуть самі. */
@@ -208,7 +220,7 @@ const Goal = ({ s, f, scope, v }: { s: Section; f: Field; scope: string; v: Vals
   </div>
 );
 
-/** Секція про вибрані записи: біля кожного запису стоять його поля. */
+/** Секція про вибрані записи: вони стоять разом біля спільних полів або, якщо так задано, кожен біля своїх. */
 function RefPick({ p, own, v }: { p: Place; own: Place[]; v: Vals }) {
   const [open, set] = useState(false);
   const { section: s, scope, pick = [] } = p;
@@ -219,18 +231,22 @@ function RefPick({ p, own, v }: { p: Place; own: Place[]; v: Vals }) {
     v.set(k(r.id), Date.now());
     set(false);
   };
+  const drop = (id: string) => (s.lock ? undefined : () => v.set(k(id), null));
+  const parts = (a: Place[]) => <div class="x-tf">{a.map((x, i) => <Part key={`${x.section.id}${i}`} p={x} v={v} />)}</div>;
+  const choose = (
+    <>
+      {!pick.length && !open && <p>Виберіть, {THING[kind].which} стосується розділ. Можна кілька.</p>}
+      {(open || !pick.length) && <Ready from={near} label={s.t} onPick={add} />}
+      {open && <Picker label={s.t} from={live(kind).filter((r) => !pick.includes(r.id) && !near.includes(r))} onPick={add} empty={near.length ? 'Інших записів немає.' : THING[kind].none} />}
+      {!s.lock && <Link label={`${s.t}: ${open ? 'закрити список' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : `+ ${THING[kind].one}`}</Link>}
+    </>
+  );
   return (
     <section class="a-sec">
       <div class="a-sh"><h2>{s.t}</h2><span class="a-c">{typeName(s.who)}</span></div>
       <div class="a-box a-pad">
-        {pick.map((id) => {
-          const r = find(id);
-          return <div class="x-tied" key={id}><div class="x-pick">{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}{!s.lock && <Link label={`${s.t}: прибрати ${r ? titleOf(r) : 'запис'}`} onClick={() => v.set(k(id), null)}>Прибрати</Link>}</div><div class="x-tf">{own.filter((x) => x.part === id).map((x, i) => <Part key={`${x.section.id}${i}`} p={x} v={v} />)}</div></div>;
-        })}
-        {!pick.length && !open && <p>Виберіть, {THING[kind].which} стосується розділ. Можна кілька.</p>}
-        {(open || !pick.length) && <Ready from={near} label={s.t} onPick={add} />}
-        {open && <Picker label={s.t} from={live(kind).filter((r) => !pick.includes(r.id) && !near.includes(r))} onPick={add} empty={near.length ? 'Інших записів немає.' : THING[kind].none} />}
-        {!s.lock && <Link label={`${s.t}: ${open ? 'закрити список' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : `+ ${THING[kind].one}`}</Link>}
+        {own[0]?.with ? <div class="x-tied"><div class="x-recs">{pick.map((id) => <Chosen key={id} id={id} label={s.t} onDrop={drop(id)} />)}{choose}</div>{parts(own)}</div>
+          : <>{pick.map((id) => <div class="x-tied" key={id}><Chosen id={id} label={s.t} onDrop={drop(id)} />{parts(own.filter((x) => x.part === id))}</div>)}{choose}</>}
       </div>
     </section>
   );

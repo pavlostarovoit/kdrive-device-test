@@ -6,12 +6,12 @@ import './extra.css';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { find, get, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
-import { clock, initials, protoName, titleOf } from './domain.ts';
-import { wall } from './time.ts';
+import { initials, protoName, titleOf } from './domain.ts';
 import { hasPin, lockAfter } from './pin.ts';
 import { drop, listen, reload as resetRuns, ringing } from './clock.ts';
 import { Btn, go, Icon, ICONS, pathOf } from './ui.tsx';
 import { ItemForm, ItemPage, List, LISTS, ThingForm, ThingPage } from './records.tsx';
+import { Clock } from './clockface.tsx';
 import type { Thing } from './model.ts';
 import { ProtoForm, ProtoPage } from './proto.tsx';
 import { TemplateForm, TemplatePage } from './build.tsx';
@@ -36,16 +36,6 @@ const useMedia = (q: string) => {
   }, [q]);
   return on;
 };
-
-function Clock() {
-  const [d, set] = useState(new Date());
-  useEffect(() => {
-    const t = setInterval(() => set(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const m = wall(d).toLocaleDateString('uk-UA', { timeZone: 'UTC', month: 'short', day: 'numeric' });
-  return <p class="a-clk"><span>{m}<i> {wall(d).getUTCFullYear()}</i></span><b>{clock(d, true)}</b></p>;
-}
 
 const NAV: Record<string, [string, string]> = {
   today: ['Сьогодні', ICONS.today], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],

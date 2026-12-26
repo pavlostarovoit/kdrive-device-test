@@ -170,3 +170,8 @@ body,.a{background:#fff}
 .a-rw{--tm:40px}
 .b-ty .a-cs{min-width:0}.b-ty>div>span{overflow-wrap:anywhere}
 .x-grh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 16px;background:#F7F7F7;border-top:1px solid #EFEFEF}.x-grh h3{margin:0;font-size:var(--f);line-height:var(--l);font-weight:600}.a-box>.x-line:first-child>.x-grh{border-top:0}.x-in b{font-weight:500}
+.x-recs{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:12px}.x-recs>:is(.x-pick,.x-ready,.a-pk,.a-find){width:100%}.x-recs>.x-pick{flex-wrap:nowrap}
+.x-now{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:calc(var(--g)*-1) -16px 0;padding:max(8px,env(safe-area-inset-top)) 16px 8px;border-bottom:1px solid #DFDFDF;background:#fff;color:#545454;font-size:14px;line-height:20px}.x-now>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.x-now .a-clk{flex:none;display:flex;gap:12px;color:#545454}.x-now .a-clk b{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}.x-now .a-clk i{display:none}
+.a-main:has(.x-now) :is(input,textarea,button){scroll-margin-top:56px}
+@container app (min-width:760px){.x-now{display:none}}
+@media print{.x-now{display:none}}

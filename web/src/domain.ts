@@ -2,7 +2,7 @@
 import { all, every, find, get, live, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tieOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -130,9 +130,12 @@ export function protoState(p: Rec): State {
 }
 export const protoName = (p: Rec): string => `${p.f.num ?? 'Без номера'}${(p.f.ed ?? 1) > 1 ? `, ред. ${p.f.ed}` : ''}`;
 export const protosOf = (item: string): Rec[] => all('proto').filter((p) => p.f.item === item).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0));
+/** Чи заповнено хоч одне поле, спільне для кількох записів, серед яких цей. */
+const shared = (f: Fields, id: string): boolean => [...picked(f), ...bound(f)].includes(id)
+  && protoPlaces(f).some((p) => p.with?.includes(id) && Object.keys(f).some((k) => k.startsWith(`v.${p.scope}`) && k.includes(`.${p.section.id}.`) && filled(f[k])));
 /** Чинні протоколи інших виробів, де цей виріб перевірено як складник. */
 export const protosWith = (item: string): Rec[] =>
-  all('proto').filter((p) => !['replaced', 'cancelled'].includes(p.f.state) && p.f.item !== item && Object.keys(p.f).some((k) => k.startsWith('v.') && filled(p.f[k]) && partOf(k.split('.')[1]) === item));
+  all('proto').filter((p) => !['replaced', 'cancelled'].includes(p.f.state) && p.f.item !== item && (Object.keys(p.f).some((k) => k.startsWith('v.') && filled(p.f[k]) && partOf(k.split('.')[1]) === item) || shared(p.f, item)));
 
 const dead = (p: Rec) => ['replaced', 'cancelled'].includes(p.f.state);
 
@@ -291,8 +294,10 @@ export interface DocSec {
   /** Складник, матеріал або обладнання, якого стосується розділ. */
   part: string;
   who: string;
-  /** Запис, до якого прив'язано поле. */
-  tie: string;
+  /** Записи, для яких поля розділу спільні. */
+  with: string[];
+  /** Записи, до яких прив'язано поле. */
+  ties: string[];
   /** Записи, вибрані в полях розділу. */
   refs: { id: string; field: string }[];
   /** Частини однієї секції мають той самий ключ; `sub` — назва поля, з якого утворено частину. */
@@ -322,8 +327,8 @@ export function sections(f: Fields, blank = false): DocSec[] {
     const at = s.k === 't' ? rows(f, scope, s).map((r) => rowScope(scope, r)) : [scope];
     const refs = at.flatMap((sc) => s.f.filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
     const base = {
-      id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, index: p.index, part: part ?? '', who: s.who, tie: gap ? '' : tieOf(f, scope, s), refs, cols: 1, gap,
-      title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), gap && typeName(s.who), p.title].filter(Boolean).join(': '),
+      id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, index: p.index, part: part ?? '', who: s.who, with: p.with ?? [], ties: gap ? [] : tiesOf(f, scope, s), refs, cols: 1, gap,
+      title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), p.with && `${typeName(s.who)} ${p.with.map((id) => find(id)).map((r) => (r ? titleOf(r) : 'ще не отримано')).join(', ')}`, gap && typeName(s.who), p.title].filter(Boolean).join(': '),
     };
     if (gap && !blank) return base;
     if (s.k === 't') {
@@ -366,7 +371,7 @@ export function mentions(r: Rec): Mention[] {
   const from = [...new Set([...(r.e === 'item' ? protosWith(r.id) : []), ...usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p))])];
   return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
     const all = sections(p.f);
-    return { p, secs: all.filter((s) => (s.part === r.id || s.tie === r.id) && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => [...s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`), ...(s.tie === r.id && s.note !== undefined ? [`${s.title}, ${s.sub || 'довідковий текст'}`] : [])]))] };
+    return { p, secs: all.filter((s) => (s.part === r.id || s.with.includes(r.id) || s.ties.includes(r.id)) && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => [...s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`), ...(s.ties.includes(r.id) && s.note !== undefined ? [`${s.title}, ${s.sub || 'довідковий текст'}`] : [])]))] };
   });
 }
 
