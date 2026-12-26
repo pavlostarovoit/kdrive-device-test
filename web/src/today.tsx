@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { all, conflicts, every, events, find, get, getLocal, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
-import { day, duplicates, personName, protoPlaces, protoState, titleOf, typeName, when, progress } from './domain.ts';
+import { day, duplicates, personName, protoPlaces, protoState, subjectOf, titleOf, typeName, when, progress } from './domain.ts';
 import { filled, missing, type Body, type Entity } from './model.ts';
 import { Btn, Empty, go, Icon, ICONS, Link, pathOf, RecRow, Sec } from './ui.tsx';
 import { Exchange } from './exchange.tsx';
@@ -44,7 +44,7 @@ export function useInbox() {
   }
   for (const r of duplicates()) todo.push({ key: `n${r.id}`, title: titleOf(r), sub: `${KIND_NAME[r.e]}: такий номер має ще один запис`, act: 'Змінити', go: () => go(pathOf(r, r.e === 'proto' && !r.f.draft ? '' : '/edit')) });
   for (const p of all('proto').filter((x) => !x.f.archived)) {
-    const it = get('item', p.f.item ?? '');
+    const it = subjectOf(p.f);
     const of = it ? `, ${titleOf(it)}` : '';
     if (p.f.draft && p.f.back) todo.push({ key: `b${p.id}`, title: titleOf(p), sub: `Повернуто: ${p.f.back}`, act: 'Виправити', go: () => open(p) });
     else if (p.f.draft && Date.now() - (p.f.at ?? 0) > late.draft * 3_600_000) todo.push({ key: `d${p.id}`, title: titleOf(p), sub: `Не заповнено з ${day(p.f.at)}${of}`, act: 'Заповнити', bad: true, go: () => open(p) });
@@ -137,7 +137,7 @@ export function Today({ box, tab }: { box: Inbox; tab: string }) {
   );
 }
 const RecHead = ({ r }: { r: Rec }) => {
-  const it = get('item', r.f.item ?? '');
+  const it = subjectOf(r.f);
   return <div class="a-rt"><strong>{titleOf(r)}</strong><span>{[r.f.tplName, it && titleOf(it)].filter(Boolean).join(', ')}</span></div>;
 };
 

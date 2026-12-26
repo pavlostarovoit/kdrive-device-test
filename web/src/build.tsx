@@ -135,7 +135,7 @@ export function TemplateForm({ id }: { id: string }) {
       <section class="b-c"><h2>Для чого шаблон</h2>
         <Text name="Назва" value={f.name ?? ''} onInput={(v) => set('name', v)} />
         <div class="n-f"><span>Вид робіт</span><Chips label="Вид робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(v) => set('kind', v)} /><NewWork onAdd={(v) => set('kind', v)} /></div>
-        <div class="n-f"><span>Тип виробу</span><Chips label="Тип виробу" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи' }, ...typeOpts]} onPick={(v) => set('type', v)} /></div>
+        <div class="n-f"><span>Для чого</span><Chips label="Для чого" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, { v: TOOL, name: 'Обладнання' }]} onPick={(v) => set('type', v)} /></div>
       </section>
       <LinkBox f={f} set={set} note="Новий протокол за цим шаблоном одразу матиме ці прив'язки." />
       {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює кроки й поля. Попередні повертає «Скасувати зміну».</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => { edit((x) => { x.steps = structuredClone((t.f.body as Body).steps); }); toStep(0); setTab(2); }}>{t.f.name}</Btn>)}</div></section>}
@@ -156,15 +156,15 @@ export function TemplateForm({ id }: { id: string }) {
       </section>
       {st.s.map((s, j) => {
         const sty = STY[s.k];
-        const near = [...new Set([...((get('type', f.type ?? '')?.f.kids ?? []) as string[]), ...(s.who ? [s.who] : []), ...(open === `who${s.id}` || !f.type ? typeOpts.map((t) => t.v) : [])])].filter((t) => t !== f.type && get('type', t));
+        const near = [...new Set([...((get('type', f.type ?? '')?.f.kids ?? []) as string[]), ...(s.who ? [s.who] : []), ...(open === `who${s.id}` || !f.type ? typeOpts.map((t) => t.v) : [])])].filter((t) => t !== f.type && get('type', t) && (f.type !== TOOL || t === s.who));
         return (
           <section class="b-c" key={s.id}>
             <div class="b-r b-hd"><input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }, s.id); }} /><span class="a-c">{KIND[s.k]}</span>
               <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Видалити секцію" onClick={() => inStep((y) => y.splice(j, 1))}>✕</Ib></div>
             <div class="n-f"><span>Чого стосується</span>
-              <Chips label="Чого стосується" value={s.who} opts={[{ v: '', name: 'Виріб загалом' }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...[LOT, TOOL].map((t) => ({ v: t, name: typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; })} />
-              {!!f.type && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший складник</Link>}
-              {isPicked(s) ? <small>{s.who === LOT ? 'Матеріал вибирають' : 'Обладнання вибирають'} під час заповнення, можна кілька. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
+              <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: f.type === TOOL ? 'Це обладнання' : 'Виріб загалом' }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...[LOT, TOOL].filter((t) => t !== f.type).map((t) => ({ v: t, name: typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; })} />
+              {!!f.type && f.type !== TOOL && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший складник</Link>}
+              {s.who && s.who === f.type ? null : isPicked(s) ? <small>{s.who === LOT ? 'Матеріал вибирають' : 'Обладнання вибирають'} під час заповнення, можна кілька. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
             {sty && <div class="n-f"><span>{sty[0]}</span><Chips label={sty[0]} value={String(s.sty)} opts={opts(sty[1])} onPick={(v) => inStep((y) => { y[j].sty = +v; })} /></div>}
             {s.k === 'd' && <Text name="Варіанти через кому" value={s.o} onInput={(v) => inStep((y) => { y[j].o = v; }, `o${s.id}`)} />}
             {'ftg'.includes(s.k) && <><div class="b-fl">{s.f.map((x, n) => fieldEditor(s, j, x, n))}</div>
@@ -213,7 +213,7 @@ export function TemplatePage({ id }: { id: string }) {
   };
   return (
     <>
-      <Head title={card(r).title} sub={`${workName(r.f.kind)}, ${r.f.type ? typeName(r.f.type) : 'усі типи'}. Редакція ${r.f.rev ?? 1}`} below={a.notice}>
+      <Head title={card(r).title} sub={`${workName(r.f.kind)}, ${r.f.type ? typeName(r.f.type) : 'усі типи виробів'}. Редакція ${r.f.rev ?? 1}`} below={a.notice}>
         <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={[{ name: 'Створити копію', go: () => void copy() }, ...a.menu]} />
       </Head>
       <div class="a-two"><div class="a-g">

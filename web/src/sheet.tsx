@@ -1,8 +1,8 @@
 /** Протокол лише для читання: записи на екрані й документ A4 для друку. */
-import { get, org, type Rec } from './store.ts';
-import { day, usesOf, protoName, protoState, sections, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { org, type Rec } from './store.ts';
+import { day, usesOf, protoName, protoState, sections, subjectOf, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
-import type { Body, Fields } from './model.ts';
+import { TOOL, type Body, type Fields } from './model.ts';
 import { Full } from './ui.tsx';
 
 const SIGNS = [['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']] as const;
@@ -38,7 +38,8 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
 /** Аркуш A4. `blank` — бланк шаблону без номера й підписів. */
 export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: boolean; title: string }) {
   const b = f.body as Body | undefined;
-  const item = get('item', f.item ?? '');
+  const item = subjectOf(f);
+  const tool = item ? item.e === 'tool' : f.type === TOOL;
   const o = org();
   const st = r && protoState(r);
   const no = (i: number) => String(i + 1).padStart(2, '0');
@@ -51,9 +52,9 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
         <div class="d-r">{st && <b data-t={st.tone || undefined}>{st.text}</b>}<span>{r ? protoName(r) : 'Протокол №'}</span><span>{r ? day(f.at) : 'Дата'}</span></div>
       </header>
       <section class="d-s"><div class="d-b">
-        <div data-w="4"><span>Виріб</span><strong>{item ? titleOf(item) : ''}</strong></div>
-        <div data-w="4"><span>Тип</span><strong>{item ? typeName(item.f.type) : typeName(f.type)}</strong></div>
-        <div data-w="4"><span>Креслення, ревізія</span><strong>{item && [item.f.drawing, item.f.rev].filter(Boolean).join(', ')}</strong></div>
+        <div data-w="4"><span>{tool ? 'Обладнання' : 'Виріб'}</span><strong>{item ? titleOf(item) : ''}</strong></div>
+        <div data-w="4"><span>{tool ? 'Назва' : 'Тип'}</span><strong>{tool ? item?.f.name : typeName(item ? item.f.type : f.type)}</strong></div>
+        <div data-w="4"><span>{tool ? 'Заводський №' : 'Креслення, ревізія'}</span><strong>{item && [item.f.serial, item.f.drawing, item.f.rev].filter(Boolean).join(', ')}</strong></div>
       </div></section>
       {all.map((s, i) => (
         <section class="d-s" key={s.id}>

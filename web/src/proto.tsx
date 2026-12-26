@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
-import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, titleOf, typeName, when, workName, works } from './domain.ts';
-import { filled, key, missing, prefill, reps, sid, type Body, type Fields } from './model.ts';
+import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, titleOf, typeName, when, workName, works } from './domain.ts';
+import { TOOL, filled, key, missing, prefill, reps, sid, type Body, type Fields } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
@@ -15,7 +15,7 @@ export function fromTemplate(t: Rec, item: string): Fields {
   const out: Fields = { tpl: t.id, tplName: t.f.name, tplRev: t.f.rev ?? 1, body, kind: t.f.kind };
   for (const id of links(t.f)) out[`link.${id}`] = t.f[`link.${id}`];
   const prev = all('proto').filter((p) => p.f.tpl === t.id && !p.f.draft && p.f.state !== 'cancelled').sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0))[0];
-  const type = get('item', item)?.f.type ?? '';
+  const type = subjectType(find(item));
   body.steps.forEach((st, i) => {
     if (body.look === 2 && i > 0 && body.steps.length > 1) return; // повторні заміри завжди порожні
     for (const s of st.s) {
@@ -53,9 +53,11 @@ export async function startRevision(p: Rec): Promise<void> {
 function Setup({ form, id }: { form: Form; id: string }) {
   const { f, set } = form;
   const [pick, setPick] = useState(!f.item);
+  const [asked, setAsked] = useState<'item' | 'tool'>('item');
   const n = useNumber(form, 'proto', id);
-  const item = get('item', f.item ?? '');
-  const tpls = f.kind ? tplsFor(f.kind, item?.f.type ?? '') : [];
+  const item = subjectOf(f);
+  const what = item?.e === 'tool' ? 'tool' : item ? 'item' : asked;
+  const tpls = f.kind ? tplsFor(f.kind, subjectType(item) || (what === 'tool' ? TOOL : '')) : [];
   const chosen = tpls.find((t) => t.id === f.tpl) ?? (tpls.length === 1 ? tpls[0] : null);
   const start = () => form.finish({ draft: true, at: f.at ?? Date.now(), ...fromTemplate(chosen!, f.item) });
   return (
@@ -67,10 +69,13 @@ function Setup({ form, id }: { form: Form; id: string }) {
             <div class="n-f"><span>Вид робіт</span><Chips label="Вид робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(k) => { set('kind', k); set('tpl', ''); n.follow(get('work', k)?.f.mark ?? ''); }} /><NewWork onAdd={(k) => { set('kind', k); set('tpl', ''); n.follow(get('work', k)?.f.mark ?? ''); }} /></div>
             <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
           </div></Sec>
-          <Sec title="Виріб" action={item && <Link onClick={() => setPick(!pick)}>{pick ? 'Готово' : 'Змінити'}</Link>}>
+          <Sec title="Про що протокол" action={item && <Link onClick={() => setPick(!pick)}>{pick ? 'Готово' : 'Змінити'}</Link>}>
             <div class="a-box">
               {item && <RecRow r={item} />}
-              {(pick || !item) && <div class="a-pad"><Picker label="Вироби" from={live('item')} onPick={(r) => { set('item', r.id); setPick(false); }} empty="Виробів ще немає. Створіть виріб, а потім протокол до нього." />{!live('item').length && <Link onClick={() => go('/items')}>Перейти до виробів</Link>}</div>}
+              {(pick || !item) && <div class="a-pad x-line">
+                <Chips label="Про що протокол" value={what} opts={[{ v: 'item', name: 'Виріб' }, { v: 'tool', name: 'Обладнання' }]} onPick={(x) => { setAsked(x as 'item'); setPick(true); if (item && item.e !== x) { set('item', ''); set('tpl', ''); } }} />
+                <Picker key={what} label={what === 'tool' ? 'Обладнання' : 'Вироби'} from={live(what)} onPick={(r) => { set('item', r.id); setPick(false); }} empty={what === 'tool' ? 'Обладнання ще немає. Додайте його, а потім протокол до нього.' : 'Виробів ще немає. Створіть виріб, а потім протокол до нього.'} />
+                {!live(what).length && <Link onClick={() => go(what === 'tool' ? '/tools' : '/items')}>{what === 'tool' ? 'Перейти до обладнання' : 'Перейти до виробів'}</Link>}</div>}
             </div>
           </Sec>
         </div>
@@ -80,12 +85,12 @@ function Setup({ form, id }: { form: Form; id: string }) {
               <div class="a-box"><div class="a-pk x-flat" role="group" aria-label="Шаблони">{tpls.map((t) => (
                 <button type="button" class="a-row" key={t.id} aria-pressed={chosen?.id === t.id} onClick={() => set('tpl', t.id)}><span class="a-rt"><strong>{t.f.name}</strong><span>{(t.f.body as Body).steps.map((s) => s.t).join(', ')}</span><span>{card(t).l2}{t.f.type ? `, ${typeName(t.f.type)}` : ''}</span></span></button>
               ))}</div></div>
-            ) : <><p>Для цього виду робіт і типу виробу шаблону немає.</p><Link onClick={() => go('/settings/tpls')}>Перейти до шаблонів</Link></>}
+            ) : <><p>{what === 'tool' ? 'Для цього виду робіт немає шаблону для обладнання.' : 'Для цього виду робіт і типу виробу шаблону немає.'}</p><Link onClick={() => go('/settings/tpls')}>Перейти до шаблонів</Link></>}
           </Sec>
           <LinkBox f={f} set={set} note="Матеріали й обладнання з шаблону додадуться самі." />
         </div>
       </div>
-      <Bar form={form} go="Почати заповнення" off={!f.kind ? 'Виберіть вид робіт.' : !item ? 'Виберіть виріб.' : !chosen ? 'Виберіть шаблон.' : !f.num?.trim() ? 'Вкажіть номер.' : ''} onSave={() => void start()} onQuit={() => back('/protos')} />
+      <Bar form={form} go="Почати заповнення" off={!f.kind ? 'Виберіть вид робіт.' : !item ? what === 'tool' ? 'Виберіть обладнання.' : 'Виберіть виріб.' : !chosen ? 'Виберіть шаблон.' : !f.num?.trim() ? 'Вкажіть номер.' : ''} onSave={() => void start()} onQuit={() => back('/protos')} />
     </>
   );
 }
@@ -126,7 +131,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   const places = protoPlaces(f);
   const left = missing(body, f, places);
   const here = places.filter((p) => pageOf(p.index) === at);
-  const item = get('item', f.item ?? '');
+  const item = subjectOf(f);
   const last = at === pages.length - 1;
   const steps = body.steps.filter((_, i) => pageOf(i) === at);
   const pre = steps.flatMap((s) => s.s.flatMap((x) => x.f)).filter((x) => f[`pre.${x.id}`] === true);
@@ -149,7 +154,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
         {pages.length > 1 && <Steps names={pages} at={at} done={pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))} onPick={pick} />}
       </div>
-      {!item && <Sec title="Виріб"><div class="a-box a-pad"><p>Без виробу протокол не можна позначити заповненим.</p><Picker label="Вироби" from={live('item')} onPick={(x) => set('item', x.id)} /></div></Sec>}
+      {!item && <Sec title="Про що протокол"><div class="a-box a-pad"><p>Без цього протокол не можна позначити заповненим.</p><Picker label="Записи" from={[...live('item'), ...live('tool')]} onPick={(x) => set('item', x.id)} /></div></Sec>}
       {pre.length > 0 && <div class="n-note"><p>Частину полів заповнено наперед: {pre.map((x) => x.n).join(', ')}.</p><div class="a-cs"><Btn second onClick={() => pre.forEach((x) => set(`pre.${x.id}`, false))}>Усе правильно</Btn></div></div>}
       <div class="a-g x-fill">
         {here.map((p, i) => (
@@ -163,7 +168,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
       </div>
       {show && (left.length > 0 || !item) && (
         <div class="n-note" role="alert"><p>Щоб позначити протокол заповненим, додайте:</p>
-          <ul class="x-miss">{!item && <li>Виріб</li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${find(m.part)?.f.num ?? 'складник'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
+          <ul class="x-miss">{!item && <li>Про що протокол</li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${find(m.part)?.f.num ?? 'складник'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
       )}
       <div class="a-bar">
         {last ? <Btn onClick={() => void finish()}>Позначити заповненим</Btn> : <Btn onClick={() => pick(at + 1)}>Далі: {pages[at + 1]}</Btn>}
@@ -190,7 +195,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   if (!r) return <Missing />;
   const f = r.f;
   const state = f.draft ? 'draft' : f.state;
-  const item = get('item', f.item ?? '');
+  const item = subjectOf(f);
   const places = protoPlaces(f);
   const sg = signs(f);
   const same = sg.every((s) => s.id) && new Set(sg.map((s) => s.id)).size === 1;
@@ -228,13 +233,13 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
       {view === 0 && (
         <div class="a-two">
           <div class="a-g">
-            {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : 'Виріб загалом'}</span><strong>{d}</strong></div>)}</div></Sec>}
+            {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : item?.e === 'tool' ? 'Обладнання загалом' : 'Виріб загалом'}</span><strong>{d}</strong></div>)}</div></Sec>}
             {f.draft && f.body && <Sec title="Хід заповнення"><div class="a-box a-pad"><p>{progress(f, missing(f.body as Body, f, places).length)}</p></div></Sec>}
             <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p><Link onClick={() => go('/settings')}>Змінити</Link></div>}</Sec>
             {(old || newer) && <Sec title="Редакції"><div class="a-box">{[old, newer].filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
           </div>
           <div class="a-g">
-            <Sec title="Виріб"><div class="a-box">{item ? <RecRow r={item} onClick={() => go(pathOf(item))} /> : <Empty>Виріб не вибрано</Empty>}{protoParts(f).map((p) => get('item', p.id)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>
+            <Sec title={item?.e === 'tool' ? 'Обладнання' : 'Виріб'}><div class="a-box">{item ? <RecRow r={item} onClick={() => go(pathOf(item))} /> : <Empty>Не вибрано</Empty>}{protoParts(f).map((p) => get('item', p.id)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>
             <LinkBox f={f} set={() => {}} fixed />
             <Sec title="Шаблон"><div class="a-box"><button type="button" class="a-row" disabled={!get('tpl', f.tpl ?? '')} onClick={() => go(`/tpls/${f.tpl}`)}><span class="a-rt"><strong>{f.tplName ?? 'Не вибрано'}</strong>{f.tplRev && <span>Редакція {f.tplRev}. Пізніші зміни шаблону протоколу не торкаються.</span>}</span></button></div></Sec>
           </div>

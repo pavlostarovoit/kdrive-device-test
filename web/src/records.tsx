@@ -3,10 +3,10 @@ import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { all, every, freeNumber, get, history, live, remove, restore, save, useStore, type Rec } from './store.ts';
 import {
-  byOrder, card, day, deepParts, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
+  byOrder, card, subjectOf, thingState, day, deepParts, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
   typeName, types, usedIn, works, workName, type Card,
 } from './domain.ts';
-import { type Coded, type Entity, type Fields } from './model.ts';
+import { TOOL, type Coded, type Entity, type Fields } from './model.ts';
 import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, go, Head, Kv, Link, LinkBox, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
 import { newProto, startRevision } from './proto.tsx';
@@ -76,12 +76,12 @@ const named = (rs: Rec[]) => rs.map((r) => ({ v: r.id, name: r.f.name as string 
 export const LISTS: Record<string, ListDef> = {
   items: { e: 'item', title: 'Вироби', add: '+ Новий виріб', cols: ['Номер', 'Тип', 'Опис', 'Креслення', 'Стан'], cells: (r) => [typeName(r.f.type), r.f.note, r.f.drawing], drops: [{ k: 'type', label: 'Усі типи', opts: () => named(types()) }] },
   protos: {
-    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', cols: ['Номер', 'Вид робіт', 'Виріб', 'Дата', 'Стан'],
-    cells: (r) => [workName(r.f.kind), get('item', r.f.item ?? '')?.f.num, r.f.at ? day(r.f.at) : ''], drops: [{ k: 'kind', label: 'Усі види робіт', opts: () => named(works()) }],
+    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', cols: ['Номер', 'Вид робіт', 'Для чого', 'Дата', 'Стан'],
+    cells: (r) => [workName(r.f.kind), subjectOf(r.f)?.f.num, r.f.at ? day(r.f.at) : ''], drops: [{ k: 'kind', label: 'Усі види робіт', opts: () => named(works()) }],
   },
   lots: { e: 'lot', title: 'Матеріали', add: '+ Новий матеріал', cols: ['Номер', 'Назва', 'Постачальник', 'Партія', 'Стан'], cells: (r) => [r.f.name, r.f.maker, r.f.batch] },
   tools: { e: 'tool', title: 'Обладнання', add: '+ Нове обладнання', cols: ['Номер', 'Назва', 'Вид', 'Заводський №', 'Стан'], cells: (r) => [r.f.name, r.f.sort, r.f.serial] },
-  tpls: { e: 'tpl', title: 'Шаблони протоколів', add: '+ Новий шаблон', cols: ['Назва', 'Вид робіт', 'Тип виробу', 'Редакція', 'Стан'], cells: (r) => [workName(r.f.kind), r.f.type ? typeName(r.f.type) : 'Усі', String(r.f.rev ?? 1)], drops: [{ k: 'kind', label: 'Усі види робіт', opts: () => named(works()) }] },
+  tpls: { e: 'tpl', title: 'Шаблони протоколів', add: '+ Новий шаблон', cols: ['Назва', 'Вид робіт', 'Для чого', 'Редакція', 'Стан'], cells: (r) => [workName(r.f.kind), r.f.type ? typeName(r.f.type) : 'Усі типи виробів', String(r.f.rev ?? 1)], drops: [{ k: 'kind', label: 'Усі види робіт', opts: () => named(works()) }] },
   cmp: { e: 'cmp', title: 'Порівняння', add: '+ Нове порівняння', cols: ['Назва', 'Тип виробу', 'Вироби', 'Стан'], cells: (r) => [typeName(r.f.type), (r.f.items ?? []).map((i: string) => get('item', i)?.f.num ?? '?').join(', ')] },
 };
 
@@ -389,7 +389,7 @@ export function NewWork({ onAdd }: { onAdd: (id: string) => void }) {
   );
 }
 /** Чинні шаблони для виду робіт і типу виробу; без виду — усі. */
-export const tplsFor = (kind: string, type: string): Rec[] => live('tpl').filter((t) => (!kind || t.f.kind === kind) && (!t.f.type || t.f.type === type)).sort(byOrder);
+export const tplsFor = (kind: string, type: string): Rec[] => live('tpl').filter((t) => (!kind || t.f.kind === kind) && (t.f.type === type || (!t.f.type && type !== TOOL))).sort(byOrder);
 
 // ---- матеріал і обладнання
 
@@ -419,10 +419,11 @@ export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
   if (!r) return <Missing />;
   const used = usedIn(id);
   const protos = used.filter((x) => x.e === 'proto');
+  const st = thingState(r);
   const other = used.filter((x) => x.e !== 'proto');
   return (
     <>
-      <Head title={titleOf(r)} sub={r.f.name || KINDS[e].one} photos={r.f.photos} below={a.notice}>
+      <Head title={titleOf(r)} sub={r.f.name || KINDS[e].one} photos={r.f.photos} below={<>{st?.why && <p>{st.why}</p>}{a.notice}</>}>
         <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={a.menu} />
       </Head>
       <div class="a-two">
@@ -432,7 +433,7 @@ export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
           <Sec title="Посилання на товар"><div class="a-box a-pad">{r.f.url && URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>Не додано.</p>}</div></Sec>
         </div>
         <div class="a-g">
-          <Sec title="Протоколи"><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
+          <Sec title="Протоколи" action={e === 'tool' && a.edit && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
           <Sec title="Вироби й шаблони"><div class="a-box">{other.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!other.length && <Empty>Ще не прив'язано</Empty>}</div></Sec>
           <History r={r} v={v} />
         </div>

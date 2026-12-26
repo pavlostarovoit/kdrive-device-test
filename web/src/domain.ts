@@ -74,6 +74,10 @@ export const parentOf = (id: string): Rec | null => all('item').find((r) => part
 // ---- протоколи
 
 export const bodyOf = (p: Rec | { f: Fields }): Body | null => (p.f.body as Body) ?? null;
+/** Про що протокол: виріб або обладнання. */
+export const subjectOf = (f: Fields): Rec | null => (f.item ? find(f.item) : null);
+/** Тип основи протоколу для добору шаблону. */
+export const subjectType = (r: Rec | null): string => (r?.e === 'tool' ? TOOL : r?.f.type ?? '');
 /** Склад виробу: у чернетці чинний, у заповненому протоколі зафіксований. */
 export function protoParts(f: Fields): { id: string; type: string }[] {
   if (f.parts) return f.parts;
@@ -82,7 +86,7 @@ export function protoParts(f: Fields): { id: string; type: string }[] {
 }
 export function protoPlaces(f: Fields): Place[] {
   const b = f.body as Body | undefined;
-  return b ? places(b, f, get('item', f.item ?? '')?.f.type ?? '', protoParts(f)) : [];
+  return b ? places(b, f, subjectType(subjectOf(f)), protoParts(f)) : [];
 }
 export const verdict = (f: Fields, part = ''): string => decision(f, protoPlaces(f), part);
 export function protoState(p: Rec): State {
@@ -102,15 +106,22 @@ export const protosWith = (item: string): Rec[] =>
 
 const dead = (p: Rec) => ['replaced', 'cancelled'].includes(p.f.state);
 
+/** Рішення протоколів про запис, останнє перше. */
+const verdictsOf = (r: Rec) => [...protosOf(r.id).filter((p) => !dead(p) && !p.f.draft).map((p) => ({ p, d: verdict(p.f) })), ...protosWith(r.id).filter((p) => !p.f.draft).map((p) => ({ p, d: verdict(p.f, r.id) }))]
+  .filter((x) => x.d).sort((a, b) => (b.p.f.at ?? 0) - (a.p.f.at ?? 0));
+const say = (p: Rec) => `за протоколом ${protoName(p)}`;
+/** Матеріал і обладнання мають стан лише тоді, коли про них є рішення. */
+export function thingState(r: Rec): State | null {
+  const last = verdictsOf(r)[0];
+  return last ? { text: last.d, tone: toneOf(last.d), why: `Стан визначено ${say(last.p)}.` } : null;
+}
+
 /** Стан виробу не вводять: його визначають протоколи. */
 export function itemState(r: Rec): State {
   if (r.f.archived) return { text: 'В архіві', tone: '', why: 'Виріб в архіві.' };
   if (r.f.draft) return { text: 'Чернетка', tone: '', why: '' };
   const own = protosOf(r.id).filter((p) => !dead(p));
-  const verdicts = [...own.filter((p) => !p.f.draft).map((p) => ({ p, d: verdict(p.f) })), ...protosWith(r.id).filter((p) => !p.f.draft).map((p) => ({ p, d: verdict(p.f, r.id) }))]
-    .filter((x) => x.d).sort((a, b) => (b.p.f.at ?? 0) - (a.p.f.at ?? 0));
-  const last = verdicts[0];
-  const say = (p: Rec) => `за протоколом ${protoName(p)}`;
+  const last = verdictsOf(r)[0];
   if (last && toneOf(last.d) !== 'ok') return { text: last.d, tone: toneOf(last.d), why: `Стан визначено ${say(last.p)}.` };
   const open = own.find((p) => p.f.draft);
   if (open) return { text: 'У роботі', tone: '', why: `Протокол ${protoName(open)} ще не заповнено.` };
@@ -147,12 +158,12 @@ export function card(r: Rec): Card {
     return { ...base, l1: join(typeName(f.type), f.note), l2: join(f.drawing && `кресл. ${f.drawing}`, f.rev && `рев. ${f.rev}`, up && `у складі ${titleOf(up)}`), state: itemState(r) };
   }
   if (r.e === 'proto') {
-    const it = get('item', f.item ?? '');
+    const it = subjectOf(f);
     return { ...base, l1: join(workName(f.kind), it && titleOf(it)), l2: join(f.tplName, f.at && day(f.at)), state: protoState(r) };
   }
-  if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain };
-  if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`), state: plain };
-  if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи'), l2: `ред. ${f.rev ?? 1}`, state: plain };
+  if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
+  if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`), state: plain ?? thingState(r) };
+  if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи виробів'), l2: `ред. ${f.rev ?? 1}`, state: plain };
   return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
 }
 export const matches = (c: Card, q: string): boolean => {
@@ -162,7 +173,7 @@ export const matches = (c: Card, q: string): boolean => {
 
 /** Записи, у яких прив'язано цей матеріал або обладнання. */
 export const usedIn = (id: string): Rec[] =>
-  [...all('item'), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
+  [...all('item'), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.e === 'proto' && r.f.item === id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
 
 export const duplicates = (): Rec[] => {
   const out: Rec[] = [];
@@ -252,7 +263,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
   });
 }
 
-/** Де протоколи інших виробів говорять саме про цей запис. */
+/** Де протоколи про щось інше говорять саме про цей запис. */
 export interface Mention {
   p: Rec;
   /** Розділи про нього. */
@@ -262,7 +273,7 @@ export interface Mention {
 }
 /** Скасовані й замінені протоколи не враховано; складник без жодного введеного значення теж. */
 export function mentions(r: Rec): Mention[] {
-  const from = r.e === 'item' ? protosWith(r.id) : usedIn(r.id).filter((p) => p.e === 'proto' && !dead(p));
+  const from = r.e === 'item' ? protosWith(r.id) : usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p));
   return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
     const all = sections(p.f);
     return { p, secs: all.filter((s) => s.part === r.id && !s.gap), fields: [...new Set(all.flatMap((s) => s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`)))] };
@@ -271,6 +282,6 @@ export function mentions(r: Rec): Mention[] {
 
 export const progress = (f: Fields, left: number): string => {
   const b = f.body as Body | undefined;
-  if (!b) return 'Виріб і шаблон ще не вибрано';
+  if (!b) return 'Основу й шаблон ще не вибрано';
   return left ? `Лишилося заповнити: ${left}` : 'Усе заповнено, можна передати на перевірку';
 };
