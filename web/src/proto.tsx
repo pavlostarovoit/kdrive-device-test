@@ -1,9 +1,9 @@
 import { Clock } from './clockface.tsx';
-import { useState } from 'preact/hooks';
-import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
-import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { all, codeRule, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
+import { card, deepParts, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
-import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
+import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
@@ -51,53 +51,164 @@ export async function startRevision(p: Rec): Promise<void> {
   const open = all('proto').find((x) => x.f.prev === p.id && x.f.draft);
   if (open) return go(pathOf(open, '/edit'));
   const id = crypto.randomUUID();
-  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|pre\.|state$|draft$|back$|parts$|archived$|cancel$)/.test(k)));
+  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|pre\.|was\.|state$|draft$|back$|parts$|archived$|cancel$)/.test(k)));
   await save('proto', id, { ...keep, draft: true, at: Date.now(), ed: (p.f.ed ?? 1) + 1, prev: p.id });
   go(`/protos/${id}/edit`);
 }
 
-function Setup({ form, id }: { form: Form; id: string }) {
-  const { f, set } = form;
+const ANSWER = /^(v|ref|tie|try|pre|rep)\./;
+const partsIn = (item: string): Set<string> => new Set(deepParts(get('item', item)?.f ?? {}).map((p) => p.id));
+/** Відповіді про складники виробу, яких у новому виробі немає. */
+const strayed = (was: Fields, item: string): string[] => {
+  const [old, now] = [partsIn(was.item), partsIn(item)];
+  return Object.keys(was).filter((k) => ANSWER.test(k) && was[k] != null).filter((k) => { const p = partOf(k.split('.')[1]); return !!p && old.has(p) && !now.has(p); });
+};
+const answers = (f: Fields): string[] => Object.keys(f).filter((k) => ANSWER.test(k) && f[k] != null);
+
+/**
+ * Нові початкові дані протоколу, який уже заповнюють. `t` — інший шаблон, якщо його змінено.
+ * Відповіді, які більше нікуди показати, відкладаються в `was.…` і повертаються разом зі своїм шаблоном або виробом.
+ */
+export function changeData(was: Fields, next: Fields, t: Rec | null): Fields {
+  const out: Fields = {};
+  const hide = (to: string, keys: string[]) => {
+    if (!keys.length) return;
+    out[`was.${to}`] = Object.fromEntries(keys.map((k) => [k, was[k]]));
+    for (const k of keys) out[k] = null;
+  };
+  const show = (from: string): boolean => {
+    const kept = was[`was.${from}`] as Fields | null | undefined;
+    if (!kept) return false;
+    Object.assign(out, kept, { [`was.${from}`]: null });
+    return true;
+  };
+  const item = next.item as string;
+  if (t) {
+    hide(was.tpl, answers(was));
+    const fresh = fromTemplate(t, item);
+    // Повернутий шаблон бере свої відповіді, а не початкові значення.
+    const back = show(t.id);
+    for (const [k, v] of Object.entries(fresh)) if (!back || !ANSWER.test(k)) out[k] = v;
+  } else if (item !== was.item) {
+    hide(was.item, strayed(was, item));
+    show(item);
+  }
+  return { ...out, ...next };
+}
+
+/** Відкладені відповіді: за яким шаблоном або про який виріб. */
+const hidden = (f: Fields): Rec[] => Object.keys(f).filter((k) => k.startsWith('was.') && f[k]).map((k) => find(k.slice(4))).filter((x): x is Rec => !!x);
+
+/** Крок 0 протоколу, який уже заповнюють. */
+interface Again {
+  was: Fields;
+  /** Вибір, якого ще замало для зміни: наприклад, інший тип робіт без шаблону. */
+  own: Fields;
+  setOwn: (fn: (x: Fields) => Fields) => void;
+  /** Назва наступного кроку. */
+  next: string;
+  onNext: () => void;
+  onQuit: () => void;
+  status: string;
+}
+const WHAT = ['kind', 'item', 'tpl'];
+
+/** Початкові дані: сторінка нового протоколу або крок 0 розпочатого. */
+function Setup({ form: base, id, again }: { form: Form; id: string; again?: Again }) {
+  const { was, own = {}, setOwn } = again ?? {};
+  const put = (x: Fields) => (setOwn ? setOwn((o) => ({ ...o, ...x })) : Object.entries(x).forEach(([k, v]) => base.set(k, v)));
+  const set = (k: string, v: any) => {
+    if (setOwn && WHAT.includes(k)) return put({ [k]: v });
+    setOwn?.(({ [k]: _, ...x }) => x);
+    base.set(k, v);
+  };
+  const form: Form = { ...base, f: { ...base.f, ...own }, set };
+  const { f } = form;
   const [pick, setPick] = useState(!f.item);
   const [asked, setAsked] = useState<Subject>('item');
   const n = useNumber(form, 'proto', id);
   const item = subjectOf(f);
   const what = item ? item.e as Subject : asked;
   const say = SUBJECT[what];
-  const tpls = f.kind ? tplsFor(f.kind, subjectType(item) || (what === 'item' ? '' : WHO[what as Thing])) : [];
-  const chosen = tpls.find((t) => t.id === f.tpl) ?? (tpls.length === 1 ? tpls[0] : null);
+  const fits = f.kind ? tplsFor(f.kind, subjectType(item) || (what === 'item' ? '' : WHO[what as Thing])) : [];
+  // Шаблон, відповіді за яким сховано, можна повернути, навіть якщо він в архіві.
+  const tpls = [...fits, ...hidden(f).filter((t) => t.e === 'tpl' && !t.deleted && !fits.includes(t) && t.f.kind === f.kind && (!t.f.type || t.f.type === subjectType(item)))];
+  // Шаблон розпочатого протоколу могли змінити або прибрати: протокол і далі тримається своєї редакції.
+  const same = !!was && !!item && f.kind === was.kind && subjectType(item) === subjectType(subjectOf(was));
+  const chosen = tpls.find((t) => t.id === f.tpl) ?? (tpls.length === 1 && !same ? tpls[0] : null);
+  const stays = !!was && !!item && (chosen ? chosen.id === was.tpl : same && f.tpl === was.tpl);
+  const touched = Object.keys(own).length > 0;
+  const busy = touched && runsOf(id).length > 0 && (!stays || f.item !== was!.item);
+  const ready = touched && !busy && !!f.kind && !!item && (!!chosen || stays);
+  const working = useRef(false);
+  useEffect(() => {
+    if (!ready || working.current) return;
+    working.current = true;
+    void form.finish({ draft: true, ...changeData(was!, { ...own, item: f.item, kind: f.kind, tpl: stays ? was!.tpl : chosen!.id }, stays ? null : chosen) }).then((ok) => {
+      working.current = false;
+      if (ok) setOwn!((x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => own[k] !== v)));
+    });
+  }, [own, ready]);
+  const ofKind = (k: string) => {
+    if (!was) {
+      put({ kind: k, tpl: '' });
+      return n.follow(get('work', k)?.f.mark ?? '');
+    }
+    const home = k === was.kind;
+    // Номер розпочатого протоколу міняється, лише якщо в ньому є позначка типу робіт.
+    const marked = !home && !was.numOwn && !was.prev && codeRule('proto').parts.some((p) => p.k === 'mark');
+    setOwn!(({ num: _, ...x }) => ({ ...x, kind: k, tpl: home ? was.tpl : '', ...(marked ? { num: freeNumber('proto', get('work', k)?.f.mark ?? '', id) } : {}) }));
+  };
+  const pickItem = (r: Rec) => {
+    set('item', r.id);
+    if (was && r.id === was.item && f.kind === was.kind) set('tpl', was.tpl);
+    setPick(false);
+  };
+  const need = busy ? 'Спершу зупиніть таймер або секундомір у протоколі.' : !f.kind ? 'Виберіть тип робіт.' : !item ? say.pick : !chosen && !stays ? 'Виберіть шаблон.' : !f.num?.trim() ? 'Вкажіть номер.' : '';
+  const kept = hidden(f);
   const start = () => form.finish({ draft: true, at: f.at ?? Date.now(), ...fromTemplate(chosen!, f.item) });
   return (
     <>
-      <div class="a-hd"><div class="a-tt"><h1>Новий протокол</h1>{!form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>
+      {!again && <div class="a-hd"><div class="a-tt"><h1>Новий протокол</h1>{!form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>}
       <div class="a-two">
         <div class="a-g">
           <Sec title="Дані"><div class="a-box a-pad">
-            <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(k) => { set('kind', k); set('tpl', ''); n.follow(get('work', k)?.f.mark ?? ''); }} /><NewWork onAdd={(k) => { set('kind', k); set('tpl', ''); n.follow(get('work', k)?.f.mark ?? ''); }} /></div>
+            <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={ofKind} /><NewWork onAdd={ofKind} /></div>
             <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
+            <Text name="Назва" opt value={f.name ?? ''} onInput={(x) => set('name', x)} />
+            <Text name="Опис" opt area value={f.note ?? ''} onInput={(x) => set('note', x)} />
           </div></Sec>
           <Sec title="Про що протокол" action={item && <Link onClick={() => setPick(!pick)}>{pick ? 'Готово' : 'Змінити'}</Link>}>
             <div class="a-box">
               {item && <RecRow r={item} />}
               {(pick || !item) && <div class="a-pad x-line">
                 <Chips label="Про що протокол" value={what} opts={Object.entries(SUBJECT).map(([v, x]) => ({ v, name: x.one }))} onPick={(x) => { setAsked(x as Subject); setPick(true); if (item && item.e !== x) { set('item', ''); set('tpl', ''); } }} />
-                <Picker key={what} label={say.many} from={live(what)} onPick={(r) => { set('item', r.id); setPick(false); }} empty={say.empty} />
+                <Picker key={what} label={say.many} from={live(what)} onPick={pickItem} empty={say.empty} />
                 {!live(what).length && <Link onClick={() => go(say.page)}>{say.go}</Link>}</div>}
             </div>
           </Sec>
         </div>
         <div class="a-g">
           <Sec title="Шаблон">
-            {!f.kind ? <p>Спершу виберіть тип робіт.</p> : tpls.length ? (
-              <div class="a-box"><div class="a-pk x-flat" role="group" aria-label="Шаблони">{tpls.map((t) => (
+            {!f.kind ? <p>Спершу виберіть тип робіт.</p> : tpls.length || same ? (
+              <div class="a-box"><div class="a-pk x-flat" role="group" aria-label="Шаблони">{same && !tpls.some((t) => t.id === was!.tpl) && (
+                <button type="button" class="a-row" aria-pressed={stays} onClick={() => set('tpl', was!.tpl)}><span class="a-rt"><strong>{was!.tplName}</strong><span>Редакція {was!.tplRev}, за якою протокол уже заповнюють</span></span></button>
+              )}{tpls.map((t) => (
                 <button type="button" class="a-row" key={t.id} aria-pressed={chosen?.id === t.id} onClick={() => set('tpl', t.id)}><span class="a-rt"><strong>{t.f.name}</strong><span>{(t.f.body as Body).steps.map((s) => s.t).join(', ')}</span><span>{card(t).l2}{t.f.type ? `, ${typeName(t.f.type)}` : ''}</span></span></button>
               ))}</div></div>
             ) : <><p>{say.noTpl}</p><Link onClick={() => go('/settings/tpls')}>Перейти до шаблонів</Link></>}
+            {kept.length > 0 && <p>Є сховані відповіді: {kept.map((r) => (r.e === 'tpl' ? `шаблон «${r.f.name}»` : titleOf(r))).join(', ')}. Виберіть цей запис знову, і вони повернуться.</p>}
           </Sec>
-          <LinkBox items f={f} set={set} note="Прив'язане в шаблоні додасться саме." />
+          <LinkBox items f={f} set={set} note={was ? undefined : "Прив'язане в шаблоні додасться саме."} />
         </div>
       </div>
-      <Bar form={form} go="Почати заповнення" off={!f.kind ? 'Виберіть тип робіт.' : !item ? say.pick : !chosen ? 'Виберіть шаблон.' : !f.num?.trim() ? 'Вкажіть номер.' : ''} onSave={() => void start()} onQuit={() => back('/protos')} />
+      {again ? (
+        <div class="a-bar">
+          <Btn off={touched || !f.num?.trim()} onClick={again.onNext}>Далі: {again.next}</Btn>
+          {touched && !ready ? <Btn second onClick={() => setOwn!(() => ({}))}>Скасувати зміну</Btn> : <Btn second onClick={again.onQuit}>Закрити</Btn>}
+          <p role="status" class={form.error ? 'n-e' : ''}>{form.error || need || again.status}</p>
+        </div>
+      ) : <Bar form={form} go="Почати заповнення" off={need} onSave={() => void start()} onQuit={() => back('/protos')} />}
     </>
   );
 }
@@ -113,7 +224,7 @@ export function ProtoForm({ id, query }: { id: string; query: URLSearchParams })
   return <Fill key="fill" form={form} r={r} />;
 }
 
-/** Відкритий крок переживає перезавантаження сторінки, але не закриття вкладки. */
+/** Відкритий крок (-1 — початкові дані) переживає перезавантаження сторінки, але не закриття вкладки. */
 const viewed = {
   get: (id: string) => Number(sessionStorage.getItem(`step.${id}`) ?? 0),
   set: (id: string, i: number) => sessionStorage.setItem(`step.${id}`, String(i)),
@@ -129,8 +240,11 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   const pages = one ? ['Усі дані'] : log ? [body.steps[0].t, 'Заміри'] : body.steps.map((s) => s.t);
   const [at, setAt] = useState(Math.min(viewed.get(r.id), pages.length - 1));
   const [show, setShow] = useState(false);
+  const [own, setOwn] = useState<Fields>({});
   const pageOf = (i: number) => (one ? 0 : log ? Math.min(i, 1) : i);
   const pick = (i: number) => {
+    // Доки вибір на кроці 0 не завершено, решта кроків ще не відома.
+    if (Object.keys(own).length) return;
     viewed.set(r.id, i);
     setAt(i);
     scrollTo(0, 0);
@@ -143,7 +257,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   const steps = mixed(body).steps.filter((_, i) => pageOf(i) === at);
   const pre = steps.flatMap((s) => s.s.flatMap((x) => split(x).flatMap((y) => y.v.f).flatMap(inputs).map((y) => (y.n && !y.no ? y : { ...y, n: [x.t, called(y)].filter(Boolean).join(', ') })))).filter((x) => f[`pre.${x.id}`] === true);
   const finish = async () => {
-    if (left.length || !item) {
+    if (left.length || !item || !f.num?.trim()) {
       setShow(true);
       setTimeout(() => document.querySelector('.x-miss')?.scrollIntoView({ block: 'center' }), 50);
       return;
@@ -152,17 +266,20 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
     if (ok) go(pathOf(r));
   };
   const act = useActions(r, true);
+  const quit = () => void form.flush().then(() => go('/protos'));
+  const status = form.dirty ? 'Зберігаю…' : form.savedAt ? `Збережено ${when(form.savedAt)}` : progress(f, left.length);
   return (
     <>
       <div class="a-hd">
-        <div class="a-tt"><div><h1>{protoName(r)}</h1><p>{[workName(f.kind), item && titleOf(item)].filter(Boolean).join(', ')}</p></div>
+        <div class="a-tt"><div><h1>{protoName(r)}</h1><p>{[f.name, workName(f.kind), item && titleOf(item)].filter(Boolean).join(', ')}</p></div>
           <div class="a-cs a-ac"><Chip s={protoState(r)} /><Btn second onClick={() => void form.flush().then(() => go(pathOf(r)))}>Переглянути</Btn><Menu label="Інші дії" items={act.menu.filter((m) => m.del)} /></div></div>
         {act.notice}
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
-        {pages.length > 1 && <Steps names={pages} at={at} done={pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))} onPick={pick} />}
+        <Steps zero names={['Дані', ...(one || pages.length > 1 ? pages : [pages[0] || 'Заповнення'])]} at={at + 1} done={[!!item && !!f.num?.trim() && !Object.keys(own).length, ...pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))]} onPick={(i) => pick(i - 1)} />
       </div>
       {/* На телефоні бічного меню немає, тому час закріплено вгорі. */}
-      <div class="x-now"><span>{pages.length > 1 ? `${at + 1}. ${pages[at]}` : protoName(r)}</span><Clock /></div>
+      <div class="x-now"><span>{at < 0 ? '0. Дані' : pages.length > 1 ? `${at + 1}. ${pages[at]}` : protoName(r)}</span><Clock /></div>
+      {at < 0 ? <Setup form={form} id={r.id} again={{ was: f, own, setOwn, next: pages[0] || 'Заповнення', onNext: () => pick(0), onQuit: quit, status }} /> : <>
       {!item && <Sec title="Про що протокол"><div class="a-box a-pad"><p>Без цього протокол не можна позначити заповненим.</p><Picker label="Записи" from={[...live('item'), ...THINGS.flatMap((e) => live(e))]} onPick={(x) => set('item', x.id)} /></div></Sec>}
       {pre.length > 0 && <div class="n-note"><p>Частину полів заповнено наперед: {pre.map((x) => x.n).join(', ')}.</p><div class="a-cs"><Btn second onClick={() => pre.forEach((x) => set(`pre.${x.id}`, false))}>Усе правильно</Btn></div></div>}
       <div class="a-g x-fill">
@@ -178,16 +295,17 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
         {log && at === 1 && <Btn second onClick={() => set(`rep.${sid()}`, Date.now())}>+ Новий замір</Btn>}
         {last && <LinkBox items f={f} set={set} />}
       </div>
-      {show && (left.length > 0 || !item) && (
+      {show && at >= 0 && (left.length > 0 || !item || !f.num?.trim()) && (
         <div class="n-note" role="alert"><p>Щоб позначити протокол заповненим, додайте:</p>
-          <ul class="x-miss">{!item && <li>Про що протокол</li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${find(m.part)?.f.num ?? 'виріб'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
+          <ul class="x-miss">{!item && <li><Link onClick={() => pick(-1)}>Про що протокол</Link></li>}{!f.num?.trim() && <li><Link onClick={() => pick(-1)}>Номер</Link></li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${find(m.part)?.f.num ?? 'виріб'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
       )}
       <div class="a-bar">
         {last ? <Btn onClick={() => void finish()}>Позначити заповненим</Btn> : <Btn onClick={() => pick(at + 1)}>Далі: {pages[at + 1]}</Btn>}
-        {at > 0 && <Btn second onClick={() => pick(at - 1)}>Назад</Btn>}
-        <Btn second onClick={() => void form.flush().then(() => go('/protos'))}>Закрити</Btn>
-        <p role="status" class={form.error ? 'n-e' : ''}>{form.error || (form.dirty ? 'Зберігаю…' : form.savedAt ? `Збережено ${when(form.savedAt)}` : progress(f, left.length))}</p>
+        <Btn second onClick={() => pick(at - 1)}>Назад</Btn>
+        <Btn second onClick={quit}>Закрити</Btn>
+        <p role="status" class={form.error ? 'n-e' : ''}>{form.error || status}</p>
       </div>
+      </>}
     </>
   );
 }
@@ -223,7 +341,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   const step = PATH.findIndex(([k]) => k === state);
   return (
     <>
-      <Head title={protoName(r)} sub={[workName(f.kind), item && titleOf(item)].filter(Boolean).join(', ')} below={
+      <Head title={protoName(r)} sub={[f.name, workName(f.kind), item && titleOf(item)].filter(Boolean).join(', ')} below={
         <>
           {step >= 0 && <ol class="a-st">{PATH.map(([k, n], i) => <li key={k} data-on={i <= step ? 'yes' : undefined}>{n}</li>)}</ol>}
           {a.notice}
@@ -235,16 +353,18 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
       }>
         <Chip s={protoState(r)} />
         {live1 && state === 'draft' && <Btn onClick={() => go(pathOf(r, '/edit'))}>Продовжити заповнення</Btn>}
+        {live1 && state === 'draft' && f.body && <Btn second onClick={() => { viewed.set(id, -1); go(pathOf(r, '/edit')); }}>Змінити дані</Btn>}
         {live1 && (state === 'filled' || state === 'checked') && !ret && <><Btn onClick={() => void next()}>{state === 'filled' ? 'Позначити перевіреним' : 'Затвердити'}</Btn><Btn second onClick={() => setRet(true)}>Повернути</Btn></>}
         {live1 && state === 'approved' && a.edit && <Btn second onClick={a.edit}>Нова редакція</Btn>}
         {view === 2 && <Btn second onClick={() => print()}>Друк або PDF</Btn>}
         <Menu label="Інші дії" items={a.menu} />
       </Head>
       {view === 1 && (f.body ? <Records f={f} hit={hit} /> : <p>Шаблон ще не вибрано.</p>)}
-      {view === 2 && <div class="d-w"><Sheet r={r} f={f} title={f.tplName || 'Протокол'} /></div>}
+      {view === 2 && <div class="d-w"><Sheet r={r} f={f} title={f.name || f.tplName || 'Протокол'} /></div>}
       {view === 0 && (
         <div class="a-two">
           <div class="a-g">
+            {f.note && <Sec title="Опис"><div class="a-box a-pad"><p class="x-pre">{f.note}</p></div></Sec>}
             {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : SUBJECT[(item?.e ?? 'item') as Subject].whole}</span><strong>{d}</strong></div>)}</div></Sec>}
             {f.draft && f.body && <Sec title="Хід заповнення"><div class="a-box a-pad"><p>{progress(f, missing(f.body as Body, f, places).length)}</p></div></Sec>}
             <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p><Link onClick={() => go('/settings')}>Змінити</Link></div>}</Sec>

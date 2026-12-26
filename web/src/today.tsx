@@ -139,7 +139,7 @@ export function Today({ box, tab }: { box: Inbox; tab: string }) {
 }
 const RecHead = ({ r }: { r: Rec }) => {
   const it = subjectOf(r.f);
-  return <div class="a-rt"><strong>{titleOf(r)}</strong><span>{[r.f.tplName, it && titleOf(it)].filter(Boolean).join(', ')}</span></div>;
+  return <div class="a-rt"><strong>{titleOf(r)}</strong><span>{[r.f.name || r.f.tplName, it && titleOf(it)].filter(Boolean).join(', ')}</span></div>;
 };
 
 // ---- узгодження

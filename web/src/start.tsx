@@ -3,8 +3,8 @@ import { Erase } from './erase.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
-import { getLocal, live, loadFile, me, openStore, save, setLocal, setVault, theVault } from './store.ts';
-import { byOrder, initials } from './domain.ts';
+import { getLocal, live, loadFile, openStore, save, setLocal, setVault, theVault } from './store.ts';
+import { byOrder } from './domain.ts';
 import { checkPin, hasPin, pinLength, pinWait, resetTries } from './pin.ts';
 import { explain, readFile } from './exchange.tsx';
 import { Btn, Chips, Link, Text } from './ui.tsx';
@@ -154,7 +154,6 @@ export function Locked({ onDone }: { onDone: () => void }) {
     return () => clearInterval(t);
   }, []);
   useEffect(() => input.current?.querySelector('input')?.focus(), [mode, busy, wait > 0]);
-  const name = me()?.f.name ?? '';
   const pick = (m: typeof mode) => {
     setMode(m);
     set('');
@@ -192,7 +191,7 @@ export function Locked({ onDone }: { onDone: () => void }) {
   const off = !p || busy || (mode === 'pin' && wait > 0);
   return (
     <div class="x-start"><form ref={input} class="x-card" onSubmit={(e) => { e.preventDefault(); if (!off) void enter(); }}>
-      <i class="a-av" aria-hidden="true">{initials(name)}</i><h1>{name}</h1>
+      <h1>LIMS</h1>
       {mode === 'pin'
         ? <label class="n-f x-pin"><span>PIN-код</span><input type="password" inputMode="numeric" autocomplete="off" disabled={busy || wait > 0} value={p} onInput={(e) => { type(e.currentTarget.value); }} /></label>
         : <Text name={mode === 'key' ? 'Ключ відновлення' : 'Пароль бази'} type={mode === 'key' ? 'text' : 'password'} auto="current-password" value={p} onInput={type} />}

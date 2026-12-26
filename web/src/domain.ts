@@ -225,7 +225,7 @@ export function card(r: Rec): Card {
   }
   if (r.e === 'proto') {
     const it = subjectOf(f);
-    return { ...base, l1: join(workName(f.kind), it && titleOf(it)), l2: join(f.tplName, f.at && day(f.at)), state: protoState(r) };
+    return { ...base, more: f.note ?? '', l1: join(f.name, workName(f.kind), it && titleOf(it)), l2: join(f.tplName, f.at && day(f.at)), state: protoState(r) };
   }
   if (r.e === 'draw') return { ...base, l1: f.name ?? '', l2: join(f.rev && `рев. ${f.rev}`, f.date && date(f.date), f.files?.length && `файлів: ${f.files.length}`), state: plain ?? thingState(r) };
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };

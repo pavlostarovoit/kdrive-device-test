@@ -117,9 +117,9 @@ export const LISTS: Record<string, ListDef> = {
     drops: [{ k: 'type', label: 'Усі типи', opts: typeOpts }, { k: 'tpl', label: 'Усі шаблони', opts: () => (recTpls('item').length > 1 ? named(recTpls('item')) : []) }],
   },
   protos: {
-    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['kind', 'item', 'at', 'state'],
+    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['name', 'kind', 'item', 'at', 'state'],
     cols: () => [
-      col('kind', 'Тип робіт', (r) => workName(r.f.kind)), col('item', 'Для чого', (r) => subjectOf(r.f)?.f.num ?? ''), col('about', 'Тип або назва', about), col('tpl', 'Шаблон', (r) => r.f.tplName ?? ''),
+      col('name', 'Назва'), col('kind', 'Тип робіт', (r) => workName(r.f.kind)), col('item', 'Для чого', (r) => subjectOf(r.f)?.f.num ?? ''), col('about', 'Тип або назва', about), col('tpl', 'Шаблон', (r) => r.f.tplName ?? ''), col('note', 'Опис'),
       ...[['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']].map(([k, name]) => col(k, name, (r) => r.f[`sign.${k}`]?.name ?? '')),
       { ...MADE, name: 'Дата' }, STATE,
     ],

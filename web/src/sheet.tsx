@@ -70,13 +70,14 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
   return (
     <article class="d" data-d={b?.tight ? 'yes' : undefined}>
       <header class="d-t">
-        <div>{o.logo && <img class="d-l" src={o.logo.t} alt="" />}<div><h1>{title}</h1><p>{[o.company, workName(f.kind)].filter(Boolean).join(', ')}</p></div></div>
+        <div>{o.logo && <img class="d-l" src={o.logo.t} alt="" />}<div><h1>{title}</h1><p>{[o.company, workName(f.kind), r && f.name && f.tplName].filter(Boolean).join(', ')}</p></div></div>
         <div class="d-r">{st && <b data-t={st.tone || undefined}>{st.text}</b>}<span>{r ? protoName(r) : 'Протокол №'}</span><span>{r ? day(f.at) : 'Дата'}</span></div>
       </header>
       <section class="d-s"><div class="d-b">
         <div data-w="4"><span>{SUBJECT[kind].one}</span><strong>{item ? titleOf(item) : ''}</strong></div>
         <div data-w="4"><span>{thing ? 'Назва' : 'Тип'}</span><strong>{thing ? item?.f.name : typeName(item ? item.f.type : f.type)}</strong></div>
         <div data-w="4"><span>{{ item: 'Креслення, ревізія', draw: 'Ревізія', lot: 'Партія', tool: 'Заводський №' }[kind]}</span><strong>{item && (kind === 'item' ? [drawing(item), revision(item)] : [item.f.batch, item.f.serial, item.f.rev]).filter(Boolean).join(', ')}</strong></div>
+        {r && f.note && <div data-w="12"><span>Опис</span><strong class="x-pre">{f.note}</strong></div>}
       </div></section>
       {all.map((g, i) => (
         <section class="d-s" key={g[0].id}>
