@@ -220,7 +220,7 @@ export function Inputs(p: { s: Section; f: Field; scope: string; v: Vals; bare?:
   const label = [f.n, isNumber(s, f) && f.u].filter(Boolean).join(', ');
   const named = f.ins!.some((x) => x.n.trim());
   return (
-    <div class="n-f x-in" role="group" aria-label={label || s.t} data-wide={!p.bare && isRef(f) ? 'yes' : undefined}>
+    <div class="n-f x-ins" role="group" aria-label={label || s.t} data-wide={!p.bare && isRef(f) ? 'yes' : undefined}>
       {label && <span class="x-l">{label}{!f.req && f.n && <Optional />}</span>}
       <div data-n={f.k || isRef(f) || f.ty === 2 || f.ty === 4 ? 'wide' : f.ty === 0 ? 'num' : undefined}>{all.map((x, i) => <One key={x.id} {...p} f={x} say={named ? inName(f.ins![i], i) : ''} />)}</div>
     </div>

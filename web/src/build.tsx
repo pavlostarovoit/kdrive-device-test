@@ -247,8 +247,7 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
             </Fold>
           )}
           <div class="b-r b-end">
-            <Link onClick={onCopy}><Icon d={ACT.copy} size={16} /> Копіювати {word}</Link>
-            <Ib name={`Вище: ${word}`} off={first} onClick={() => onMove(-1)}>↑</Ib><Ib name={`Нижче: ${word}`} off={last} onClick={() => onMove(1)}>↓</Ib><Ib name={`Видалити ${word}`} onClick={onDel}>✕</Ib>
+            <Ib name={`Вище: ${word}`} off={first} onClick={() => onMove(-1)}>↑</Ib><Ib name={`Нижче: ${word}`} off={last} onClick={() => onMove(1)}>↓</Ib><Ib name={`Копіювати ${word}`} onClick={onCopy}>⧉</Ib><Ib name={`Видалити ${word}`} onClick={onDel}>✕</Ib>
           </div>
         </div>
       )}
