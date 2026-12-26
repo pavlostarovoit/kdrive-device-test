@@ -271,7 +271,7 @@ function Mentions({ r }: { r: Rec }) {
             <>
               {secs[n - 1]?.gid !== s.gid && <div class="a-kv x-ms"><span>{s.title.split(': ').filter((_, i, a) => i === a.length - 1 || s.title.startsWith('Замір') && !i).join(': ')}</span></div>}
               {[
-                ...(s.cells ?? []).map((c) => [c.name, c.value, c.bad] as const),
+                ...(s.cells ?? []).map((c) => [c.name || 'Значення', c.value, c.bad] as const),
                 ...(s.table?.head[2] === 'Факт' ? s.table.rows.map((x) => [x[0].text, `${x[2].text || 'не заповнено'} (${x[1].text})`, x[2].bad] as const)
                   : (s.table?.rows ?? []).map((x, i) => [[s.sub, `рядок ${i + 1}`].filter(Boolean).join(', '), x.map((c, j) => c.text && `${s.table!.head[j]}: ${c.text}`).filter(Boolean).join('; '), x.some((c) => c.bad)] as const)),
                 ...(s.opts ? [[s.sub || 'Рішення', s.opts.find((o) => o.on)?.name ?? '', false] as const] : []),

@@ -175,3 +175,7 @@ body,.a{background:#fff}
 .a-main:has(.x-now) :is(input,textarea,button){scroll-margin-top:56px}
 @container app (min-width:760px){.x-now{display:none}}
 @media print{.x-now{display:none}}
+.x-tries{display:flex;flex-direction:column;align-items:flex-start;gap:16px;max-width:480px}.x-tries>*{max-width:100%}.x-tries>:is(.n-f,.x-try){width:100%}.x-try{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding-left:12px;border-left:2px solid #DFDFDF}.x-try>:is(div){width:100%}.x-try small{color:#545454}
+.b-sb{display:flex;flex-direction:column;gap:16px;padding-left:12px;border-left:2px solid #DFDFDF}
+.x-tries .n-f{gap:8px;width:100%}
+.a .x-opt{font-size:inherit;line-height:inherit;font-weight:400;color:#666}.a h2>.x-opt{font-size:var(--f)}

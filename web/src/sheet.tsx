@@ -33,7 +33,7 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
           {g.map((s) => <Fragment key={s.id}>
           {s.sub && (s.table || s.photos || s.note !== undefined) && <h3 class="v-s">{s.sub}</h3>}
           {s.gap && <div class="v-k"><div data-w="12"><strong data-no="yes">{s.gap}</strong></div></div>}
-          {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path} data-w="12"><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''} data-no={c.value ? undefined : 'yes'}>{c.value || 'Не заповнено'}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
+          {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path} data-w="12">{(c.name || c.note) && <span>{[c.name, c.note].filter(Boolean).join(', ')}</span>}<strong class={c.bad ? 'n-e' : ''} data-no={c.value ? undefined : 'yes'}>{c.value || 'Не заповнено'}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
           {s.table && <div class="v-o"><Table s={s} /></div>}
           {s.opts && <div class="v-k"><div data-w="12">{s.sub && <span>{s.sub}</span>}<strong data-no={s.opts.some((o) => o.on) ? undefined : 'yes'}>{s.opts.find((o) => o.on)?.name ?? 'Не вибрано'}</strong></div></div>}
           {s.note !== undefined && <p class="v-n x-pre">{s.note}</p>}
@@ -83,7 +83,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
           <h2>{no(i)} {g[0].title}</h2>
           {g.map((s) => <Fragment key={s.id}>
           {s.sub && <h3>{s.sub}</h3>}
-          {s.cells && <div class="d-b">{s.cells.map((c) => <div key={c.path} data-w={s.cols === 1 ? 12 : s.cols === 3 ? 4 : 6}><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''}>{c.value}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
+          {s.cells && <div class="d-b">{s.cells.map((c) => <div key={c.path} data-w={s.cols === 1 ? 12 : s.cols === 3 ? 4 : 6}>{(c.name || c.note) && <span>{[c.name, c.note].filter(Boolean).join(', ')}</span>}<strong class={c.bad ? 'n-e' : ''}>{c.value}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
           {s.table && <div class="d-x"><Table s={blank && !s.table.rows.length ? { ...s, table: { ...s.table, rows: [1, 2, 3].map(() => s.table!.head.map(() => ({ text: ' ', bad: false }))) } } : s} /></div>}
           {s.opts && <div class="d-o">{s.opts.map((x) => <span key={x.name} data-on={x.on ? 'yes' : undefined}>{x.name}</span>)}</div>}
           {s.note !== undefined && <p class="d-ref x-pre">{s.note}</p>}

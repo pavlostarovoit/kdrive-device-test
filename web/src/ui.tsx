@@ -70,11 +70,13 @@ export const Chips = ({ opts, value, onPick, label, clear }: { opts: Opt[]; valu
   if (!opts.some((o) => o.group)) return <div class="a-cs" role="group" aria-label={label}>{opts.map(chip)}</div>;
   return <div class="b-ty" role="group" aria-label={label}>{byGroup(opts).map(([g, a]) => <div key={g} role={g ? 'group' : undefined} aria-label={g || undefined}>{g && <span>{g}</span>}<div class="a-cs">{a.map(chip)}</div></div>)}</div>;
 };
-export const Text = ({ name, value, onInput, note, bad, area, type = 'text', mode, placeholder, auto }: {
-  name: string; value: string; onInput: (v: string) => void; note?: ComponentChildren; bad?: boolean; area?: boolean; type?: string; mode?: string; placeholder?: string; auto?: string;
+/** Приглушена позначка біля назви поля, яке можна не заповнювати. */
+export const Optional = () => <small class="x-opt"> (необов'язково)</small>;
+export const Text = ({ name, opt, value, onInput, note, bad, area, type = 'text', mode, placeholder, auto }: {
+  name: string; opt?: boolean; value: string; onInput: (v: string) => void; note?: ComponentChildren; bad?: boolean; area?: boolean; type?: string; mode?: string; placeholder?: string; auto?: string;
 }) => (
   <label class="n-f">
-    <span>{name}</span>
+    <span>{name}{opt && <Optional />}</span>
     {area
       ? <textarea rows={2} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
       : <input type={type as any} inputMode={mode as any} autocomplete={(auto ?? 'off') as any} placeholder={placeholder} value={value} onInput={(e) => onInput(e.currentTarget.value)} />}
@@ -504,8 +506,8 @@ export interface Form {
 export function useForm(e: Entity, id: string, init: () => Fields, store: number): Form {
   const rec = get(e, id);
   const auto = !rec || !!rec.f.draft;
-  const ref = useRef<{ f: Fields; dirty: Set<string>; seen: ReturnType<typeof versions>; timer: any; off: boolean } | null>(null);
-  ref.current ??= { f: rec ? { ...rec.f } : init(), dirty: new Set(), seen: versions(rec), timer: 0, off: false };
+  const ref = useRef<{ f: Fields; dirty: Set<string>; seen: ReturnType<typeof versions>; timer: any; since: number; off: boolean } | null>(null);
+  ref.current ??= { f: rec ? { ...rec.f } : init(), dirty: new Set(), seen: versions(rec), timer: 0, since: 0, off: false };
   const s = ref.current;
   const [, draw] = useState(0);
   const [savedAt, setAt] = useState<number | null>(null);
@@ -527,6 +529,7 @@ export function useForm(e: Entity, id: string, init: () => Fields, store: number
 
   const write = async (more: Fields = {}): Promise<boolean> => {
     clearTimeout(s.timer);
+    s.since = 0;
     const known = get(e, id);
     const keys = known ? [...s.dirty] : Object.keys(s.f);
     const f = Object.fromEntries(keys.map((k) => [k, s.f[k]]).filter(([, v]) => v !== undefined));
@@ -570,8 +573,10 @@ export function useForm(e: Entity, id: string, init: () => Fields, store: number
       s.dirty.add(k);
       draw((n) => n + 1);
       if (!auto) return;
+      // Чекає паузи у введенні, але не довше секунди від першої незбереженої зміни.
       clearTimeout(s.timer);
-      s.timer = setTimeout(() => void last.current(), 600);
+      s.since ||= Date.now();
+      s.timer = setTimeout(() => void last.current(), Math.max(0, Math.min(400, s.since + 1000 - Date.now())));
     },
     finish: (more = {}) => write({ draft: false, ...more }),
     flush,

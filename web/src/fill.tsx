@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.ts';
 import { find, get, live, type Rec } from './store.ts';
 import { card, drawsOf, protoParts, usesOf, localTime, subjectOf, THING, titleOf, typeName } from './domain.ts';
-import { whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tiesOf } from './model.ts';
-import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, REC_ICON } from './ui.tsx';
+import { attempts, firstTry, tryKey, whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tiesOf } from './model.ts';
+import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, REC_ICON, Optional } from './ui.tsx';
 
 export interface Vals {
   f: Fields;
@@ -187,7 +187,8 @@ export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope
     v.set(auto, true);
   }, [k]);
   const isNum = isNumber(s, f);
-  const name = `${f.n}${isNum && f.u ? `, ${f.u}` : ''}`;
+  const label = [f.n, isNum && f.u].filter(Boolean).join(', ');
+  const name = f.n ? label : [s.t, label].filter(Boolean).join(', ');
   const bad = isNum && filled(x) && Number.isNaN(num(x));
   const off = outside(s, f, v.f, scope);
   const lim = limits(s, f, v.f, scope);
@@ -202,7 +203,7 @@ export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope
             : <RecPick label={name} kind={refKind(f)!} f={v.f} value={x ?? ''} onPick={put} />;
   return (
     <div class="n-f" data-own={day ? 'yes' : undefined} data-wide={!bare && isRef(f) ? 'yes' : undefined}>
-      <span class="x-l">{name}{!f.req && ' (необов\'язково)'}</span>
+      {label && <span class="x-l">{label}{!f.req && f.n && <Optional />}</span>}
       {input}
       {bad ? <small class="n-e">Введіть число</small> : lim && !(s.k === 'g' && s.sty === 1) && <small class={off ? 'n-e' : ''}>{off ? 'Поза допуском: ' : s.k === 'g' ? 'Ціль ' : 'Допустимо '}{lim}</small>}
       {isSpan(f) && Number.isNaN(span(x)) && <small class="n-e">Введіть час, наприклад 5:00 або 1:05:00</small>}
@@ -219,6 +220,45 @@ const Goal = ({ s, f, scope, v }: { s: Section; f: Field; scope: string; v: Vals
     <One s={s} f={{ ...f, n: `${f.n}, факт` }} scope={scope} v={v} />
   </div>
 );
+
+/** Таймер із повторними спробами: кожна має власний час і пояснення. */
+function Tries({ s, f, scope, v }: { s: Section; f: Field; scope: string; v: Vals }) {
+  const again = attempts(v.f, scope, f);
+  const add = () => {
+    // Відлік, що ще триває, зупиняється, і його час лишається за попередньою спробою.
+    const r = runOf(v.rec ?? '', key(scope, s, (again.at(-1)?.time ?? f).id));
+    if (r) (r.rings ? drop : stop)(r);
+    v.set(tryKey(scope, f, sid()), Date.now());
+  };
+  const cut = (a: (typeof again)[number]) => {
+    const k = key(scope, s, a.time.id);
+    const r = runOf(v.rec ?? '', k);
+    if (r) drop(r);
+    for (const x of [k, `${k}_n`]) if (v.f[x] != null) v.set(x, null);
+    v.set(tryKey(scope, f, a.id), null);
+  };
+  return (
+    <div class="x-tries">
+      <One s={s} f={firstTry(v.f, scope, f)} scope={scope} v={v} />
+      {again.map((a) => (
+        <div class="x-try" key={a.id}>
+          {a.why && <div><One s={s} f={a.why} scope={scope} v={v} />{f.again!.hint && <small>{f.again!.hint}</small>}</div>}
+          <One s={s} f={a.time} scope={scope} v={v} />
+          <Link label={`${a.time.n}: прибрати`} onClick={() => cut(a)}>Прибрати спробу</Link>
+        </div>
+      ))}
+      <Btn second onClick={add}>+ Нова спроба</Btn>
+    </div>
+  );
+}
+
+/** Поле без назви підписано назвою секції, тож і «необов'язково» стоїть біля неї. */
+const SecOptional = ({ own }: { own: Place[] }) => {
+  const { section: s, sub, part } = own[0] ?? {};
+  if (!s || sub || own.filter((p) => p.part === part).length > 1 || s.k === 'r') return null;
+  const [f] = s.f;
+  return (s.k === 'f' ? s.f.length === 1 && !f.n && !f.req : s.k !== 'g' && !s.req) ? <Optional /> : null;
+};
 
 /** Секція про вибрані записи: вони стоять разом біля спільних полів або, якщо так задано, кожен біля своїх. */
 function RefPick({ p, own, v }: { p: Place; own: Place[]; v: Vals }) {
@@ -243,7 +283,7 @@ function RefPick({ p, own, v }: { p: Place; own: Place[]; v: Vals }) {
   );
   return (
     <section class="a-sec">
-      <div class="a-sh"><h2>{s.t}</h2><span class="a-c">{typeName(s.who)}</span></div>
+      <div class="a-sh"><h2>{s.t}<SecOptional own={own} /></h2><span class="a-c">{typeName(s.who)}</span></div>
       <div class="a-box a-pad">
         {own[0]?.with ? <div class="x-tied"><div class="x-recs">{pick.map((id) => <Chosen key={id} id={id} label={s.t} onDrop={drop(id)} />)}{choose}</div>{parts(own)}</div>
           : <>{pick.map((id) => <div class="x-tied" key={id}><Chosen id={id} label={s.t} onDrop={drop(id)} />{parts(own.filter((x) => x.part === id))}</div>)}{choose}</>}
@@ -262,7 +302,7 @@ function Input({ p, v }: { p: Place; v: Vals }) {
   const { section: s, scope, sub } = p;
   const k = (x: string) => key(scope, s, x);
   const name = sub || s.t;
-  const label = sub && <span class="x-l x-sub">{sub}{!s.req && ' (необов\'язково)'}</span>;
+  const label = sub && <span class="x-l x-sub">{sub}{!s.req && <Optional />}</span>;
   if (s.k === 't') {
     return (
       <div class="x-part">
@@ -280,8 +320,8 @@ function Input({ p, v }: { p: Place; v: Vals }) {
   if (s.k === 'r') return <div class="x-part x-ref">{sub && <span class="x-l x-sub">{sub}</span>}<p class="x-pre">{s.o}</p></div>;
   if (s.k === 'p') return <div class="x-part">{label}<Photos value={(v.f[k('ph')] as Photo[]) ?? []} onChange={(x) => v.set(k('ph'), x)} /></div>;
   if (s.k === 'd') return <div class="x-part">{label}<Choice f={s} name={name} value={String(v.f[k('d')] ?? '')} onPick={(x) => v.set(k('d'), x)} /></div>;
-  if (s.k === 'n') return <div class="x-part n-f"><span class="x-l">{name}{!s.req && ' (необов\'язково)'}</span><textarea rows={3} aria-label={name} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>;
-  return <div class="x-fs" data-n="1">{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : <One key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>;
+  if (s.k === 'n') return <div class="x-part n-f">{label}<textarea rows={3} aria-label={name} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>;
+  return <div class="x-fs" data-n="1">{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : f.again ? <Tries key={f.id} s={s} f={f} scope={scope} v={v} /> : <One key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>;
 }
 
 /** Секція з усіма її частинами. */
@@ -291,7 +331,7 @@ export function SectionFill({ ps, v }: { ps: Place[]; v: Vals }) {
   const who = part ? find(part) : null;
   return (
     <section class="a-sec">
-      <div class="a-sh"><h2>{title}</h2>{(part || gap) && <span class="a-c">{typeName(s.who)}{who ? ` ${titleOf(who)}` : ''}</span>}</div>
+      <div class="a-sh"><h2>{title}{!gap && <SecOptional own={ps} />}</h2>{(part || gap) && <span class="a-c">{typeName(s.who)}{who ? ` ${titleOf(who)}` : ''}</span>}</div>
       <div class="a-box a-pad">{gap ? <p>У цей виріб не входить жоден виріб типу «{typeName(s.who)}». Секцію пропущено.</p> : ps.map((p, i) => <Part key={`${p.section.id}${i}`} p={p} v={v} />)}</div>
     </section>
   );

@@ -2,7 +2,7 @@
 import { all, every, find, get, live, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -354,7 +354,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
     if (s.k === 'd') return { ...base, opts: chosen(list(s.o), String(f[key(scope, s, 'd')] ?? '')) };
     if (s.k === 'r') return { ...base, note: s.o };
     if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
-    return { ...base, cells: s.f.map((x) => ({ name: x.n, value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
+    return { ...base, cells: s.f.flatMap((x) => withTries(f, scope, x)).map((x) => ({ name: x.n, value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
   });
 }
 
@@ -371,7 +371,7 @@ export function mentions(r: Rec): Mention[] {
   const from = [...new Set([...(r.e === 'item' ? protosWith(r.id) : []), ...usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p))])];
   return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
     const all = sections(p.f);
-    return { p, secs: all.filter((s) => (s.part === r.id || s.with.includes(r.id) || s.ties.includes(r.id)) && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => [...s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`), ...(s.ties.includes(r.id) && s.note !== undefined ? [`${s.title}, ${s.sub || 'довідковий текст'}`] : [])]))] };
+    return { p, secs: all.filter((s) => (s.part === r.id || s.with.includes(r.id) || s.ties.includes(r.id)) && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => [...s.refs.filter((x) => x.id === r.id).map((x) => [s.title, x.field].filter(Boolean).join(', ')), ...(s.ties.includes(r.id) && s.note !== undefined ? [`${s.title}, ${s.sub || 'довідковий текст'}`] : [])]))] };
   });
 }
 
