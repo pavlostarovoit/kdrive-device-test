@@ -5,7 +5,7 @@ import {
   type Bytes, type EntityView, type ImportResult, type VaultFile, type VaultKeys,
 } from '../../core/src/index.ts';
 import { wall } from './time.ts';
-import { CODES, ENTITIES, isThing, nextNumber, ORG, type Attached, type CodeRule, type Coded, type Entity, type Fields, type Photo } from './model.ts';
+import { CODES, ENTITIES, isKind, nextNumber, ORG, type Attached, type CodeRule, type Coded, type Entity, type Fields, type Photo } from './model.ts';
 
 export const DB_NAME = 'protocols';
 
@@ -61,9 +61,10 @@ export function useStore(): number {
   return v;
 }
 
-/** Стандартні шаблони креслень, матеріалів і обладнання. Ключі сталі, тому на всіх пристроях це ті самі записи; у базу потрапляють лише зміни. */
-export const STD = { lot: '00000000-0000-4000-8000-000000000001', tool: '00000000-0000-4000-8000-000000000002', draw: '00000000-0000-4000-8000-000000000003' } as const;
+/** Стандартні шаблони виробів, креслень, матеріалів і обладнання. Ключі сталі, тому на всіх пристроях це ті самі записи; у базу потрапляють лише зміни. */
+export const STD = { lot: '00000000-0000-4000-8000-000000000001', tool: '00000000-0000-4000-8000-000000000002', draw: '00000000-0000-4000-8000-000000000003', item: '00000000-0000-4000-8000-000000000004' } as const;
 const STD_F: Record<string, Fields> = {
+  [STD.item]: { name: 'Виріб', for: 'item', fields: [], hide: [], rev: 1 },
   [STD.draw]: { name: 'Креслення', for: 'draw', fields: [], hide: [], rev: 1 },
   [STD.lot]: { name: 'Матеріал', for: 'lot', fields: [], hide: [], rev: 1 },
   [STD.tool]: { name: 'Обладнання', for: 'tool', fields: [], hide: [], rev: 1 },
@@ -74,7 +75,7 @@ const toRec = (e: Entity, view: EntityView): Rec => {
   const f: Fields = Object.fromEntries(Object.entries(view.fields).map(([k, x]) => [k, x.value]));
   if (e === 'tpl' && isStd(view.id)) return { e, id: view.id, deleted: false, view, f: { ...STD_F[view.id], ...f } };
   // Запис, у якому шаблон не вибрано, створено зі стандартними полями.
-  if (isThing(e) && !f.tpl) f.tpl = STD[e];
+  if (isKind(e) && !f.tpl) f.tpl = STD[e];
   return { e, id: view.id, deleted: view.deleted, view, f };
 };
 

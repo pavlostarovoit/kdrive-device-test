@@ -12,6 +12,8 @@ export const THINGS: Thing[] = ['lot', 'tool', 'draw'];
 /** Записи, до яких прив'язують поля й секції. */
 export type Kind = Thing | 'item';
 export const KINDS: Kind[] = ['item', ...THINGS];
+/** Записи, поля яких задає шаблон. */
+export const isKind = (e: unknown): e is Kind => KINDS.includes(e as Kind);
 export const isThing = (e: unknown): e is Thing => THINGS.includes(e as Thing);
 
 /** Файл креслення: PDF, зображення або файл САПР. */
@@ -142,8 +144,9 @@ export const section = (k: SecKind, t: string, f: Field[] = [], sty = 0, o = '')
 export const OWN: Section = { id: 'x', k: 'f', t: 'Поля', sty: 0, o: '', who: '', f: [] };
 /** Типи полів запису: ті самі, що в протоколі, але дата без часу й без посилань на інші записи. */
 export const OWN_TYPES = ['Число', 'Текстове поле', 'Вибір', 'Так чи ні', 'Дата'];
-/** Стандартні поля креслення, матеріалу й обладнання. Їхні значення лежать у записі під цими самими ключами. */
-export const STD_FIELDS: Record<Thing, Field[]> = {
+/** Стандартні поля виробу, креслення, матеріалу й обладнання. Їхні значення лежать у записі під цими самими ключами. */
+export const STD_FIELDS: Record<Kind, Field[]> = {
+  item: [field('Опис', 1, { id: 'note', k: 'n', req: false })],
   draw: [field('Ревізія', 1, { id: 'rev', req: false }), field('Дата', 4, { id: 'date', req: false }), field('Розробив(-ла)', 1, { id: 'author', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
   lot: [field('Постачальник', 1, { id: 'maker', req: false }), field('Партія', 1, { id: 'batch', req: false }), field('Кількість', 1, { id: 'left', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
   tool: [field('Вид', 1, { id: 'sort', req: false }), field('Заводський №', 1, { id: 'serial', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
@@ -153,7 +156,7 @@ const STD_IDS = new Set(Object.values(STD_FIELDS).flat().map((x) => x.id));
 export const cardFields = (t: Fields): Field[] => {
   const own = (t.fields ?? []) as Field[];
   if (t.std) return own;
-  const std = (STD_FIELDS[t.for as Thing] ?? []).map((x) => ((t.hide ?? []).includes(x.id) ? { ...x, off: true } : x));
+  const std = (STD_FIELDS[t.for as Kind] ?? []).map((x) => ((t.hide ?? []).includes(x.id) ? { ...x, off: true } : x));
   return [...std.filter((x) => x.id !== 'note'), ...own, ...std.filter((x) => x.id === 'note')];
 };
 export const step = (t: string, s: Section[]): Step => ({ id: sid(), t, s });

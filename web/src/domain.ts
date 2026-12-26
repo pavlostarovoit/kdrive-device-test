@@ -169,10 +169,15 @@ export function itemState(r: Rec): State {
   return { text: 'Без протоколу', tone: '', why: 'Стан з\'явиться після першого протоколу.' };
 }
 
-// ---- власні поля матеріалів і обладнання
+// ---- поля записів за шаблоном
 
 /** Шаблон описує поля нового запису, а не протокол. */
-export const recTpls = (e: Thing): Rec[] => live('tpl').filter((t) => t.f.for === e).sort(byOrder);
+export const recTpls = (e: Kind): Rec[] => live('tpl').filter((t) => t.f.for === e).sort(byOrder);
+/** Шаблони для виробу цього типу: спершу призначені саме йому, далі спільні. */
+export const itemTpls = (type = ''): Rec[] => {
+  const t = recTpls('item').filter((x) => !x.f.type || x.f.type === type);
+  return [...t.filter((x) => x.f.type), ...t.filter((x) => !x.f.type)];
+};
 export const ownKey = (x: Field): string => key('0', OWN, x.id);
 /** Поля запису за його шаблоном; прибрані з шаблону видно, доки вони заповнені. */
 export const ownFields = (f: Fields): Field[] => {
@@ -202,9 +207,10 @@ export const titleOf = (r: Rec): string => {
   if (r.e === 'proto') return protoName(r);
   return r.f.num || r.f.name || 'Без назви';
 };
+const hasFields = (r: Rec): boolean => r.e === 'item' || isThing(r.e);
 export function card(r: Rec): Card {
   const f = r.f;
-  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: r.e === 'item' || isThing(r.e), more: isThing(r.e) ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
+  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: r.e === 'item' || isThing(r.e), more: hasFields(r) ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
   const plain = f.archived ? { text: 'В архіві', tone: '' as Tone } : f.draft ? { text: 'Чернетка', tone: '' as Tone } : null;
   if (r.e === 'item') {
     const up = parentOf(r.id);
@@ -217,7 +223,7 @@ export function card(r: Rec): Card {
   if (r.e === 'draw') return { ...base, l1: f.name ?? '', l2: join(f.rev && `рев. ${f.rev}`, f.date && date(f.date), f.files?.length && `файлів: ${f.files.length}`), state: plain ?? thingState(r) };
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
   if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`, parentOf(r.id) && `у складі ${titleOf(parentOf(r.id)!)}`), state: plain ?? thingState(r) };
-  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: THING[f.for as Thing].add, l2: join(`полів: ${cardFields(f).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
+  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: join(THING[f.for as Kind].add, f.type && typeName(f.type)), l2: join(`полів: ${cardFields(f).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
   if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи виробів'), l2: `ред. ${f.rev ?? 1}`, state: plain };
   return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
 }

@@ -4,11 +4,11 @@ import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
-  byOrder, card, ownFields, ownKey, ownShow, recTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
+  byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
-import { cardFields, filled, isNumber, isThing, num, OWN, prefill, THINGS, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
+import { cardFields, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { One } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
@@ -87,7 +87,7 @@ const col = (k: string, name: string, get: Col['get'] = (r) => String(r.f[k] ?? 
 const MADE = col('at', 'Створено', (r) => (r.f.at ? day(r.f.at) : ''));
 const STATE = col('state', 'Стан');
 /** Поля всіх шаблонів цього виду записів; поле з тим самим ключем показано один раз. */
-const thingCols = (e: Thing): Col[] => {
+const fieldCols = (e: Kind): Col[] => {
   const seen = new Map<string, Col>();
   const tpls = recTpls(e).map((t) => ({ name: t.f.name as string, fields: cardFields(t.f).filter((x) => !x.off) }));
   for (const t of tpls) {
@@ -100,8 +100,10 @@ const thingCols = (e: Thing): Col[] => {
       }));
     }
   }
-  return [col('name', 'Назва'), ...seen.values(), col('tpl', 'Шаблон', (r) => find(r.f.tpl ?? '')?.f.name ?? ''), col('used', 'Протоколів', (r) => String(usedIn(r.id).filter((p) => p.e === 'proto').length)), MADE, STATE];
+  return [...seen.values()];
 };
+const TPL = col('tpl', 'Шаблон', (r) => find(r.f.tpl ?? '')?.f.name ?? '');
+const thingCols = (e: Thing): Col[] => [col('name', 'Назва'), ...fieldCols(e), TPL, col('used', 'Протоколів', (r) => String(usedIn(r.id).filter((p) => p.e === 'proto').length)), MADE, STATE];
 const about = (r: Rec): string => {
   const x = subjectOf(r.f);
   return !x ? '' : x.e === 'item' ? typeName(x.f.type) : x.f.name;
@@ -109,8 +111,8 @@ const about = (r: Rec): string => {
 export const LISTS: Record<string, ListDef> = {
   items: {
     e: 'item', title: 'Вироби', add: '+ Новий виріб', first: 'Номер', std: ['type', 'note', 'drawing', 'state'],
-    cols: () => [col('type', 'Тип', (r) => typeName(r.f.type)), col('note', 'Опис'), col('drawing', 'Креслення', drawing), col('rev', 'Ревізія', revision), col('parent', 'У складі', (r) => parentOf(r.id)?.f.num ?? ''), col('used', 'Протоколів', (r) => String(protosOf(r.id).length)), MADE, STATE],
-    drops: [{ k: 'type', label: 'Усі типи', opts: typeOpts }],
+    cols: () => [col('type', 'Тип', (r) => typeName(r.f.type)), ...fieldCols('item'), col('drawing', 'Креслення', drawing), col('rev', 'Ревізія', revision), col('parent', 'У складі', (r) => parentOf(r.id)?.f.num ?? ''), col('used', 'Протоколів', (r) => String(protosOf(r.id).length)), TPL, MADE, STATE],
+    drops: [{ k: 'type', label: 'Усі типи', opts: typeOpts }, { k: 'tpl', label: 'Усі шаблони', opts: () => (recTpls('item').length > 1 ? named(recTpls('item')) : []) }],
   },
   protos: {
     e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['kind', 'item', 'at', 'state'],
@@ -127,7 +129,7 @@ export const LISTS: Record<string, ListDef> = {
   tpls: {
     e: 'tpl', title: 'Шаблони', add: '+ Новий шаблон', first: 'Назва', std: ['for', 'kind', 'rev', 'state'],
     cols: () => [col('for', 'Для чого', (r) => (r.f.for ? card(r).l1 : `Протокол: ${r.f.type ? typeName(r.f.type).toLowerCase() : 'усі типи виробів'}`)), col('kind', 'Тип робіт', (r) => (r.f.for ? '' : workName(r.f.kind))), col('rev', 'Редакція', (r) => String(r.f.rev ?? 1)), MADE, STATE],
-    drops: [{ k: 'for', label: 'Усі шаблони', opts: () => [['proto', 'Протоколи'], ...THINGS.map((e) => [e, THING[e].many])].map(([v, name]) => ({ v, name })), is: (r) => r.f.for || 'proto' }, { k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],
+    drops: [{ k: 'for', label: 'Усі шаблони', opts: () => [['proto', 'Протоколи'], ...KINDS.map((e) => [e, THING[e].many])].map(([v, name]) => ({ v, name })), is: (r) => r.f.for || 'proto' }, { k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],
   },
   cmp: { e: 'cmp', title: 'Порівняння', add: '+ Нове порівняння', first: 'Назва', std: ['type', 'items', 'state'], cols: () => [col('type', 'Тип виробу', (r) => typeName(r.f.type)), col('items', 'Вироби', (r) => (r.f.items ?? []).map((i: string) => get('item', i)?.f.num ?? '?').join(', ')), MADE, STATE] },
 };
@@ -197,8 +199,8 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   const can = def.cols();
   const own = getLocal<string[] | null>(`cols.${page}`, null);
   // Доки стовпців не вибрано, за вибраним шаблоном таблиця показує його поля.
-  const byTpl = isThing(LISTS[page].e) ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5).map((x) => x.id) : [];
-  const chosen = own ?? (byTpl.length ? ['name', ...byTpl, 'state'] : def.std);
+  const byTpl = isThing(base.e) || base.e === 'item' ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5).map((x) => x.id) : [];
+  const chosen = own ?? (byTpl.length ? [base.e === 'item' ? 'type' : 'name', ...byTpl, 'state'] : def.std);
   const cols = can.filter((x) => chosen.includes(x.k));
   const w = useWidths(page, ['_', ...cols.map((x) => x.k)], 48);
   return (
@@ -308,7 +310,7 @@ export function ItemPage({ id }: { id: string }) {
       <div class="a-two">
         <div class="a-g">
           <Mentions r={r} />
-          <Sec title="Дані"><Kv rows={[['Тип', typeName(f.type)], ['Опис', f.note], ...(f.drawing || f.rev ? [['Креслення', f.drawing], ['Ревізія', f.rev]] as [string, string][] : []), ['Створено', f.at && day(f.at)]]} /></Sec>
+          <Sec title="Дані"><Kv rows={[['Тип', typeName(f.type)], ...ownFields(f).map((x) => [x.n, ownShow(f, x)] as [string, string]), ...(f.drawing || f.rev ? [['Креслення', f.drawing], ['Ревізія', f.rev]] as [string, string][] : []), ['Шаблон', find(f.tpl ?? '')?.f.name ?? 'Ще не отримано'], ['Створено', f.at && day(f.at)]]} /></Sec>
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={a.edit && !f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}>
@@ -345,7 +347,12 @@ export function useNumber(form: Form, e: Coded, id: string) {
 
 export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) {
   const v = useStore();
-  const form = useForm('item', id, () => ({ type: query.get('type') ?? '', num: freeNumber('item', get('type', query.get('type') ?? '')?.f.mark, id), note: '', drawing: '', rev: '', photos: [] }), v);
+  const form = useForm('item', id, () => {
+    const asked = find(query.get('tpl') ?? '');
+    const type = query.get('type') || asked?.f.type || '';
+    const t = asked ?? itemTpls(type)[0] ?? find(STD.item);
+    return { type, num: freeNumber('item', get('type', type)?.f.mark, id), drawing: '', rev: '', photos: [], tpl: t?.id ?? STD.item, ...ownStart(t) };
+  }, v);
   const { f, set } = form;
   const kind = get('type', f.type);
   const n = useNumber(form, 'item', id);
@@ -355,8 +362,16 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
   // Нові вироби мають прив'язані креслення; введене раніше текстом можна й далі змінити.
   const [typed] = useState(() => !!(f.drawing || f.rev));
   const parts = partsOf(f);
+  const cur = find(f.tpl ?? '');
+  const tpls = itemTpls(f.type);
+  const list = [...tpls, ...(cur && !tpls.includes(cur) ? [cur] : [])];
+  const bad = fieldGap(f);
+  const choose = (t: string) => applyTpl(set, f, t);
   const pickType = (t: string) => {
     set('type', t);
+    // Тип має власний шаблон, або вибраний шаблон призначено іншому типу.
+    const fit = itemTpls(t);
+    if (form.auto && fit[0] && (fit[0].f.type || !fit.some((x) => x.id === f.tpl))) choose(fit[0].id);
     n.follow(get('type', t)?.f.mark ?? '');
   };
   const typical = ((kind?.f.kids ?? []) as string[]).filter((t) => !parts.some((p) => p.type === t) && get('type', t));
@@ -383,12 +398,13 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
                     <Btn second off={!newType.trim()} onClick={() => { const t = crypto.randomUUID(); void addType(newType.trim(), t, group).then(() => pickType(t)); setNewType(null); }}>Додати тип</Btn></div>
                 )}
               </div>
+              {list.length > 1 && <div class="n-f"><span>Шаблон</span><Chips label="Шаблон" value={f.tpl ?? ''} opts={list.map((t) => ({ v: t.id, name: t.f.name }))} onPick={choose} /></div>}
               <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
-              <Text name="Опис" value={f.note ?? ''} onInput={(x) => set('note', x)} area />
+              <ThingFields bare f={f} set={set} />
               {typed && <div class="n-two"><Text name="Креслення" value={f.drawing ?? ''} onInput={(x) => set('drawing', x)} /><Text name="Ревізія" value={f.rev ?? ''} onInput={(x) => set('rev', x)} /></div>}
             </div>
           </Sec>
-          <Sec title="Фото"><div class="a-box a-pad"><Photos main value={f.photos ?? []} onChange={(x) => set('photos', x)} /></div></Sec>
+          {shown(f, 'photos') && <Sec title="Фото"><div class="a-box a-pad"><Photos main value={f.photos ?? []} onChange={(x) => set('photos', x)} /></div></Sec>}
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={<Link onClick={() => setPlan(!plan)}>{plan ? 'Готово' : '+ Додати'}</Link>}>
@@ -408,7 +424,7 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
           {typical.length > 0 && <Link onClick={() => typical.forEach((t) => set(`part.${crypto.randomUUID()}`, { t, i: '' }))}>Додати те, що зазвичай входить: {typical.map(typeName).join(', ')}</Link>}
         </div>
       </div>
-      <Bar form={form} go={form.auto ? 'Створити виріб' : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : ''} onSave={() => void save1()} onQuit={() => { if (!form.auto) form.drop(); back('/items'); }} />
+      <Bar form={form} go={form.auto ? 'Створити виріб' : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : bad} onSave={() => void save1()} onQuit={() => { if (!form.auto) form.drop(); back('/items'); }} />
     </>
   );
 }
@@ -491,13 +507,26 @@ export function ThingPage({ e, id }: { e: Thing; id: string }) {
 const shown = (f: Fields, k: 'url' | 'photos'): boolean => filled(f[k]) || !((f.tpl ? find(f.tpl)?.f.hide : null) ?? []).includes(k);
 
 /** Поля запису за шаблоном. `tpl` — шаблон, який саме редагують. */
-export const ThingFields = ({ f, set, tpl }: { f: Fields; set: (k: string, v: any) => void; tpl?: Fields }) => (
-  <><Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />
+export const ThingFields = ({ f, set, tpl, bare }: { /** Без назви: у виробу її немає. */ bare?: boolean; f: Fields; set: (k: string, v: any) => void; tpl?: Fields }) => (
+  <>{!bare && <Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />}
     {(tpl ? cardFields(tpl).filter((x) => !x.off) : ownFields(f)).map((x) => <One key={x.id} s={OWN} f={x} scope="0" v={{ f, set }} bare day />)}</>
 );
 /** Початкові значення полів шаблону. */
 export const ownStart = (t: Rec | null): Fields =>
   Object.fromEntries((t ? cardFields(t.f) : []).filter((x) => !x.off && prefill(OWN, x) === 1).map((x) => [ownKey(x), isNumber(OWN, x) ? num(x.v) : x.v]));
+
+/** Змінює шаблон запису; введене лишається, порожні поля отримують початкові значення. */
+const applyTpl = (set: (k: string, v: any) => void, f: Fields, t: string): void => {
+  set('tpl', t);
+  for (const [k, x] of Object.entries(ownStart(find(t)))) if (!filled(f[k])) set(k, x);
+};
+/** Чому поля шаблону не дають зберегти запис. */
+const fieldGap = (f: Fields): string => {
+  const own = ownFields(f).filter((x) => !x.off);
+  const lack = own.filter((x) => x.req && !filled(f[ownKey(x)]));
+  const wrong = own.find((x) => isNumber(OWN, x) && filled(f[ownKey(x)]) && Number.isNaN(num(f[ownKey(x)])));
+  return lack.length ? `Заповніть: ${lack.map((x) => x.n).join(', ')}.` : wrong ? `${wrong.n}: введіть число.` : '';
+};
 
 export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSearchParams }) {
   const v = useStore();
@@ -514,13 +543,7 @@ export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSe
   const badUrl = !!f.url && !URL_OK.test(f.url);
   const cur = f.tpl ? find(f.tpl) : null;
   const list = [...recTpls(e), ...(cur && !recTpls(e).includes(cur) ? [cur] : [])];
-  const own = ownFields(f).filter((x) => !x.off);
-  const lack = own.filter((x) => x.req && !filled(f[ownKey(x)]));
-  const wrong = own.find((x) => isNumber(OWN, x) && filled(f[ownKey(x)]) && Number.isNaN(num(f[ownKey(x)])));
-  const choose = (t: string) => {
-    set('tpl', t);
-    for (const [key, x] of Object.entries(ownStart(t ? find(t) : null))) if (!filled(f[key])) set(key, x);
-  };
+  const choose = (t: string) => applyTpl(set, f, t);
   return (
     <>
       <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? k.add : `Редагувати ${f.num}`}</h1></div>{form.auto && !form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>
@@ -540,7 +563,7 @@ export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSe
         </div></Sec>}
         </div>
       </div>
-      <Bar form={form} go={form.auto ? k.save : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : !f.name?.trim() ? 'Вкажіть назву.' : badUrl ? 'Виправте посилання.' : lack.length ? `Заповніть: ${lack.map((x) => x.n).join(', ')}.` : wrong ? `${wrong.n}: введіть число.` : ''} onSave={() => void form.finish().then((ok) => ok && go(pathOf({ e, id })))} onQuit={() => { if (!form.auto) form.drop(); back(`/${e}s`); }} />
+      <Bar form={form} go={form.auto ? k.save : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : !f.name?.trim() ? 'Вкажіть назву.' : badUrl ? 'Виправте посилання.' : fieldGap(f)} onSave={() => void form.finish().then((ok) => ok && go(pathOf({ e, id })))} onQuit={() => { if (!form.auto) form.drop(); back(`/${e}s`); }} />
     </>
   );
 }
