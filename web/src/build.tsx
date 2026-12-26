@@ -349,8 +349,9 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
   const [bad, setBad] = useState<Problem[]>([]);
   /** Що просять підтвердити: видалення кроку чи секції з полями або заміну кроків. */
   const [ask, setAsk] = useState('');
-  /** Згорнуті секції. */
-  const [shut, setShut] = useState<string[]>([]);
+  /** Розгорнуті секції; решта згорнуті, щоб було видно весь крок. */
+  const [wide, setWide] = useState<string[]>([]);
+  const unfold = (sec: string) => setWide((a) => [...a, sec]);
   const si = Math.min(at, b.steps.length - 1);
   const st = b.steps[si];
 
@@ -381,7 +382,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
       x.steps[step].s.find((s) => s.id === to)!.f.splice(n, 0, y);
     });
     if (step !== si) toStep(step);
-    setShut((a) => a.filter((x) => x !== to));
+    unfold(to);
     setSeek(fid);
   };
   const dropField = (d: Drag) => {
@@ -395,6 +396,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
       s.f = from.f.splice(from.f.findIndex((z) => z.id === d.id), 1);
       x.steps[d.step].s.push(s);
     });
+    unfold(s.id);
     toStep(d.step);
     setSeek(d.id);
   };
@@ -490,15 +492,15 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
           <Ib name="Крок раніше" off={!si} onClick={() => { edit((x) => move(x.steps, si, -1)); toStep(si - 1); }}>←</Ib><Ib name="Крок пізніше" off={si === b.steps.length - 1} onClick={() => { edit((x) => move(x.steps, si, 1)); toStep(si + 1); }}>→</Ib><Ib name="Видалити крок" off={b.steps.length < 2} onClick={() => (st.s.some((x) => x.f.length) ? setAsk(st.id) : dropStep())}>✕</Ib></div>
         {ask === st.id && <Ask text={`Видалити «${st.t || 'Без назви'}» з усіма секціями й полями? Повернути їх не можна.`} yes="Видалити крок" onYes={dropStep} onNo={() => setAsk('')} />}
       </section>
-      {st.s.length > 1 && <div class="b-all"><span>Секцій: {st.s.length}</span><Link onClick={() => setShut(st.s.every((s) => shut.includes(s.id)) ? [] : st.s.map((s) => s.id))}>{st.s.every((s) => shut.includes(s.id)) ? 'Розгорнути секції' : 'Згорнути секції'}</Link></div>}
+      {st.s.length > 1 && <div class="b-all"><span>Секцій: {st.s.length}</span><Link onClick={() => setWide(st.s.some((s) => wide.includes(s.id)) ? [] : st.s.map((s) => s.id))}>{st.s.some((s) => wide.includes(s.id)) ? 'Згорнути секції' : 'Розгорнути секції'}</Link></div>}
       {st.s.map((s, j) => {
-        const hid = drag?.kind === 'sec' || shut.includes(s.id);
+        const hid = drag?.kind === 'sec' || !wide.includes(s.id);
         const near = [...new Set([...((get('type', f.type ?? '')?.f.kids ?? []) as string[]), ...(s.who ? [s.who] : []), ...(open === `who${s.id}` || !f.type ? typeOpts.map((t) => t.v) : [])])].filter((t) => t !== f.type && get('type', t) && (isItem || t === s.who));
         return (
           <section class="b-c b-sec" key={s.id} data-sec={s.id} data-drag={drag?.id === s.id ? 'yes' : undefined} data-drop={drag?.kind === 'sec' ? mark(j, st.s.length) : undefined} data-into={drag?.kind === 'fld' && drag.sec === s.id && drag.step < 0 ? 'yes' : undefined}>
-            <button type="button" class="b-lv" aria-expanded={!hid} aria-label={`${s.t || 'Без назви'}: ${hid ? 'розгорнути' : 'згорнути'}`} onClick={() => setShut(hid ? shut.filter((x) => x !== s.id) : [...shut, s.id])}><Icon d={DOWN} />Секція {j + 1} з {st.s.length}{hid && `, полів: ${s.f.length}`}</button>
+            <button type="button" class="b-lv" aria-expanded={!hid} aria-label={`${s.t || 'Без назви'}: ${hid ? 'розгорнути' : 'згорнути'}`} onClick={() => setWide(hid ? [...wide, s.id] : wide.filter((x) => x !== s.id))}><Icon d={DOWN} />Секція {j + 1} з {st.s.length}{hid && `, полів: ${s.f.length}`}</button>
             <div class="b-r b-hd">{(st.s.length > 1 || b.steps.length > 1) && grip(s, j)}<input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }); }} />
-              <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Копіювати секцію" onClick={() => inStep((y) => y.splice(j + 1, 0, copySection(y[j])))}>⧉</Ib><Ib name="Видалити секцію" onClick={() => (s.f.length ? setAsk(s.id) : inStep((y) => y.splice(j, 1)))}>✕</Ib></div>
+              <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Копіювати секцію" onClick={() => { const c = copySection(s); inStep((y) => y.splice(j + 1, 0, c)); unfold(c.id); }}>⧉</Ib><Ib name="Видалити секцію" onClick={() => (s.f.length ? setAsk(s.id) : inStep((y) => y.splice(j, 1)))}>✕</Ib></div>
             {ask === `to${s.id}` && <div class="n-f"><span>Перенести в крок</span><Chips label="Перенести в крок" value="" opts={b.steps.map((x, i) => ({ v: String(i), name: `${i + 1}. ${x.t || 'Без назви'}` })).filter((x) => x.v !== String(si))} onPick={(v) => toOther(s.id, +v)} /></div>}
             {ask === s.id && <Ask text={`Видалити «${s.t || 'Без назви'}» з усіма полями? Повернути їх не можна.`} yes="Видалити секцію" onYes={() => inStep((y) => y.splice(j, 1))} onNo={() => setAsk('')} />}
             {!hid && <>
@@ -519,7 +521,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         );
       })}
       <div class="b-add">{!st.s.length && <p>Секція об'єднує поля під спільною назвою. Додайте секцію, а в ній поля.</p>}
-        <Btn second onClick={() => inStep((y) => y.push(section('m', `Секція ${st.s.length + 1}`)))}>+ Секція</Btn></div>
+        <Btn second onClick={() => { const x = section('m', `Секція ${st.s.length + 1}`); inStep((y) => y.push(x)); unfold(x.id); }}>+ Секція</Btn></div>
     </>
   );
 
@@ -531,7 +533,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         <div class="b-g" ref={root} data-hide={tab === 3 ? 'yes' : 'no'} data-drag={drag ? 'yes' : undefined}>
           {editor}
           {drag && <div class="b-ghost" ref={ghost}>{(drag.kind === 'sec' ? st.s.find((s) => s.id === drag.id)?.t : st.s.flatMap((s) => s.f).find((x) => x.id === drag.id)?.n) || 'Без назви'}{drag.step >= 0 && `: у крок ${drag.step + 1}`}</div>}
-          {bad.length > 0 && <div class="n-note" role="alert"><p>Виправте перед збереженням:</p><ul class="x-miss">{bad.slice(0, 12).map((p) => <li key={p.text}><Link onClick={() => { setTab(p.step === undefined ? 0 : 2); if (p.step !== undefined) setAt(p.step); setOpen(p.field ?? ''); }}>{p.text}</Link></li>)}</ul></div>}
+          {bad.length > 0 && <div class="n-note" role="alert"><p>Виправте перед збереженням:</p><ul class="x-miss">{bad.slice(0, 12).map((p) => <li key={p.text}><Link onClick={() => { setTab(p.step === undefined ? 0 : 2); if (p.step !== undefined) { setAt(p.step); const s = b.steps[p.step].s.find((x) => x.id === p.field || x.f.some((y) => y.id === p.field)); if (s) { unfold(s.id); setSeek(s.id); } } setOpen(p.field ?? ''); }}>{p.text}</Link></li>)}</ul></div>}
         </div>
         <div class="b-g b-pv" data-hide={tab === 3 ? 'no' : 'yes'}><div class="b-in2">
           <div class="b-ph0"><div><strong>Перегляд</strong><span>{view === '1' ? 'Надрукований бланк' : 'Форма заповнення'}</span></div>

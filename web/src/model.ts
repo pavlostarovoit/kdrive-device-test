@@ -301,9 +301,9 @@ export function checkTemplate(name: string, b: Body): Problem[] {
     if (!k.s.length) at(`${where}: немає секцій`);
     k.s.forEach((s, j) => {
       const v = `${where}, ${s.t.trim() || `секція ${j + 1}`}`;
-      if (!s.t.trim()) at(`${v}: немає назви`);
-      if (!s.f.length) at(`${v}: немає полів`);
-      if (isPicked(s) && s.lock && !s.pre?.length) at(`${v}: виберіть запис або дозвольте вибір у протоколі`);
+      if (!s.t.trim()) at(`${v}: немає назви`, s.id);
+      if (!s.f.length) at(`${v}: немає полів`, s.id);
+      if (isPicked(s) && s.lock && !s.pre?.length) at(`${v}: виберіть запис або дозвольте вибір у протоколі`, s.id);
       // Назви необов'язкові, але однакових бути не може.
       const names = (fs: Field[], w: string, one: string, open?: string) => {
         const seen = new Set<string>();
