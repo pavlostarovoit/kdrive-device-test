@@ -4,7 +4,7 @@ import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.
 import { find, get, live, type Rec } from './store.ts';
 import { card, drawsOf, protoParts, usesOf, localTime, subjectOf, THING, titleOf, typeName } from './domain.ts';
 import { whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tieOf } from './model.ts';
-import { Btn, CardText, Chips, Link, Photos, Picker, Thumb } from './ui.tsx';
+import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, REC_ICON } from './ui.tsx';
 
 export interface Vals {
   f: Fields;
@@ -60,7 +60,7 @@ export function RecPick({ kind, value, onPick, label, f, skip = [], calm }: { /*
       </div>
       {(open || (!value && !calm)) && <Ready from={near} label={label} onPick={pick} />}
       {!value && !open && !calm && near.length > 0 && <Link label={`${label}: вибрати`} onClick={() => set(true)}>Вибрати інше</Link>}
-      {open && !kind && <Chips label={`${label}: вид запису`} value={any} opts={KINDS.map((k) => ({ v: k, name: THING[k].one }))} onPick={(k) => setAny(k as Kind)} />}
+      {open && !kind && <Chips label={`${label}: вид запису`} value={any} opts={KINDS.map((k) => ({ v: k, name: THING[k].one, icon: REC_ICON[k] }))} onPick={(k) => setAny(k as Kind)} />}
       {open && <Picker key={cur} label={label} from={live(cur).filter((x) => x.id !== f.item && !near.includes(x) && !skip.includes(x.id))} onPick={pick} empty={near.length ? 'Інших записів немає.' : THING[cur].go} />}
     </>
   );
@@ -276,7 +276,7 @@ export function SectionFill({ ps, v }: { ps: Place[]; v: Vals }) {
   return (
     <section class="a-sec">
       <div class="a-sh"><h2>{title}</h2>{(part || gap) && <span class="a-c">{typeName(s.who)}{who ? ` ${titleOf(who)}` : ''}</span>}</div>
-      <div class="a-box a-pad">{gap ? <p>У складі виробу немає складника типу «{typeName(s.who)}». Секцію пропущено.</p> : ps.map((p, i) => <Part key={`${p.section.id}${i}`} p={p} v={v} />)}</div>
+      <div class="a-box a-pad">{gap ? <p>У цей виріб не входить жоден виріб типу «{typeName(s.who)}». Секцію пропущено.</p> : ps.map((p, i) => <Part key={`${p.section.id}${i}`} p={p} v={v} />)}</div>
     </section>
   );
 }

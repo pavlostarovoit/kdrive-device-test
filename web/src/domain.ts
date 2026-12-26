@@ -219,8 +219,8 @@ export const matches = (c: Card, q: string): boolean => {
 
 /** Креслення, на сторінці яких прив'язано цей запис. */
 export const drawsTo = (id: string): Rec[] => all('draw').filter((d) => d.f[`link.${id}`]);
-/** Креслення й обладнання, на сторінці яких прив'язано цей запис. */
-export const linkedFrom = (id: string): Rec[] => [...all('tool').filter((d) => d.f[`link.${id}`]), ...drawsTo(id)];
+/** Креслення, обладнання, а для виробу й інші вироби, на сторінці яких прив'язано цей запис. */
+export const linkedFrom = (id: string): Rec[] => [...(get('item', id) ? all('item') : []), ...all('tool')].filter((d) => d.f[`link.${id}`]).concat(drawsTo(id));
 /** Креслення, прив'язані до запису з будь-якого боку. */
 export const drawsOf = (r: Rec): Rec[] => [...new Set([...links(r.f).map((id) => get('draw', id)).filter((x): x is Rec => !!x && !x.deleted), ...drawsTo(r.id)])];
 /** Позначення креслень і ревізії виробу; до версії 0.10 їх вводили у виробі текстом. */
@@ -303,7 +303,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
   return all.map((p, n) => {
     const { section: s, scope, part, rep } = p;
     const who = part ? find(part) : null;
-    const gap = p.pick ? `${typeName(s.who)} не вибрано` : p.gap ? 'Такого складника у виробі немає, розділ пропущено' : undefined;
+    const gap = p.pick ? `${typeName(s.who)} не вибрано` : p.gap ? 'Такого виробу в складі немає, розділ пропущено' : undefined;
     const at = s.k === 't' ? rows(f, scope, s).map((r) => rowScope(scope, r)) : [scope];
     const refs = at.flatMap((sc) => s.f.filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
     const base = {

@@ -174,7 +174,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
       </div>
       {show && (left.length > 0 || !item) && (
         <div class="n-note" role="alert"><p>Щоб позначити протокол заповненим, додайте:</p>
-          <ul class="x-miss">{!item && <li>Про що протокол</li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${find(m.part)?.f.num ?? 'складник'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
+          <ul class="x-miss">{!item && <li>Про що протокол</li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${find(m.part)?.f.num ?? 'виріб'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
       )}
       <div class="a-bar">
         {last ? <Btn onClick={() => void finish()}>Позначити заповненим</Btn> : <Btn onClick={() => pick(at + 1)}>Далі: {pages[at + 1]}</Btn>}

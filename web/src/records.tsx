@@ -3,7 +3,7 @@ import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
-  byOrder, card, ownFields, ownKey, ownShow, recTpls, subjectKind, subjectOf, thingState, day, deepParts, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
+  byOrder, card, ownFields, ownKey, ownShow, recTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
   typeName, types, usedIn, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
@@ -171,7 +171,7 @@ function Row({ r, cols, wide, depth = 0 }: { r: Rec; cols: Col[]; wide: boolean;
   return (
     <>
       <tr>
-        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Складник: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}</div></th>
+        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у виріб вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}</div></th>
         {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : <Long>{x.get(r)}</Long>}</td>)}
         <td class="a-tm">{menu}</td>
       </tr>
@@ -235,7 +235,7 @@ export function History({ r, v }: { r: Rec; v: number }) {
     void history(r).then((h) => {
       const out: [string, string][] = [];
       for (const c of h) {
-        const what = c.field === '_deleted' ? (c.value ? 'Видалено' : 'Відновлено') : c.field === 'archived' ? (c.value ? 'В архів' : 'З архіву') : c.field.startsWith('part.') ? 'Складники' : c.field.startsWith('link.') ? 'Прив\'язки' : c.field.startsWith('v.0.x.') ? 'Поля шаблону' : FIELD[c.field];
+        const what = c.field === '_deleted' ? (c.value ? 'Видалено' : 'Відновлено') : c.field === 'archived' ? (c.value ? 'В архів' : 'З архіву') : c.field.startsWith('part.') ? 'Що входить' : c.field.startsWith('link.') ? 'Прив\'язки' : c.field.startsWith('v.0.x.') ? 'Поля шаблону' : FIELD[c.field];
         if (!what) continue;
         const at = hlcTime(c.hlc);
         const key = `${day(at)}, ${new Date(at).toTimeString().slice(0, 5)}`;
@@ -294,7 +294,6 @@ export function ItemPage({ id }: { id: string }) {
   if (!r) return <Missing />;
   const f = r.f;
   const st = itemState(r);
-  const up = parentOf(id);
   const own = protosOf(id);
   const inside = protosWith(id);
   const uses = links(f);
@@ -308,23 +307,12 @@ export function ItemPage({ id }: { id: string }) {
         <div class="a-g">
           <Mentions r={r} />
           <Sec title="Дані"><Kv rows={[['Тип', typeName(f.type)], ['Опис', f.note], ...(f.drawing || f.rev ? [['Креслення', f.drawing], ['Ревізія', f.rev]] as [string, string][] : []), ['Створено', f.at && day(f.at)]]} /></Sec>
-          <Sec title="Складники">
-            <div class="a-box">
-              {partsOf(f).map((p) => {
-                const x = get('item', p.item);
-                return x ? <RecRow key={p.slot} r={x} onClick={() => go(pathOf(x))} extra={!protosOf(x.id).length && !protosWith(x.id).length && <span data-bad="bad">Встановлено без протоколу</span>} />
-                  : <div class="a-row" key={p.slot}><span class="a-rt"><span>{typeName(p.type)}</span><strong>Не встановлено</strong></span></div>;
-              })}
-              {!partsOf(f).length && <Empty>Складників немає</Empty>}
-            </div>
-          </Sec>
-          {up && <Sec title="Встановлено у"><div class="a-box"><RecRow r={up} onClick={() => go(pathOf(up))} /></div></Sec>}
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={a.edit && !f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}>
             <div class="a-box">{own.map((p) => <RecRow key={p.id} r={p} onClick={() => go(pathOf(p, p.f.draft && !p.f.back ? '/edit' : ''))} />)}{!own.length && <Empty>Протоколів ще немає</Empty>}</div>
           </Sec>
-          <LinkBox f={f} id={id} set={() => {}} fixed />
+          <LinkBox tree f={f} id={id} set={() => {}} fixed />
           {through.length > 0 && <Sec title="Використано в протоколах"><div class="a-box">{through.map((x) => find(x)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
           <History r={r} v={v} />
         </div>
@@ -359,15 +347,11 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
   const { f, set } = form;
   const kind = get('type', f.type);
   const n = useNumber(form, 'item', id);
-  const [slot, setSlot] = useState('');
   const [newType, setNewType] = useState<string | null>(null);
   const [plan, setPlan] = useState(false);
   // Нові вироби мають прив'язані креслення; введене раніше текстом можна й далі змінити.
   const [typed] = useState(() => !!(f.drawing || f.rev));
   const parts = partsOf(f);
-  const busy = new Set(all('item').filter((r) => r.id !== id).flatMap((r) => partsOf(r.f).map((p) => p.item)));
-  // Виріб не може містити себе ані безпосередньо, ані через складник.
-  const free = (type?: string) => live('item').filter((r) => r.id !== id && !busy.has(r.id) && !parts.some((p) => p.item === r.id) && (!type || r.f.type === type) && !deepParts(r.f).some((p) => p.id === id));
   const pickType = (t: string) => {
     set('type', t);
     n.follow(get('type', t)?.f.mark ?? '');
@@ -401,34 +385,6 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
             </div>
           </Sec>
           <Sec title="Фото"><div class="a-box a-pad"><Photos main value={f.photos ?? []} onChange={(x) => set('photos', x)} /></div></Sec>
-          <Sec title="Складники" action={<Link onClick={() => setSlot(slot === 'new' ? '' : 'new')}>{slot === 'new' ? 'Готово' : '+ Додати'}</Link>}>
-            <div class="a-box">
-              {slot === 'new' && (
-                <div class="a-pad x-line">
-                  <p>Місце для складника такого типу:</p>
-                  <Chips label="Тип складника" value="" opts={types().map((t) => ({ v: t.id, name: t.f.name }))} onPick={(t) => set(`part.${crypto.randomUUID()}`, { t, i: '' })} />
-                  <p>Або одразу наявний виріб:</p>
-                  <Picker label="Наявні вироби" from={free()} onPick={(r) => set(`part.${crypto.randomUUID()}`, { t: r.f.type ?? '', i: r.id })} empty="Вільних виробів немає." />
-                </div>
-              )}
-              {parts.map((p) => {
-                const x = get('item', p.item);
-                const k = `part.${p.slot}`;
-                return (
-                  <div class="x-line" key={p.slot}>
-                    <div class="a-row">
-                      {x && <Thumb c={card(x)} />}
-                      <span class="a-rt"><span>{typeName(p.type) || 'Без типу'}</span><strong>{x ? titleOf(x) : 'Не вибрано'}</strong>{x?.f.note && <span>{x.f.note}</span>}</span>
-                      <span class="a-act"><Link onClick={() => (x ? set(k, { t: p.type, i: '' }) : setSlot(slot === p.slot ? '' : p.slot))}>{x ? 'Зняти' : slot === p.slot ? 'Готово' : 'Вибрати'}</Link><Link onClick={() => set(k, null)}>Прибрати</Link></span>
-                    </div>
-                    {slot === p.slot && !x && <div class="a-pad"><Picker label="Вироби для цього місця" from={free(p.type)} onPick={(r) => { set(k, { t: p.type, i: r.id }); setSlot(''); }} empty="Вільних виробів цього типу немає." /></div>}
-                  </div>
-                );
-              })}
-              {!parts.length && <Empty>Складників немає</Empty>}
-              {typical.length > 0 && <div class="a-pad x-top"><Link onClick={() => typical.forEach((t) => set(`part.${crypto.randomUUID()}`, { t, i: '' }))}>Додати типові: {typical.map(typeName).join(', ')}</Link></div>}
-            </div>
-          </Sec>
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={<Link onClick={() => setPlan(!plan)}>{plan ? 'Готово' : '+ Додати'}</Link>}>
@@ -444,7 +400,8 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
               {!own.length && !plans.length && <Empty>Протоколів ще немає</Empty>}
             </div>
           </Sec>
-          <LinkBox f={f} id={id} set={set} canNew={form.auto} />
+          <LinkBox tree f={f} id={id} set={set} canNew={form.auto} />
+          {typical.length > 0 && <Link onClick={() => typical.forEach((t) => set(`part.${crypto.randomUUID()}`, { t, i: '' }))}>Додати те, що зазвичай входить: {typical.map(typeName).join(', ')}</Link>}
         </div>
       </div>
       <Bar form={form} go={form.auto ? 'Створити виріб' : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : ''} onSave={() => void save1()} onQuit={() => { if (!form.auto) form.drop(); back('/items'); }} />

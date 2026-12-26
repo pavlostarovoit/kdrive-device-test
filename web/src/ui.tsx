@@ -1,9 +1,10 @@
 import type { ComponentChildren } from 'preact';
+import { ACT } from './icons.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { addFile, addPhoto, CanvasBlocked, MAX_FILE, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
-import { card, linkedFrom, links, matches, THING, usesOf, type Card, type State } from './domain.ts';
+import { card, linkedFrom, links, deepParts, parentOf, partsOf, protosOf, protosWith, titleOf, typeName, matches, THING, usesOf, type Card, type State } from './domain.ts';
 import { THINGS, type Attached, type Entity, type Fields, type Photo, type Thing } from './model.ts';
 
 // ---- адреси сторінок
@@ -36,6 +37,11 @@ export const ICONS = {
   sync: 'M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z',
   fold: 'M18.41,7.41L17,6L11,12L17,18L18.41,16.59L13.83,12L18.41,7.41M12.41,7.41L11,6L5,12L11,18L12.41,16.59L7.83,12L12.41,7.41Z',
 };
+/** Вид запису має ту саму іконку, що й розділ у меню. */
+export const REC_ICON: Record<Thing | 'item', string> = { item: ICONS.items, lot: ICONS.lots, tool: ICONS.tools, draw: ICONS.draws };
+const MENU_ICON: Record<string, string> = {
+  'Створити копію': ACT.copy, 'Відновити': ACT.back, 'Повернути з архіву': ACT.back, 'Архівувати': ACT.archive, 'Видалити': ACT.del, 'Переглянути': ICONS.protos, 'Нова редакція': ACT.next, 'Скасувати протокол': ACT.cancel, 'Закрити': ACT.close,
+};
 export const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
 );
@@ -50,13 +56,14 @@ export const Btn = ({ onClick, children, second, off, danger }: { onClick: () =>
 );
 
 export interface Opt {
+  icon?: string;
   v: string;
   name: string;
 }
 /** Вибір одного варіанта кнопками. Повторне натискання знімає вибір, якщо `clear`. */
 export const Chips = ({ opts, value, onPick, label, clear }: { opts: Opt[]; value: string; onPick: (v: string) => void; label?: string; clear?: boolean }) => (
   <div class="a-cs" role="group" aria-label={label}>
-    {opts.map((o) => <button type="button" class="a-ch" key={o.v} aria-pressed={o.v === value} onClick={() => onPick(clear && o.v === value ? '' : o.v)}>{o.name}</button>)}
+    {opts.map((o) => <button type="button" class="a-ch" key={o.v} aria-pressed={o.v === value} onClick={() => onPick(clear && o.v === value ? '' : o.v)}>{o.icon && <Icon d={o.icon} size={16} />}{o.name}</button>)}
   </div>
 );
 export const Text = ({ name, value, onInput, note, bad, area, type = 'text', mode, placeholder, auto }: {
@@ -134,7 +141,7 @@ export function Menu({ label, items, plain }: { label: string; items: { name: st
   return (
     <div class="a-mn" ref={box}>
       <button type="button" class={plain ? 'a-dt' : 'a-b a-b2'} aria-label={label} title="Дії" aria-expanded={open} onClick={() => set(!open)}><Icon d={ICONS.dots} size={24} /></button>
-      {open && <div class="a-ml">{items.map((i) => <button type="button" key={i.name} class={i.del ? 'a-del' : ''} onClick={() => { set(false); i.go(); }}>{i.name}</button>)}</div>}
+      {open && <div class="a-ml">{items.map((i) => <button type="button" key={i.name} class={i.del ? 'a-del' : ''} onClick={() => { set(false); i.go(); }}><Icon d={MENU_ICON[i.name] ?? ACT.edit} size={18} />{i.name}</button>)}</div>}
     </div>
   );
 }
@@ -172,23 +179,62 @@ export function Picker({ from, onPick, empty = 'Нічого не знайден
 }
 
 const listed = (x: string[]): string => x.map((n) => n.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' або $1');
+/** Прив'язаний виріб у формі виробу: позначка каже, чи він є частиною. */
+const Inside = ({ r, on, why, onToggle, onDrop }: { r: Rec; on?: boolean; why?: string; onToggle: () => void; onDrop: () => void }) => (
+  <div class="x-in">
+    <RecRow r={r} action={<Link label={`Прибрати ${titleOf(r)}`} onClick={onDrop}>Прибрати</Link>} />
+    <label class="b-ck"><input type="checkbox" checked={!!on} disabled={!!why} onChange={onToggle} /><span>Входить у цей виріб{why && `. ${why}`}</span></label>
+  </div>
+);
 /** Прив'язані записи: однаково у виробі, протоколі, шаблоні й на сторінці креслення. */
-export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, kinds = items ? [...THINGS, 'item'] : THINGS }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean; kinds?: (Thing | 'item')[]; /** Запис, для якого показати й записи, прив'язані з їхнього боку. */ id?: string }) {
+export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tree, kinds = tree ? ['item', ...THINGS] : items ? [...THINGS, 'item'] : THINGS }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean; /** Сторінка виробу: прив'язаний виріб може входити в нього. */ tree?: boolean; kinds?: (Thing | 'item')[]; /** Запис, для якого показати й записи, прив'язані з їхнього боку. */ id?: string }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Thing | 'item'>(kinds[0]);
   const only = kinds.length === 1;
-  const own = (fixed ? usesOf(f) : links(f)).filter((id) => !only || (find(id)?.e ?? f[`link.${id}`]) === kinds[0]);
+  // Виріб, що входить у цей, записано як частину, решту — як прив'язку; у формі це один список.
+  const parts = tree ? partsOf(f) : [];
+  const [slot, setSlot] = useState('');
+  const up = tree && self ? parentOf(self) : null;
+  const all = (fixed ? usesOf(f) : links(f)).filter((id) => !only || (find(id)?.e ?? f[`link.${id}`]) === kinds[0] && !parts.some((p) => p.item === id));
+  const own = tree && !fixed ? all.filter((id) => f[`link.${id}`] !== 'item') : all;
+  const beside = tree && !fixed ? all.filter((id) => f[`link.${id}`] === 'item') : [];
+  /** Чому виріб не може входити в цей. */
+  const stuck = (r: Rec): string => {
+    const at = parentOf(r.id);
+    return at && at.id !== self ? `Уже входить у ${titleOf(at)}` : deepParts(r.f).some((p) => p.id === self) ? 'Цей виріб сам входить у нього' : '';
+  };
+  const inside = (r: Rec) => {
+    const free = parts.find((p) => p.slot === slot) ?? parts.find((p) => !p.item && p.type === r.f.type);
+    set(`part.${free?.slot ?? crypto.randomUUID()}`, { t: free?.type || (r.f.type ?? ''), i: r.id });
+    setSlot('');
+  };
+  const add = (r: Rec) => (tree && r.e === 'item' && !stuck(r) ? inside(r) : set(`link.${r.id}`, r.e));
+  const want = parts.find((p) => p.slot === slot)?.type;
   const far = self ? linkedFrom(self).filter((r) => !own.includes(r.id)) : [];
   return (
-    <Sec title={only ? 'Креслення' : kinds.includes('item') ? 'Прив\'язані записи' : kinds.length === 2 ? 'Обладнання й креслення' : 'Матеріали, обладнання й креслення'} action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: ${listed(kinds.map((k) => THING[k].one))}`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
+    <Sec title={only ? 'Креслення' : kinds.includes('item') ? 'Прив\'язані записи' : kinds.length === 2 ? 'Обладнання й креслення' : 'Матеріали, обладнання й креслення'} action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: ${listed(kinds.map((k) => THING[k].one))}`} onClick={() => { setOpen(!open); setSlot(''); }}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
       <div class="a-box">
         {open && !fixed && (
           <div class="a-pad x-line">
-            {!only && <Chips label="Що прив'язати" opts={kinds.map((v) => ({ v, name: THING[v].one }))} value={kind} onPick={(v) => setKind(v as Thing)} />}
-            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item && r.id !== self && !far.includes(r))} onPick={(r) => set(`link.${r.id}`, kind)} empty={kind === 'item' ? 'Виробів для вибору немає.' : THING[kind].none} />
+            {!only && <Chips label="Що прив'язати" opts={kinds.map((v) => ({ v, name: THING[v].one, icon: REC_ICON[v] }))} value={kind} onPick={(v) => setKind(v as Thing)} />}
+            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item && r.id !== self && !far.includes(r) && !parts.some((p) => p.item === r.id) && (!want || kind !== 'item' || r.f.type === want) && (!slot || !stuck(r)))} onPick={add} empty={kind === 'item' ? 'Виробів для вибору немає.' : THING[kind].none} />
             {canNew && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>+ {THING[kind].add}</Link>}
           </div>
         )}
+        {fixed && parts.length > 0 && <h3 class="x-gh">Входять у цей виріб</h3>}
+        {parts.map((p) => {
+          const r = p.item ? find(p.item) : null;
+          const k = `part.${p.slot}`;
+          if (r) return fixed ? <RecRow key={p.slot} r={r} onClick={() => go(pathOf(r))} extra={!protosOf(r.id).length && !protosWith(r.id).length && <span data-bad="bad">Встановлено без протоколу</span>} />
+            : <Inside key={p.slot} r={r} on onToggle={() => { set(k, null); set(`link.${r.id}`, 'item'); }} onDrop={() => set(k, null)} />;
+          return <div class="a-row" key={p.slot}><span class="a-rt"><strong>{typeName(p.type) || 'Без типу'}</strong><span>{p.item ? 'Запис ще не отримано з іншого пристрою' : 'Ще не вибрано'}</span></span>{!fixed && <span class="a-act">{!p.item && <Link label={`${typeName(p.type)}: вибрати`} onClick={() => { setKind('item'); setSlot(p.slot); setOpen(true); }}>Вибрати</Link>}<Link onClick={() => set(k, null)}>Прибрати</Link></span>}</div>;
+        })}
+        {beside.map((id) => {
+          const r = find(id);
+          return r && <Inside key={id} r={r} why={stuck(r)} onToggle={() => { set(`link.${id}`, null); inside(r); }} onDrop={() => set(`link.${id}`, null)} />;
+        })}
+        {fixed && up && <><h3 class="x-gh">Цей виріб входить у</h3><RecRow r={up} onClick={() => go(pathOf(up))} /></>}
+        {fixed && (parts.length > 0 || up) && own.length + far.length > 0 && <h3 class="x-gh">Інші прив'язки</h3>}
         {own.map((id) => {
           const r = find(id);
           const drop = !fixed && <Link label="Прибрати прив'язку" onClick={() => set(`link.${id}`, null)}>Прибрати</Link>;
@@ -196,7 +242,7 @@ export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, kin
             : <div class="a-row" key={id}><span class="a-rt"><span>Запис ще не отримано з іншого пристрою</span></span>{drop}</div>;
         })}
         {far.map((r) => <RecRow key={r.id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} extra={!fixed && <span>Прив'язано на сторінці цього запису</span>} />)}
-        {!own.length && !far.length && <Empty>Ще нічого не прив'язано</Empty>}
+        {!own.length && !far.length && !parts.length && !beside.length && !up && <Empty>Ще нічого не прив'язано</Empty>}
       </div>
       {note && <p>{note}</p>}
     </Sec>
