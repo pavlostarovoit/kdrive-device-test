@@ -71,7 +71,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
           {s.cells && <div class="d-b">{s.cells.map((c) => <div key={c.path} data-w={s.cols === 1 ? 12 : s.cols === 3 ? 4 : 6}><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''}>{c.value}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
           {s.table && <div class="d-x"><Table s={blank && !s.table.rows.length ? { ...s, table: { ...s.table, rows: [1, 2, 3].map(() => s.table!.head.map(() => ({ text: ' ', bad: false }))) } } : s} /></div>}
           {s.opts && <div class="d-o">{s.opts.map((x) => <span key={x.name} data-on={x.on ? 'yes' : undefined}>{x.name}</span>)}</div>}
-          {s.note !== undefined && <p class="d-r x-pre">{s.note}</p>}
+          {s.note !== undefined && <p class="d-ref x-pre">{s.note}</p>}
           {s.text !== undefined && <div class="d-n x-pre">{s.text}</div>}
           {s.photos && <div class="d-i" data-n={s.cols}>{s.photos.length ? s.photos.map((p, j) => <figure key={p.n}><PhotoButton photos={s.photos!} i={j}><Full p={p} alt="" /></PhotoButton><figcaption>Фото {j + 1}</figcaption></figure>) : Array.from({ length: blank ? s.cols : 0 }, (_, j) => <figure key={j}><i /><figcaption>Фото {j + 1}</figcaption></figure>)}{!blank && !s.photos.length && <span>Фото немає</span>}</div>}
           </Fragment>)}

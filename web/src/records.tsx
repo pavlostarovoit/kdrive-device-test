@@ -1,10 +1,10 @@
 /** Списки, сторінки й форми виробів, матеріалів, обладнання. */
 import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { find, all, every, freeNumber, get, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
+import { find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
   byOrder, card, ownFields, ownKey, ownShow, recTpls, subjectKind, subjectOf, thingState, day, deepParts, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
-  typeName, types, usedIn, works, workName, type Card,
+  typeName, types, usedIn, works, workName,
 } from './domain.ts';
 import { cardFields, filled, isNumber, num, OWN, prefill, type Coded, type Entity, type Fields } from './model.ts';
 import { One } from './fill.tsx';
@@ -65,32 +65,73 @@ export function useActions(r: Rec | null, page = false): Actions {
 // ---- списки
 
 const SHOW = [['', 'Усі'], ['draft', 'Чернетки'], ['arch', 'Архів'], ['gone', 'Видалені']].map(([v, name]) => ({ v, name }));
+interface Col { k: string; name: string; get: (r: Rec) => string }
 interface ListDef {
   e: Entity;
   title: string;
   add: string;
-  cols: string[];
-  cells: (r: Rec, c: Card) => string[];
+  /** Назва першого стовпця: він веде до запису, тому є завжди. */
+  first: string;
+  /** Стовпці, з яких вибирають. */
+  cols: () => Col[];
+  /** Стовпці, доки людина не вибрала інших. */
+  std: string[];
   /** `is` — значення для порівняння, якщо це не саме поле `k`. */
   drops?: { k: string; label: string; opts: () => { v: string; name: string }[]; is?: (r: Rec) => string }[];
   more?: preact.ComponentChildren;
 }
 const named = (rs: Rec[]) => rs.map((r) => ({ v: r.id, name: r.f.name as string }));
+const col = (k: string, name: string, get: Col['get'] = (r) => String(r.f[k] ?? '')): Col => ({ k, name, get });
+const MADE = col('at', 'Створено', (r) => (r.f.at ? day(r.f.at) : ''));
+const STATE = col('state', 'Стан');
+/** Поля всіх шаблонів матеріалу чи обладнання; поле з тим самим ключем показано один раз. */
+const thingCols = (e: 'lot' | 'tool'): Col[] => {
+  const seen = new Map<string, Col>();
+  const tpls = recTpls(e).map((t) => ({ name: t.f.name as string, fields: cardFields(t.f).filter((x) => !x.off) }));
+  for (const t of tpls) {
+    for (const x of t.fields) {
+      if (seen.has(x.id)) continue;
+      const twin = tpls.some((y) => y.fields.some((z) => z.n === x.n && z.id !== x.id));
+      seen.set(x.id, col(x.id, twin ? `${x.n} (${t.name})` : x.n, (r) => {
+        const own = ownFields(r.f).find((z) => z.id === x.id);
+        return own ? ownShow(r.f, own) : '';
+      }));
+    }
+  }
+  return [col('name', 'Назва'), ...seen.values(), col('tpl', 'Шаблон', (r) => find(r.f.tpl ?? '')?.f.name ?? ''), col('used', 'Протоколів', (r) => String(usedIn(r.id).filter((p) => p.e === 'proto').length)), MADE, STATE];
+};
+const about = (r: Rec): string => {
+  const x = subjectOf(r.f);
+  return !x ? '' : x.e === 'item' ? typeName(x.f.type) : x.f.name;
+};
 export const LISTS: Record<string, ListDef> = {
-  items: { e: 'item', title: 'Вироби', add: '+ Новий виріб', cols: ['Номер', 'Тип', 'Опис', 'Креслення', 'Стан'], cells: (r) => [typeName(r.f.type), r.f.note, r.f.drawing], drops: [{ k: 'type', label: 'Усі типи', opts: () => named(types()) }] },
-  protos: {
-    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', cols: ['Номер', 'Тип робіт', 'Для чого', 'Дата', 'Стан'],
-    cells: (r) => [workName(r.f.kind), subjectOf(r.f)?.f.num, r.f.at ? day(r.f.at) : ''], drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],
+  items: {
+    e: 'item', title: 'Вироби', add: '+ Новий виріб', first: 'Номер', std: ['type', 'note', 'drawing', 'state'],
+    cols: () => [col('type', 'Тип', (r) => typeName(r.f.type)), col('note', 'Опис'), col('drawing', 'Креслення'), col('rev', 'Ревізія'), col('parent', 'У складі', (r) => parentOf(r.id)?.f.num ?? ''), col('used', 'Протоколів', (r) => String(protosOf(r.id).length)), MADE, STATE],
+    drops: [{ k: 'type', label: 'Усі типи', opts: () => named(types()) }],
   },
-  lots: { e: 'lot', title: 'Матеріали', add: '+ Новий матеріал', cols: ['Номер', 'Назва', 'Постачальник', 'Партія', 'Стан'], cells: (r) => [r.f.name, r.f.maker, r.f.batch], drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('lot')) }] },
-  tools: { e: 'tool', title: 'Обладнання', add: '+ Нове обладнання', cols: ['Номер', 'Назва', 'Вид', 'Заводський №', 'Стан'], cells: (r) => [r.f.name, r.f.sort, r.f.serial], drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('tool')) }] },
-  tpls: { e: 'tpl', title: 'Шаблони', add: '+ Новий шаблон', cols: ['Назва', 'Для чого', 'Тип робіт', 'Редакція', 'Стан'], cells: (r) => [r.f.for ? card(r).l1 : `Протокол: ${r.f.type ? typeName(r.f.type).toLowerCase() : 'усі типи виробів'}`, r.f.for ? '' : workName(r.f.kind), String(r.f.rev ?? 1)], drops: [{ k: 'for', label: 'Усі шаблони', opts: () => [['proto', 'Протоколи'], ['lot', 'Матеріали'], ['tool', 'Обладнання']].map(([v, name]) => ({ v, name })), is: (r) => r.f.for || 'proto' }, { k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }] },
-  cmp: { e: 'cmp', title: 'Порівняння', add: '+ Нове порівняння', cols: ['Назва', 'Тип виробу', 'Вироби', 'Стан'], cells: (r) => [typeName(r.f.type), (r.f.items ?? []).map((i: string) => get('item', i)?.f.num ?? '?').join(', ')] },
+  protos: {
+    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['kind', 'item', 'at', 'state'],
+    cols: () => [
+      col('kind', 'Тип робіт', (r) => workName(r.f.kind)), col('item', 'Для чого', (r) => subjectOf(r.f)?.f.num ?? ''), col('about', 'Тип або назва', about), col('tpl', 'Шаблон', (r) => r.f.tplName ?? ''),
+      ...[['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']].map(([k, name]) => col(k, name, (r) => r.f[`sign.${k}`]?.name ?? '')),
+      { ...MADE, name: 'Дата' }, STATE,
+    ],
+    drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],
+  },
+  lots: { e: 'lot', title: 'Матеріали', add: '+ Новий матеріал', first: 'Номер', std: ['name', 'maker', 'batch', 'state'], cols: () => thingCols('lot'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('lot')) }] },
+  tools: { e: 'tool', title: 'Обладнання', add: '+ Нове обладнання', first: 'Номер', std: ['name', 'sort', 'serial', 'state'], cols: () => thingCols('tool'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('tool')) }] },
+  tpls: {
+    e: 'tpl', title: 'Шаблони', add: '+ Новий шаблон', first: 'Назва', std: ['for', 'kind', 'rev', 'state'],
+    cols: () => [col('for', 'Для чого', (r) => (r.f.for ? card(r).l1 : `Протокол: ${r.f.type ? typeName(r.f.type).toLowerCase() : 'усі типи виробів'}`)), col('kind', 'Тип робіт', (r) => (r.f.for ? '' : workName(r.f.kind))), col('rev', 'Редакція', (r) => String(r.f.rev ?? 1)), MADE, STATE],
+    drops: [{ k: 'for', label: 'Усі шаблони', opts: () => [['proto', 'Протоколи'], ['lot', 'Матеріали'], ['tool', 'Обладнання']].map(([v, name]) => ({ v, name })), is: (r) => r.f.for || 'proto' }, { k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],
+  },
+  cmp: { e: 'cmp', title: 'Порівняння', add: '+ Нове порівняння', first: 'Назва', std: ['type', 'items', 'state'], cols: () => [col('type', 'Тип виробу', (r) => typeName(r.f.type)), col('items', 'Вироби', (r) => (r.f.items ?? []).map((i: string) => get('item', i)?.f.num ?? '?').join(', ')), MADE, STATE] },
 };
 
 const kept: Record<string, { q: string; show: string; drop: Record<string, string> }> = {};
 
-function Row({ r, def, wide }: { r: Rec; def: ListDef; wide: boolean }) {
+function Row({ r, cols, wide }: { r: Rec; cols: Col[]; wide: boolean }) {
   const a = useActions(r);
   const c = card(r);
   const open = () => go(r.f.draft && !(r.e === 'proto' && r.f.back) ? pathOf(r, '/edit') : pathOf(r));
@@ -108,11 +149,10 @@ function Row({ r, def, wide }: { r: Rec; def: ListDef; wide: boolean }) {
     <>
       <tr>
         <th scope="row"><div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}</div></th>
-        {def.cells(r, c).map((x, i) => <td key={i}>{x}</td>)}
-        <td><Chip s={state} /></td>
+        {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : x.get(r)}</td>)}
         <td class="a-tm">{menu}</td>
       </tr>
-      {a.notice && <tr><td class="a-ask" colSpan={def.cols.length + 1}>{a.notice}</td></tr>}
+      {a.notice && <tr><td class="a-ask" colSpan={cols.length + 2}>{a.notice}</td></tr>}
     </>
   );
 }
@@ -120,16 +160,21 @@ function Row({ r, def, wide }: { r: Rec; def: ListDef; wide: boolean }) {
 /** `inner` — список усередині іншої сторінки, без власної шапки. */
 export function List({ page, wide, inner }: { page: string; wide: boolean; inner?: boolean }) {
   useStore();
-  const base = LISTS[page];
+  const def = LISTS[page];
+  const base = def;
+  const [pick, setPick] = useState(false);
   const [st, set] = useState(kept[page] ?? { q: '', show: '', drop: {} });
   const put = (x: Partial<typeof st>) => set((kept[page] = { ...st, ...x }));
   const pool = every(base.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
   const rows = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v)).map((r) => ({ r, c: card(r) }))
     .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => (b.r.f.at ?? 0) - (a.r.f.at ?? 0) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
   const none = !all(base.e).length;
-  // За вибраним шаблоном таблиця показує його поля.
-  const own = page === 'lots' || page === 'tools' ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5) : [];
-  const def: ListDef = own.length ? { ...base, cols: ['Номер', 'Назва', ...own.map((x) => x.n), 'Стан'], cells: (r) => [r.f.name, ...own.map((x) => ownShow(r.f, x))] } : base;
+  const can = def.cols();
+  const own = getLocal<string[] | null>(`cols.${page}`, null);
+  // Доки стовпців не вибрано, за вибраним шаблоном таблиця показує його поля.
+  const byTpl = page === 'lots' || page === 'tools' ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5).map((x) => x.id) : [];
+  const chosen = own ?? (byTpl.length ? ['name', ...byTpl, 'state'] : def.std);
+  const cols = can.filter((x) => chosen.includes(x.k));
   return (
     <>
       <div class={inner ? 'x-inner' : 'a-hd'}>
@@ -138,11 +183,19 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
           <input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
           {def.drops?.filter((d) => d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
           <Chips label="Стан" opts={SHOW} value={st.show} onPick={(show) => put({ show })} />
+          {wide && <button type="button" class="a-ch x-cols-b" aria-expanded={pick} onClick={() => setPick(!pick)}>Стовпці</button>}
         </div>
+        {wide && pick && (
+          <div class="x-cols" role="group" aria-label="Стовпці таблиці">
+            <p>{def.first} є завжди. Вибір діє лише на цьому пристрої.</p>
+            <div>{can.map((x) => <label class="b-ck" key={x.k}><input type="checkbox" checked={chosen.includes(x.k)} onChange={() => void setLocal(`cols.${page}`, chosen.includes(x.k) ? chosen.filter((k) => k !== x.k) : [...chosen, x.k])} /><span>{x.name}</span></label>)}</div>
+            <div class="a-cs"><Btn second onClick={() => setPick(false)}>Готово</Btn>{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}</div>
+          </div>
+        )}
       </div>
       {rows.length > 0 && (wide
-        ? <div class="a-box"><table class="a-t"><thead><tr>{def.cols.map((h, i) => <th scope="col" key={i}>{h}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{rows.map((r) => <Row key={r.id} r={r} def={def} wide />)}</tbody></table></div>
-        : <div class="a-box">{rows.map((r) => <Row key={r.id} r={r} def={def} wide={false} />)}</div>)}
+        ? <div class={cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t"><thead><tr><th scope="col">{def.first}</th>{cols.map((x) => <th scope="col" key={x.k}>{x.name}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{rows.map((r) => <Row key={r.id} r={r} cols={cols} wide />)}</tbody></table></div>
+        : <div class="a-box">{rows.map((r) => <Row key={r.id} r={r} cols={cols} wide={false} />)}</div>)}
       {!rows.length && (none && !st.show
         ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший.' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
         : <><p>Нічого не знайдено.</p>{(st.q || st.show || Object.values(st.drop).some(Boolean)) && <Link onClick={() => put({ q: '', show: '', drop: {} })}>Прибрати пошук і фільтри</Link>}</>)}
