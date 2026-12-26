@@ -156,6 +156,10 @@ export const conflicts = () => replica!.conflicts();
 // ---- фото
 
 const urls = new Map<string, string>();
+export const getBlob = async (name: string): Promise<Blob | null> => {
+  const bytes = await replica!.getBlob(name);
+  return bytes && new Blob([bytes], { type: 'image/jpeg' });
+};
 export async function blobUrl(name: string): Promise<string | null> {
   if (urls.has(name)) return urls.get(name)!;
   const bytes = await replica!.getBlob(name);
@@ -165,25 +169,35 @@ export async function blobUrl(name: string): Promise<string | null> {
   return url;
 }
 
-const draw = async (img: ImageBitmap, max: number, square = false): Promise<HTMLCanvasElement> => {
-  const side = Math.min(img.width, img.height);
-  const [sw, sh] = square ? [side, side] : [img.width, img.height];
+/** Частина фото в частках від його ширини й висоти. */
+export interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export const WHOLE: Area = { x: 0, y: 0, w: 1, h: 1 };
+
+const draw = (img: ImageBitmap, max: number, a: Area, square = false): HTMLCanvasElement => {
+  const [aw, ah] = [Math.max(1, a.w * img.width), Math.max(1, a.h * img.height)];
+  const side = Math.min(aw, ah);
+  const [sw, sh] = square ? [side, side] : [aw, ah];
   const k = Math.min(1, max / Math.max(sw, sh));
   const c = document.createElement('canvas');
-  c.width = Math.round(sw * k);
-  c.height = Math.round(sh * k);
+  c.width = Math.max(1, Math.round(sw * k));
+  c.height = Math.max(1, Math.round(sh * k));
   const g = c.getContext('2d')!;
   g.fillStyle = '#fff'; // прозоре тло в JPEG стало б чорним
   g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+  g.drawImage(img, a.x * img.width + (aw - sw) / 2, a.y * img.height + (ah - sh) / 2, sw, sh, 0, 0, c.width, c.height);
   return c;
 };
 
-/** Зменшує фото до 1600 точок, щоб файл бази лишався помірним, і робить мініатюру. */
-export async function addPhoto(file: Blob): Promise<Photo> {
+/** Вирізає вибрану область, зменшує її до 1600 точок, щоб файл бази лишався помірним, і робить мініатюру. */
+export async function addPhoto(file: Blob, area = WHOLE): Promise<Photo> {
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const big = await draw(img, 1600);
-  const small = await draw(img, 120, true);
+  const big = draw(img, 1600, area);
+  const small = draw(img, 120, area, true);
   img.close();
   const blob = await new Promise<Blob>((ok, no) => big.toBlob((b) => (b ? ok(b) : no(new Error('encode'))), 'image/jpeg', 0.82));
   const { name } = await replica!.addBlob(new Uint8Array(await blob.arrayBuffer()));

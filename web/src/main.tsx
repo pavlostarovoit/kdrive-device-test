@@ -5,10 +5,10 @@ import './sheet.css';
 import './extra.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
-import { clock, initials } from './domain.ts';
+import { find, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
+import { clock, initials, titleOf } from './domain.ts';
 import { hasPin, lockAfter } from './pin.ts';
-import { back, go, Icon, ICONS } from './ui.tsx';
+import { go, Icon, ICONS, pathOf } from './ui.tsx';
 import { ItemForm, ItemPage, List, LISTS, ThingForm, ThingPage } from './records.tsx';
 import { ProtoForm, ProtoPage } from './proto.tsx';
 import { TemplateForm, TemplatePage } from './build.tsx';
@@ -47,6 +47,18 @@ const NAV: Record<string, [string, string]> = {
   today: ['Сьогодні', ICONS.today], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],
 };
 
+/** Сторінка на рівень вище за будовою застосунку, а не за історією переглядів; null — розділ верхнього рівня. */
+function parentPage(page: string, id: string, act: string, wide: boolean): [path: string, name: string] | null {
+  if (page === 'conflict') return ['/today/todo', 'Потребує дії'];
+  if (id && page in LISTS) {
+    const r = find(id);
+    // Чернетку зі списку відкривають одразу у формі, тож сторінки між ними немає.
+    return act && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [`/${page}`, LISTS[page].title];
+  }
+  if (page === 'tpls') return ['/settings/docs', 'Налаштування'];
+  return !wide && ['lots', 'tools', 'cmp', 'settings'].includes(page) ? ['/more', 'Ще'] : null;
+}
+
 function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   useStore();
   const [r, setR] = useState(parse());
@@ -83,7 +95,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
                   : page === 'tpls' ? (act ? <TemplateForm key={id} id={id} /> : <TemplatePage key={id} id={id} />)
                     : page === 'cmp' ? (act ? <CmpForm key={id} id={id} /> : <CmpPage key={id} id={id} />)
                       : (act ? <ThingForm key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} /> : <ThingPage key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} />);
-  const deep = (id && page !== 'today' && page !== 'settings') || page === 'tpls' || ['lots', 'tools', 'cmp', 'settings'].includes(page) && !wide;
+  const up = parentPage(page, id, act, wide);
   return (
     <div class="a"><div class="a-fr"><div class="a-mid">
       {wide && (
@@ -101,7 +113,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
       <div class="a-body">
         {update && <div class="x-new"><p>Є нова версія застосунку.</p><button type="button" class="a-lk" onClick={() => { reload = true; update.postMessage('update'); }}>Оновити</button></div>}
         {box.lateSync && !(page === 'today' && id === 'sync') && <div class="x-new"><p>Зміни давно не зберігали у файл.</p><button type="button" class="a-lk" onClick={() => go('/today/sync')}>Зберегти</button></div>}
-        {deep && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => back(`/${page}`)}>‹ Назад</button></div>}
+        {up && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => go(up[0])}>‹ {up[1]}</button></div>}
         <main class="a-main">{body}</main>
       </div>
     </div>

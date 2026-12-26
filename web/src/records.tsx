@@ -48,7 +48,7 @@ export function useActions(r: Rec | null, page = false): Actions {
       onYes={(why) => {
         setAsk(false);
         void (signed ? save(r.e, r.id, { state: 'cancelled', cancel: why }) : remove(r));
-        if (page && !signed) back(`/${pathOf(r).split('/')[1]}`);
+        if (page && !signed) go(`/${pathOf(r).split('/')[1]}`);
       }}
       onNo={() => setAsk(false)}
     />

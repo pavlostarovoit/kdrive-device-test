@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { addPhoto, blobUrl, find, get, live, me, save, versions, type Rec } from './store.ts';
+import { Crop } from './crop.tsx';
+import { addPhoto, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
 import { card, matches, type Card, type State } from './domain.ts';
 import type { Entity, Fields, Photo } from './model.ts';
 
@@ -194,27 +195,57 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
   const [msg, say] = useState('');
   const now = useRef(value);
   now.current = value;
-  const add = async (files: Blob[]) => {
+  /** Фото, які чекають на вибір області; `old` — уже додане фото, яке обрізають. */
+  const [queue, setQueue] = useState<{ files: Blob[]; total: number; old?: Photo } | null>(null);
+  const failed = useRef(0);
+  const add = (files: Blob[]) => {
     const pics = files.filter((f) => f.type.startsWith('image/'));
     if (!pics.length) return say('Серед вибраного немає зображень.');
-    say('Зберігаю фото…');
-    let failed = 0;
-    for (const f of pics) {
-      try {
-        const p = await addPhoto(f);
-        if (!now.current.some((x) => x.n === p.n)) onChange((now.current = [...now.current, p]));
-      } catch {
-        failed += 1;
-      }
+    failed.current = 0;
+    say('');
+    setQueue({ files: pics, total: pics.length });
+  };
+  const put = async (f: Blob, area?: Area, old?: Photo) => {
+    try {
+      const p = await addPhoto(f, area);
+      const list = now.current.filter((x) => x.n !== p.n || x.n === old?.n);
+      onChange((now.current = old ? list.map((x) => (x.n === old.n ? p : x)) : [...list, p]));
+    } catch {
+      failed.current += 1;
     }
-    say(failed ? `Не вдалося прочитати: ${failed}. Підійдуть JPEG, PNG або WebP.` : '');
+  };
+  const next = (n = 1) => {
+    const files = queue!.files.slice(n);
+    setQueue(files.length ? { ...queue!, files } : null);
+    say(failed.current ? `Не вдалося прочитати: ${failed.current}. Підійдуть JPEG, PNG або WebP.` : '');
+  };
+  const take = async (area: Area) => {
+    const [f] = queue!.files;
+    say('Зберігаю фото…');
+    if (queue!.old && area.w > 0.995 && area.h > 0.995) return next();
+    await put(f, area, queue!.old);
+    next();
+  };
+  const takeAll = async () => {
+    const { files } = queue!;
+    setQueue(null);
+    say('Зберігаю фото…');
+    for (const f of files) await put(f);
+    say(failed.current ? `Не вдалося прочитати: ${failed.current}. Підійдуть JPEG, PNG або WebP.` : '');
+  };
+  const recrop = async (p: Photo) => {
+    const f = await getBlob(p.n);
+    if (!f) return say('Повний розмір цього фото ще не отримано з іншого пристрою.');
+    failed.current = 0;
+    say('');
+    setQueue({ files: [f], total: 1, old: p });
   };
   const paste = async () => {
     try {
       const items = await navigator.clipboard.read();
       const blobs = await Promise.all(items.flatMap((i) => i.types.filter((t) => t.startsWith('image/')).slice(0, 1).map((t) => i.getType(t))));
       if (!blobs.length) return say('У буфері немає зображення. Скопіюйте саме фото, а не посилання.');
-      await add(blobs);
+      add(blobs);
     } catch {
       say('Браузер не дав прочитати буфер. Збережіть фото й виберіть файл.');
     }
@@ -227,15 +258,19 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
             <div class="a-phe" key={p.n}>
               <img class="a-pic" src={p.t} alt={`Фото ${i + 1}`} />
               {main && (i ? <Link onClick={() => onChange([p, ...value.filter((x) => x !== p)])}>Показувати в списку</Link> : <Chip s={{ text: 'У списку', tone: '' }} />)}
+              <Link label={`Обрізати фото ${i + 1}`} onClick={() => void recrop(p)}>Обрізати</Link>
               <Link label={`Прибрати фото ${i + 1}`} onClick={() => onChange(value.filter((x) => x !== p))}>Прибрати</Link>
             </div>
           ))}
         </div>
       )}
       <div class="a-cs">
-        <label class="a-b a-b2 a-file"><input type="file" accept="image/*" multiple onChange={(e) => { const t = e.currentTarget; void add([...(t.files ?? [])]).then(() => (t.value = '')); }} />Камера або файл</label>
+        <label class="a-b a-b2 a-file"><input type="file" accept="image/*" multiple onChange={(e) => { const t = e.currentTarget; add([...(t.files ?? [])]); t.value = ''; }} />Камера або файл</label>
         <Btn second onClick={() => void paste()}>Вставити скопійоване</Btn>
       </div>
+      {queue && <Crop key={queue.files.length} file={queue.files[0]} rest={queue.files.length - 1}
+        title={queue.total > 1 ? `Фото ${queue.total - queue.files.length + 1} з ${queue.total}` : queue.old ? 'Обрізати фото' : 'Нове фото'} action={queue.old ? 'Зберегти' : 'Додати фото'}
+        onDone={(x) => void take(x)} onRest={() => void takeAll()} onCancel={() => next()} onBad={() => { failed.current += 1; next(); }} />}
       {msg && <p role="status">{msg}</p>}
     </>
   );
