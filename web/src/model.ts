@@ -74,6 +74,13 @@ export interface Again {
   req: boolean;
 }
 
+/** Один із кількох вводів поля: підпис і власне початкове значення. */
+export interface In {
+  id: string;
+  n: string;
+  v: string;
+}
+
 export interface Field {
   id: string;
   n: string;
@@ -94,6 +101,8 @@ export interface Field {
   off?: boolean;
   /** Скільки відраховує таймер, наприклад 5:00. */
   dur?: string;
+  /** Кілька вводів в одному полі. У першого `id` порожній: його значення лежить там само, де значення звичайного поля. */
+  ins?: In[];
   /** Таймер або секундомір можна запустити ще раз окремою спробою. */
   again?: Again;
   /** «Вибір» приймає й власну відповідь. */
@@ -203,6 +212,12 @@ export const showSpan = (x: unknown): string => {
   const [h, m, s] = [Math.floor(t / 36000), Math.floor(t / 600) % 60, Math.floor(t / 10) % 60];
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}${t % 10 ? `,${t % 10}` : ''}`;
 };
+/** Чи може поле мати кілька вводів: таймер має повторні спроби, решта складних полів і так приймає кілька значень. */
+export const canSplit = (f: Field): boolean => (f.k ? f.k === 'n' : !isSpan(f));
+export const inName = (x: In, i: number): string => x.n.trim() || `Ввід ${i + 1}`;
+/** Кожен ввід окремим полем; звичайне поле лишається собою. */
+export const inputs = (f: Field): Field[] => (!f.ins?.length || !canSplit(f) ? [f]
+  : f.ins.map((x, i) => ({ ...f, ins: undefined, id: x.id ? `${f.id}_${x.id}` : f.id, n: [f.n, inName(x, i)].filter(Boolean).join(': '), v: x.v, ...(f.k ? { ty: 1 } : {}) })));
 export const showNum = (x: unknown): string => String(x).replace('.', ',');
 export const isNumber = (s: Section, f: Field): boolean => s.k === 'g' || f.k === 'g' || (!f.k && f.ty === 0);
 
@@ -235,7 +250,7 @@ export function split(s: Section): { v: Section; sub: string }[] {
   const out: { v: Section; sub: string }[] = [];
   const solo = nameless(s);
   for (const x of s.f) {
-    const k = x.k ?? 'f';
+    const k = x.k === 'n' && x.ins?.length ? 'f' : x.k ?? 'f';
     const last = out.at(-1)?.v;
     // Поле з прив'язкою стоїть окремою частиною: так видно, до чого вона належить.
     const own = x.tie ? { tie: x.tie, tid: x.id } : {};
@@ -297,11 +312,13 @@ export function checkTemplate(name: string, b: Body): Problem[] {
         else if (f.k !== 'g' && isNum && lo != null && hi != null && lo > hi) at(`${w}: найменше більше за найбільше`, open);
         if (!f.k && f.ty === 7 && f.dur && !(span(f.dur)! > 0)) at(`${w}: тривалість має бути часом, наприклад 5:00`, open);
         if (f.again && !f.again.off && !f.again.n.trim()) at(`${w}: назвіть текстову область для повторної спроби`, open);
+        const ins = f.ins?.map((x) => x.n.trim()).filter(Boolean) ?? [];
+        if (new Set(ins).size < ins.length) at(`${w}: підписи вводів повторюються`, open);
         if (prefill(s, f) === 1) {
-          const z = num(f.v);
-          if (!f.v.trim()) at(`${w}: немає початкового значення`, open);
-          else if (isNum && Number.isNaN(z)) at(`${w}: початкове значення має бути числом`, open);
-          else if (f.ty === 2 && !list(f.o).includes(f.v)) at(`${w}: початкового значення немає серед варіантів`, open);
+          const all = inputs(f).map((x) => x.v).filter((x) => x.trim());
+          if (!all.length) at(`${w}: немає початкового значення`, open);
+          else if (isNum && all.some((x) => Number.isNaN(num(x)))) at(`${w}: початкове значення має бути числом`, open);
+          else if (f.ty === 2 && all.some((x) => !list(f.o).includes(x))) at(`${w}: початкового значення немає серед варіантів`, open);
         }
       };
       names(s.f, v, 'поле');
@@ -332,6 +349,7 @@ export const checkFields = (name: string, fields: Field[]): Problem[] =>
  * Поля протоколу:
  *   v.<місце>.<секція>.<поле>    значення
  *   row.<місце>.<секція>.<рядок> порядок рядка таблиці, null — вилучений
+ *                                інші вводи того самого поля — у <поле>_<ввід>
  *   try.<місце>.<поле>.<спроба>  порядок повторної спроби; її час і пояснення — у полях <поле>_<спроба> і <поле>_<спроба>_n
  *   rep.<замір>                  порядок заміру в журналі
  *   ref.<місце>.<секція>.<uuid>  порядок матеріалу чи обладнання, якого стосується секція
@@ -379,7 +397,7 @@ export const attempts = (v: Fields, scope: string, f: Field): Attempt[] => {
 };
 export const firstTry = (v: Fields, scope: string, f: Field): Field => (attempts(v, scope, f).length ? { ...f, req: false } : f);
 /** Поле з усіма спробами в порядку показу. */
-export const withTries = (v: Fields, scope: string, f: Field): Field[] => (!f.again ? [f]
+export const withTries = (v: Fields, scope: string, f: Field): Field[] => (!f.again ? inputs(f)
   : [firstTry(v, scope, f), ...attempts(v, scope, f).flatMap((a) => [...(a.why ? [{ ...a.why, n: `${a.time.n}: ${a.why.n}` }] : []), a.time])]);
 export const reps = (f: Fields): string[] => ordered(f, 'rep.');
 export const rowScope = (scope: string, row: string): string => `${scope}:w${row}`;
@@ -510,7 +528,7 @@ export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
   }
   const open = new Set(Object.keys(v).filter((k) => k.startsWith('pre.') && v[k] === true).map((k) => k.slice(4)));
   mixed(b).steps.forEach((st, index) => {
-    if (st.s.some((s) => s.f.some((f) => open.has(f.id)))) out.push({ text: `${st.t}: перевірте заповнене наперед`, index });
+    if (st.s.some((s) => s.f.some((f) => inputs(f).some((x) => open.has(x.id))))) out.push({ text: `${st.t}: перевірте заповнене наперед`, index });
   });
   return out;
 }

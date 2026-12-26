@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.ts';
 import { find, get, live, type Rec } from './store.ts';
 import { card, drawsOf, protoParts, usesOf, localTime, subjectOf, THING, titleOf, typeName } from './domain.ts';
-import { attempts, firstTry, tryKey, whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tiesOf } from './model.ts';
+import { attempts, inputs, inName, firstTry, tryKey, whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tiesOf } from './model.ts';
 import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, REC_ICON, Optional } from './ui.tsx';
 
 export interface Vals {
@@ -171,7 +171,7 @@ function Moment({ f, name, value, onInput }: { f: Field; name: string; value: st
 }
 
 /** `day` — дата без часу. */
-export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope: string; v: Vals; bare?: boolean; day?: boolean }) {
+export function One({ s, f, scope, v, bare, day, say }: { s: Section; f: Field; scope: string; v: Vals; bare?: boolean; day?: boolean; /** Видимий підпис замість назви; порожній — без підпису. */ say?: string }) {
   const k = key(scope, s, f.id);
   const x = v.f[k];
   const put = (y: any) => {
@@ -203,11 +203,26 @@ export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope
             : <RecPick label={name} kind={refKind(f)!} f={v.f} value={x ?? ''} onPick={put} />;
   return (
     <div class="n-f" data-own={day ? 'yes' : undefined} data-wide={!bare && isRef(f) ? 'yes' : undefined}>
-      {label && <span class="x-l">{label}{!f.req && f.n && <Optional />}</span>}
+      {say != null ? say && <span class="x-l">{say}</span> : label && <span class="x-l">{label}{!f.req && f.n && <Optional />}</span>}
       {input}
       {bad ? <small class="n-e">Введіть число</small> : lim && !(s.k === 'g' && s.sty === 1) && <small class={off ? 'n-e' : ''}>{off ? 'Поза допуском: ' : s.k === 'g' ? 'Ціль ' : 'Допустимо '}{lim}</small>}
       {isSpan(f) && Number.isNaN(span(x)) && <small class="n-e">Введіть час, наприклад 5:00 або 1:05:00</small>}
       {v.f[`pre.${f.id}`] === true && <small>{prefill(s, f) === 2 ? 'З попереднього протоколу, перевірте' : 'З шаблону, перевірте'}</small>}
+    </div>
+  );
+}
+
+/** Поле: один ввід або кілька під спільною назвою. */
+export function Inputs(p: { s: Section; f: Field; scope: string; v: Vals; bare?: boolean; day?: boolean }) {
+  const { s, f } = p;
+  const all = inputs(f);
+  if (all.length < 2) return <One {...p} f={all[0]} />;
+  const label = [f.n, isNumber(s, f) && f.u].filter(Boolean).join(', ');
+  const named = f.ins!.some((x) => x.n.trim());
+  return (
+    <div class="n-f x-in" role="group" aria-label={label || s.t} data-wide={!p.bare && isRef(f) ? 'yes' : undefined}>
+      {label && <span class="x-l">{label}{!f.req && f.n && <Optional />}</span>}
+      <div data-n={f.k || isRef(f) || f.ty === 2 || f.ty === 4 ? 'wide' : f.ty === 0 ? 'num' : undefined}>{all.map((x, i) => <One key={x.id} {...p} f={x} say={named ? inName(f.ins![i], i) : ''} />)}</div>
     </div>
   );
 }
@@ -321,7 +336,7 @@ function Input({ p, v }: { p: Place; v: Vals }) {
   if (s.k === 'p') return <div class="x-part">{label}<Photos value={(v.f[k('ph')] as Photo[]) ?? []} onChange={(x) => v.set(k('ph'), x)} /></div>;
   if (s.k === 'd') return <div class="x-part">{label}<Choice f={s} name={name} value={String(v.f[k('d')] ?? '')} onPick={(x) => v.set(k('d'), x)} /></div>;
   if (s.k === 'n') return <div class="x-part n-f">{label}<textarea rows={3} aria-label={name} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>;
-  return <div class="x-fs" data-n="1">{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : f.again ? <Tries key={f.id} s={s} f={f} scope={scope} v={v} /> : <One key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>;
+  return <div class="x-fs" data-n="1">{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : f.again ? <Tries key={f.id} s={s} f={f} scope={scope} v={v} /> : <Inputs key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>;
 }
 
 /** Секція з усіма її частинами. */

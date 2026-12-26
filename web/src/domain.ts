@@ -2,7 +2,7 @@
 import { all, every, find, get, live, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -185,11 +185,15 @@ export const ownKey = (x: Field): string => key('0', OWN, x.id);
 /** Поля запису за його шаблоном; прибрані з шаблону видно, доки вони заповнені. */
 export const ownFields = (f: Fields): Field[] => {
   const t = f.tpl ? find(f.tpl) : null;
-  if (t) return cardFields(t.f).filter((x) => !x.off || filled(f[ownKey(x)]));
+  if (t) return cardFields(t.f).filter((x) => !x.off || inputs(x).some((y) => filled(f[ownKey(y)])));
   // Шаблон ще не отримано з іншого пристрою.
   return [...new Map(Object.values(STD_FIELDS).flat().map((x) => [x.id, x])).values()].filter((x) => filled(f[x.id]));
 };
-export const ownShow = (f: Fields, x: Field): string => (x.ty === 4 && filled(f[ownKey(x)]) ? date(f[ownKey(x)]) : show(OWN, x, f[ownKey(x)]));
+const ownOne = (f: Fields, x: Field): string => (x.ty === 4 && filled(f[ownKey(x)]) ? date(f[ownKey(x)]) : show(OWN, x, f[ownKey(x)]));
+
+/** Значення поля запису; кілька вводів — через крапку з комою, з підписами, якщо їх задано. */
+export const ownShow = (f: Fields, x: Field): string => (x.ins?.length
+  ? inputs(x).map((y, i) => [x.ins![i]?.n.trim(), ownOne(f, y)]).filter(([, v]) => v).map((a) => a.filter(Boolean).join(': ')).join('; ') : ownOne(f, x));
 
 // ---- короткий опис запису для списків і вибору
 
@@ -325,7 +329,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
     const who = part ? find(part) : null;
     const gap = p.pick ? `${typeName(s.who)} не вибрано` : p.gap ? 'Такого виробу в складі немає, розділ пропущено' : undefined;
     const at = s.k === 't' ? rows(f, scope, s).map((r) => rowScope(scope, r)) : [scope];
-    const refs = at.flatMap((sc) => s.f.filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
+    const refs = at.flatMap((sc) => s.f.flatMap(inputs).filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
     const base = {
       id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, index: p.index, part: part ?? '', who: s.who, with: p.with ?? [], ties: gap ? [] : tiesOf(f, scope, s), refs, cols: 1, gap,
       title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), p.with && `${typeName(s.who)} ${p.with.map((id) => find(id)).map((r) => (r ? titleOf(r) : 'ще не отримано')).join(', ')}`, gap && typeName(s.who), p.title].filter(Boolean).join(': '),

@@ -8,8 +8,8 @@ import {
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
-import { cardFields, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
-import { One } from './fill.tsx';
+import { cardFields, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
+import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
@@ -509,11 +509,11 @@ const shown = (f: Fields, k: 'url' | 'photos'): boolean => filled(f[k]) || !((f.
 /** Поля запису за шаблоном. `tpl` — шаблон, який саме редагують. */
 export const ThingFields = ({ f, set, tpl, bare }: { /** Без назви: у виробу її немає. */ bare?: boolean; f: Fields; set: (k: string, v: any) => void; tpl?: Fields }) => (
   <>{!bare && <Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />}
-    {(tpl ? cardFields(tpl).filter((x) => !x.off) : ownFields(f)).map((x) => <One key={x.id} s={OWN} f={x} scope="0" v={{ f, set }} bare day />)}</>
+    {(tpl ? cardFields(tpl).filter((x) => !x.off) : ownFields(f)).map((x) => <Inputs key={x.id} s={OWN} f={x} scope="0" v={{ f, set }} bare day />)}</>
 );
 /** Початкові значення полів шаблону. */
 export const ownStart = (t: Rec | null): Fields =>
-  Object.fromEntries((t ? cardFields(t.f) : []).filter((x) => !x.off && prefill(OWN, x) === 1).map((x) => [ownKey(x), isNumber(OWN, x) ? num(x.v) : x.v]));
+  Object.fromEntries((t ? cardFields(t.f) : []).flatMap(inputs).filter((x) => !x.off && prefill(OWN, x) === 1 && filled(x.v)).map((x) => [ownKey(x), isNumber(OWN, x) ? num(x.v) : x.v]));
 
 /** Змінює шаблон запису; введене лишається, порожні поля отримують початкові значення. */
 const applyTpl = (set: (k: string, v: any) => void, f: Fields, t: string): void => {
@@ -522,7 +522,7 @@ const applyTpl = (set: (k: string, v: any) => void, f: Fields, t: string): void 
 };
 /** Чому поля шаблону не дають зберегти запис. */
 const fieldGap = (f: Fields): string => {
-  const own = ownFields(f).filter((x) => !x.off);
+  const own = ownFields(f).filter((x) => !x.off).flatMap(inputs);
   const lack = own.filter((x) => x.req && !filled(f[ownKey(x)]));
   const wrong = own.find((x) => isNumber(OWN, x) && filled(f[ownKey(x)]) && Number.isNaN(num(f[ownKey(x)])));
   return lack.length ? `Заповніть: ${lack.map((x) => x.n).join(', ')}.` : wrong ? `${wrong.n}: введіть число.` : '';

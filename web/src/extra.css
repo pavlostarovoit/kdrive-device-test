@@ -179,3 +179,7 @@ body,.a{background:#fff}
 .b-sb{display:flex;flex-direction:column;gap:16px;padding-left:12px;border-left:2px solid #DFDFDF}
 .x-tries .n-f{gap:8px;width:100%}
 .a .x-opt{font-size:inherit;line-height:inherit;font-weight:400;color:#666}.a h2>.x-opt{font-size:var(--f)}
+/* кілька вводів в одному полі */
+.x-in{gap:8px}.x-in>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;align-items:start}
+.x-in>div[data-n=num]{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.x-in>div[data-n=wide]{grid-template-columns:minmax(0,1fr)}
+.a .x-in>div .x-l{font-weight:400;color:#545454}.x-in .n-f{gap:4px;min-width:0}

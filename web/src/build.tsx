@@ -1,10 +1,10 @@
 /** Шаблони протоколів: сторінка шаблону й конструктор із переглядом праворуч. */
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { find, get, live, save as put0, useStore, type Rec } from './store.ts';
 import { card, links, SUBJECT, subjectKind, THING, titleOf, typeName, typeOpts as allTypes, workName, works } from './domain.ts';
 import {
-  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, tieIds, AGAIN, isSpan, type Again, isKind, THINGS, KINDS, type Kind, WHO, whoThing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
+  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, tieIds, AGAIN, isSpan, canSplit, inName, type In, type Again, isKind, THINGS, KINDS, type Kind, WHO, whoThing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
 import { Ask, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, ICONS, REC_ICON, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, Optional, useForm, go } from './ui.tsx';
@@ -82,6 +82,20 @@ function Fold({ icon, name, value, children }: { icon: string; name: string; val
   );
 }
 
+/** Вводи поля: підписи необов'язкові, менше двох не буває. */
+function Ins({ x, edit }: { x: Field; edit: (fn: (y: Field) => void) => void }) {
+  const all = x.ins!;
+  return (
+    <div class="b-sb n-f"><span>Підписи вводів<Optional /></span>
+      {all.map((y, i) => (
+        <div class="b-op" key={y.id}><input type="text" autocomplete="off" aria-label={`Підпис: ввід ${i + 1}`} placeholder={`Ввід ${i + 1}`} value={y.n} onInput={(e) => { const n = e.currentTarget.value; edit((z) => { z.ins![i].n = n; }); }} />
+          {all.length > 2 && <Ib name={`Видалити ввід ${i + 1}`} onClick={() => edit((z) => { z.ins!.splice(i, 1); })}>✕</Ib>}</div>
+      ))}
+      <Link onClick={() => edit((z) => { z.ins!.push({ id: sid(), n: '', v: '' }); })}>+ Ввід</Link>
+    </div>
+  );
+}
+
 /** Варіанти відповіді: кожен окремим рядком, тому кома в тексті дозволена. */
 function Options({ value, onInput }: { value: string; onInput: (v: string) => void }) {
   const [a, set] = useState(() => (list(value).length ? list(value) : ['', '']));
@@ -138,6 +152,7 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
   const isNum = isNumber(s, x);
   const goal = x.k === 'g';
   const pre = prefill(s, x);
+  const start = x.ins ? x.ins.map((y) => y.v).filter(Boolean).join('; ') : x.v;
   // Запис не має попереднього протоколу, з якого можна взяти значення.
   const can = prefills(s, x).filter((i) => s.id !== OWN.id || i < 2);
   const groups = TYPE_GROUPS.map(([label, ids]) => [label, ids.filter((v) => (v in KIND ? s.k === 'm' || (s.id === OWN.id && v === 'n') : +v < types.length)).map((v) => ({ v, name: v in KIND ? KIND[v as FieldKind] : types[+v], icon: ICON[v] }))] as const).filter(([, a]) => a.length);
@@ -149,7 +164,7 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
   const unit = isNum && x.u ? `, ${x.u}` : '';
   const typeName_ = `${x.k ? KIND[x.k] : types[x.ty]}${unit}`;
   const tied = x.tie ? (tieIds(x.tie).length ? tieIds(x.tie).map((id) => titleOf(find(id) ?? NO)).join(', ') : x.tie.k ? THING[x.tie.k].one.toLowerCase() : 'будь-який запис') : '';
-  const sum = [x.k === 't' && cols.map((c) => c.n).join(', '), choice && [...list(x.o), ...(x.any ? ['інше'] : [])].join(', '), x.k === 'd' && 'визначає стан', x.again && 'повторні спроби', !x.req && x.k !== 'r' && 'необов\'язкове', ['', x.v && x.k !== 'r' ? `заповнено: ${x.v}` : 'заповнено з шаблону', 'з попереднього', 'теперішній час'][pre], tied && `прив'язка: ${tied}`].filter(Boolean).join(', ');
+  const sum = [x.k === 't' && cols.map((c) => c.n).join(', '), choice && [...list(x.o), ...(x.any ? ['інше'] : [])].join(', '), x.k === 'd' && 'визначає стан', x.again && 'повторні спроби', x.ins && `вводів: ${x.ins.length}${x.ins.some((y) => y.n.trim()) ? ` (${x.ins.map(inName).join(', ')})` : ''}`, !x.req && x.k !== 'r' && 'необов\'язкове', ['', start && x.k !== 'r' ? `заповнено: ${start}` : 'заповнено з шаблону', 'з попереднього', 'теперішній час'][pre], tied && `прив'язка: ${tied}`].filter(Boolean).join(', ');
   const pick = (v: string) => {
     setKinds(false);
     if (v !== type) retype(v);
@@ -169,6 +184,8 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
       z.ty = +v;
       if (v === '2') z.any ??= true;
     }
+    z.ins?.forEach((y) => { y.v = ''; });
+    if (!canSplit(z)) delete z.ins;
     z.p = isMoment(z) && prefills(s, z).includes(3) ? 3 : prefill(s, z);
   });
   return (
@@ -184,6 +201,8 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
           {choice && <label class="b-ck"><input type="checkbox" checked={!!x.any} onChange={() => edit((y) => { y.any = !y.any; })} /><span>Показувати «Інше» для своєї відповіді</span></label>}
           {choice && s.k === 'm' && <label class="b-ck"><input type="checkbox" checked={x.k === 'd'} onChange={() => edit((y) => { if (y.k) { delete y.k; y.ty = 2; } else { y.k = 'd'; y.p = 0; y.v = ''; if (!list(y.o).length) y.o = 'Придатний\nБрак\n'; } })} /><span>Відповідь визначає стан виробу</span></label>}
           {x.k === 'r' && <Text area name="Текст, який побачать у протоколі" value={x.v} onInput={put('v')} />}
+          {s !== COLUMN && canSplit(x) && <label class="b-ck"><input type="checkbox" checked={!!x.ins} onChange={() => edit((y) => { if (y.ins) { y.v = y.ins[0].v; delete y.ins; } else { y.ins = [{ id: '', n: '', v: y.v }, { id: sid(), n: '', v: '' }]; } })} /><span>Кілька вводів в одному полі</span></label>}
+          {s !== COLUMN && x.ins && <Ins x={x} edit={edit} />}
           {!x.k && x.ty === 7 && <Text name="Тривалість, хв:с (можна змінити в протоколі)" value={x.dur ?? ''} onInput={put('dur')} />}
           {s !== COLUMN && isSpan(x) && <label class="b-ck"><input type="checkbox" checked={!!x.again} onChange={() => edit((y) => { if (y.again) delete y.again; else y.again = { ...AGAIN }; })} /><span>Дозволити повторні спроби в протоколі</span></label>}
           {s !== COLUMN && isSpan(x) && x.again && (
@@ -205,11 +224,18 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
           )}
           {x.k !== 'r' && <label class="b-ck"><input type="checkbox" checked={x.req} onChange={() => edit((y) => { y.req = !x.req; })} /><span>Обов'язкове</span></label>}
           {can.length > 1 && (
-            <Fold icon={ACT.edit} name="Початкове значення" value={pre === 1 && x.v ? x.v : PREFILL[pre]}>
+            <Fold icon={ACT.edit} name="Початкове значення" value={pre === 1 && start ? start : PREFILL[pre]}>
               <Chips label="Початкове значення" value={String(pre)} opts={can.map((i) => ({ v: String(i), name: PREFILL[i] }))} onPick={(v) => edit((y) => { y.p = +v; })} />
               {pre === 3 && <small>Запишеться, щойно відкриють крок із цим полем. Значення можна змінити.</small>}
-              {pre === 1 && (x.ty < 2 ? <input type="text" autocomplete="off" aria-label="Значення" placeholder="Значення" value={x.v} onInput={(e) => put('v')(e.currentTarget.value)} />
-                : <Chips label="Значення" value={x.v} opts={(x.ty === 3 ? ['Так', 'Ні'] : list(x.o)).map((o) => ({ v: o, name: o }))} onPick={put('v')} />)}
+              {pre === 1 && (x.ins ?? [{ id: '', n: '', v: x.v }]).map((y: In, i) => {
+                const name = x.ins ? inName(y, i) : 'Значення';
+                const to = (v: string) => edit((z) => { if (z.ins) z.ins[i].v = v; else z.v = v; });
+                return (
+                  <Fragment key={y.id}>{x.ins && <span class="b-sub">{name}</span>}
+                    {x.ty < 2 ? <input type="text" autocomplete="off" aria-label={x.ins ? `Значення: ${name}` : name} placeholder="Значення" value={y.v} onInput={(e) => to(e.currentTarget.value)} />
+                      : <Chips label={x.ins ? `Значення: ${name}` : name} value={y.v} opts={(x.ty === 3 ? ['Так', 'Ні'] : list(x.o)).map((o) => ({ v: o, name: o }))} onPick={to} />}</Fragment>
+                );
+              })}
             </Fold>
           )}
           {s.k === 'm' && (

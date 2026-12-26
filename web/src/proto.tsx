@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
-import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Fields, type Thing } from './model.ts';
+import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Fields, type Thing, inputs } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
@@ -22,10 +22,10 @@ export function fromTemplate(t: Rec, item: string): Fields {
     if (body.look === 2 && i > 0 && body.steps.length > 1) return; // повторні заміри завжди порожні
     for (const s of st.s) {
       if (s.who && s.who !== type) continue;
-      for (const f of s.f) {
+      for (const f of s.f.flatMap(inputs)) {
         if (f.k) continue;
         const w = prefill(s, f);
-        const v = w === 1 ? (f.ty === 0 ? Number(f.v.replace(',', '.')) : f.v) : w === 2 ? prev?.f[key('0', s, f.id)] : null;
+        const v = w === 1 ? (f.ty === 0 && f.v.trim() ? Number(f.v.replace(',', '.')) : f.v) : w === 2 ? prev?.f[key('0', s, f.id)] : null;
         if (!filled(v)) continue;
         out[key('0', s, f.id)] = v;
         out[`pre.${f.id}`] = true;
@@ -138,7 +138,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   const item = subjectOf(f);
   const last = at === pages.length - 1;
   const steps = mixed(body).steps.filter((_, i) => pageOf(i) === at);
-  const pre = steps.flatMap((s) => s.s.flatMap((x) => x.f)).filter((x) => f[`pre.${x.id}`] === true);
+  const pre = steps.flatMap((s) => s.s.flatMap((x) => x.f.flatMap(inputs))).filter((x) => f[`pre.${x.id}`] === true);
   const finish = async () => {
     if (left.length || !item) {
       setShow(true);
