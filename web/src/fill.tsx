@@ -208,8 +208,8 @@ const Goal = ({ s, f, scope, v }: { s: Section; f: Field; scope: string; v: Vals
   </div>
 );
 
-/** Вибір креслень, матеріалів чи обладнання, для кожного з яких секція повторюється. */
-function RefPick({ p, v }: { p: Place; v: Vals }) {
+/** Секція про вибрані записи: біля кожного запису стоять його поля. */
+function RefPick({ p, own, v }: { p: Place; own: Place[]; v: Vals }) {
   const [open, set] = useState(false);
   const { section: s, scope, pick = [] } = p;
   const kind = whoThing(s.who)!;
@@ -225,7 +225,7 @@ function RefPick({ p, v }: { p: Place; v: Vals }) {
       <div class="a-box a-pad">
         {pick.map((id) => {
           const r = find(id);
-          return <div class="x-pick" key={id}>{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}{!s.lock && <Link label={`${s.t}: прибрати ${r ? titleOf(r) : 'запис'}`} onClick={() => v.set(k(id), null)}>Прибрати</Link>}</div>;
+          return <div class="x-tied" key={id}><div class="x-pick">{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}{!s.lock && <Link label={`${s.t}: прибрати ${r ? titleOf(r) : 'запис'}`} onClick={() => v.set(k(id), null)}>Прибрати</Link>}</div><div class="x-tf">{own.filter((x) => x.part === id).map((x, i) => <Part key={`${x.section.id}${i}`} p={x} v={v} />)}</div></div>;
         })}
         {!pick.length && !open && <p>Виберіть, {THING[kind].which} стосується розділ. Можна кілька.</p>}
         {(open || !pick.length) && <Ready from={near} label={s.t} onPick={add} />}
@@ -240,7 +240,7 @@ function RefPick({ p, v }: { p: Place; v: Vals }) {
 function Part({ p, v }: { p: Place; v: Vals }) {
   const { section: s, scope, sub } = p;
   if (!s.tie) return <Input p={p} v={v} />;
-  return <div class="x-tied"><Input p={p} v={v} /><TieRow s={s} scope={scope} v={v} name={sub || s.f[0]?.n || s.t} /></div>;
+  return <div class="x-tied"><div class="x-tf"><Input p={p} v={v} /></div><TieRow s={s} scope={scope} v={v} name={sub || s.f[0]?.n || s.t} /></div>;
 }
 function Input({ p, v }: { p: Place; v: Vals }) {
   const { section: s, scope, sub } = p;
@@ -271,7 +271,7 @@ function Input({ p, v }: { p: Place; v: Vals }) {
 /** Секція з усіма її частинами. */
 export function SectionFill({ ps, v }: { ps: Place[]; v: Vals }) {
   const { section: s, part, gap, pick, title } = ps[0];
-  if (pick) return <RefPick p={ps[0]} v={v} />;
+  if (pick) return <RefPick p={ps[0]} own={ps.slice(1)} v={v} />;
   const who = part ? find(part) : null;
   return (
     <section class="a-sec">

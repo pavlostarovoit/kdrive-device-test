@@ -226,11 +226,13 @@ export function split(s: Section): { v: Section; sub: string }[] {
   }
   return out;
 }
-/** Сусідні частини однієї секції разом. */
-export const grouped = <T extends { gid: string }>(a: T[]): T[][] => {
+/** Сусідні частини однієї секції разом; секція з вибраними записами теж одна. */
+export const grouped = <T extends { gid: string; host?: string }>(a: T[]): T[][] => {
+  const at = (x: T) => x.host ?? x.gid;
   const out: T[][] = [];
   for (const x of a) {
-    if (out.at(-1)?.[0].gid === x.gid) out.at(-1)!.push(x);
+    const last = out.at(-1)?.[0];
+    if (last && at(last) === at(x)) out.at(-1)!.push(x);
     else out.push([x]);
   }
   return out;
@@ -345,6 +347,8 @@ export const partOf = (scope: string): string => /(?:^|:)c([0-9a-f-]{36})/.exec(
 export interface Place {
   /** Частини однієї секції мають той самий ключ. */
   gid: string;
+  /** Ключ місця вибору, до якого належать поля вибраного запису. */
+  host?: string;
   /** Назва секції та, якщо частина має власну, назва поля. */
   title: string;
   sub: string;
@@ -377,8 +381,9 @@ export function places(b: Body, f: Fields, type: string, parts: { id: string; ty
       }
       if (isPicked(s)) {
         const own = refs(f, base || '0', s);
-        out.push({ gid: `pick.${base}.${s.id}`, title: s.t, sub: '', step: st, index, section: s, scope: base || '0', rep, gap: true, pick: own });
-        for (const id of own) put(st, index, s, [base, `c${id}`].filter(Boolean).join(':'), rep, { part: id });
+        const host = `pick.${base}.${s.id}`;
+        out.push({ gid: host, title: s.t, sub: '', step: st, index, section: s, scope: base || '0', rep, gap: true, pick: own });
+        for (const id of own) put(st, index, s, [base, `c${id}`].filter(Boolean).join(':'), rep, { part: id, host });
         continue;
       }
       const own = parts.filter((p) => p.type === s.who);

@@ -1,12 +1,12 @@
 /** Шаблони протоколів: сторінка шаблону й конструктор із переглядом праворуч. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { find, get, live, save as put0, useStore, type Rec } from './store.ts';
 import { card, links, SUBJECT, subjectKind, THING, titleOf, typeName, types, workName, works } from './domain.ts';
 import {
   blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, isThing, THINGS, KINDS, type Kind, WHO, whoThing, type Thing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
-import { CardText, Thumb, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
+import { Ask, CardText, Thumb, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
 import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
 import { RecPick, SectionFill, Steps } from './fill.tsx';
 import { Sheet } from './sheet.tsx';
@@ -92,11 +92,11 @@ const COLUMN: Section = { id: 'column', k: 't', t: '', sty: 0, o: '', who: '', f
 /** Поле в списку: рядок із назвою, після натискання — налаштування. У секції протоколу поле може бути й таблицею, фото чи рішенням. */
 function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, onDel, types = FIELD_TYPES, links_ = {} }: {
   s: Section; x: Field; first: boolean; last: boolean; open: boolean; onOpen: () => void; types?: string[]; /** Поля шаблону: з його прив'язок вибирають насамперед. */ links_?: Fields;
-  edit: (fn: (y: Field) => void, key?: string) => void; onMove: (n: number) => void; onCopy: () => void; onDel: () => void;
+  edit: (fn: (y: Field) => void) => void; onMove: (n: number) => void; onCopy: () => void; onDel: () => void;
 }) {
   const [col, setCol] = useState('');
   const word = s === COLUMN ? 'стовпець' : 'поле';
-  const put = (k: keyof Field) => (v: string) => edit((y) => { (y as any)[k] = v; }, `${x.id}.${k}`);
+  const put = (k: keyof Field) => (v: string) => edit((y) => { (y as any)[k] = v; });
   const isNum = isNumber(s, x);
   const goal = x.k === 'g';
   const pre = prefill(s, x);
@@ -144,7 +144,7 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
             <div class="n-f"><span>Стовпці</span>
               <div class="b-fl">{cols.map((c, n) => (
                 <FieldEditor key={c.id} s={COLUMN} x={c} first={!n} last={n === cols.length - 1} open={col === c.id} onOpen={() => setCol(col === c.id ? '' : c.id)}
-                  edit={(fn, k) => edit((y) => fn(y.f![n]), k)} onMove={(d) => edit((y) => move(y.f!, n, d))} onDel={() => edit((y) => y.f!.splice(n, 1))}
+                  edit={(fn) => edit((y) => fn(y.f![n]))} onMove={(d) => edit((y) => move(y.f!, n, d))} onDel={() => edit((y) => y.f!.splice(n, 1))}
                   onCopy={() => { const z = { ...c, id: sid(), n: `${c.n}, копія` }; edit((y) => y.f!.splice(n + 1, 0, z)); setCol(z.id); }} />
               ))}</div>
               <Link onClick={() => { const c = field(`Стовпець ${cols.length + 1}`); edit((y) => { y.f = [...(y.f ?? []), c]; }); setCol(c.id); }}>+ Стовпець</Link>
@@ -263,25 +263,20 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
   const [view, setView] = useState('0');
   const [min, setMin] = useState(false);
   const [bad, setBad] = useState<Problem[]>([]);
-  const past = useRef<{ list: Body[]; key: string }>({ list: [], key: '' });
+  /** Що просять підтвердити: видалення кроку чи секції з полями або заміну кроків. */
+  const [ask, setAsk] = useState('');
   const si = Math.min(at, b.steps.length - 1);
   const st = b.steps[si];
 
-  // Послідовне введення в одне поле — одна зміна для скасування.
-  const edit = (fn: (x: Body) => void, key = '') => {
-    const p = past.current;
-    if (!key || key !== p.key) p.list = [...p.list.slice(-49), b];
-    p.key = key;
+  const edit = (fn: (x: Body) => void) => {
     const next = structuredClone(b);
     fn(next);
+    setAsk('');
     set('body', next);
   };
-  const undo = () => {
-    const last = past.current.list.pop();
-    past.current.key = '';
-    if (last) set('body', last);
-  };
-  const inStep = (fn: (s: Section[]) => void, key = '') => edit((x) => fn(x.steps[si].s), key);
+  const inStep = (fn: (s: Section[]) => void) => edit((x) => fn(x.steps[si].s));
+  const dropStep = () => { edit((x) => x.steps.splice(si, 1)); toStep(Math.max(0, si - 1)); };
+  const takeSteps = (t: Rec) => { edit((x) => { x.steps = structuredClone(mixed(t.f.body as Body).steps); }); toStep(0); setTab(2); };
   const save = async () => {
     const p = [...(f.kind ? [] : [{ text: 'Не вибрано тип робіт' }]), ...checkTemplate(f.name ?? '', b)];
     setBad(p);
@@ -291,6 +286,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
   const toStep = (i: number) => {
     setAt(i);
     setOpen('');
+    setAsk('');
   };
   const tabs = ['Основа', 'Вигляд', 'Кроки й поля', 'Перегляд'];
   const isItem = subjectKind(f.type) === 'item';
@@ -306,7 +302,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         <div class="n-f"><span>Про що протокол</span><Chips label="Про що протокол" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, ...THINGS.map((e) => ({ v: WHO[e], name: THING[e].one }))]} onPick={(v) => set('type', v)} /></div>
       </section>
       <LinkBox items f={f} set={set} note="Новий протокол за цим шаблоном одразу матиме ці прив'язки." />
-      {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює кроки й поля. Попередні повертає «Скасувати зміну».</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => { edit((x) => { x.steps = structuredClone(mixed(t.f.body as Body).steps); }); toStep(0); setTab(2); }}>{t.f.name}</Btn>)}</div></section>}
+      {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює всі кроки й поля цього шаблону.</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => (b.steps.some((x) => x.s.length) ? setAsk(t.id) : takeSteps(t))}>{t.f.name}</Btn>)}</div>{others.filter((t) => t.id === ask).map((t) => <Ask key={t.id} text={`Замінити всі кроки й поля на кроки шаблону «${t.f.name}»? Повернути їх не можна.`} yes="Замінити" onYes={() => takeSteps(t)} onNo={() => setAsk('')} />)}</section>}
     </>
   ) : tab === 1 ? (
     <>
@@ -319,15 +315,17 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
       <section class="b-c">
         <Steps names={b.steps.map((s) => s.t)} at={si} onPick={toStep} />
         <Link onClick={() => { edit((x) => x.steps.push(newStep(`Крок ${b.steps.length + 1}`, []))); toStep(b.steps.length); }}>+ Крок</Link>
-        <div class="b-r"><input class="b-in" type="text" autocomplete="off" aria-label="Назва кроку" placeholder="Назва кроку" value={st.t} onInput={(e) => { const v = e.currentTarget.value; edit((x) => { x.steps[si].t = v; }, st.id); }} />
-          <Ib name="Крок раніше" off={!si} onClick={() => { edit((x) => move(x.steps, si, -1)); toStep(si - 1); }}>←</Ib><Ib name="Крок пізніше" off={si === b.steps.length - 1} onClick={() => { edit((x) => move(x.steps, si, 1)); toStep(si + 1); }}>→</Ib><Ib name="Видалити крок" off={b.steps.length < 2} onClick={() => { edit((x) => x.steps.splice(si, 1)); toStep(Math.max(0, si - 1)); }}>✕</Ib></div>
+        <div class="b-r"><input class="b-in" type="text" autocomplete="off" aria-label="Назва кроку" placeholder="Назва кроку" value={st.t} onInput={(e) => { const v = e.currentTarget.value; edit((x) => { x.steps[si].t = v; }); }} />
+          <Ib name="Крок раніше" off={!si} onClick={() => { edit((x) => move(x.steps, si, -1)); toStep(si - 1); }}>←</Ib><Ib name="Крок пізніше" off={si === b.steps.length - 1} onClick={() => { edit((x) => move(x.steps, si, 1)); toStep(si + 1); }}>→</Ib><Ib name="Видалити крок" off={b.steps.length < 2} onClick={() => (st.s.some((x) => x.f.length) ? setAsk(st.id) : dropStep())}>✕</Ib></div>
+        {ask === st.id && <Ask text={`Видалити «${st.t || 'Без назви'}» з усіма секціями й полями? Повернути їх не можна.`} yes="Видалити крок" onYes={dropStep} onNo={() => setAsk('')} />}
       </section>
       {st.s.map((s, j) => {
         const near = [...new Set([...((get('type', f.type ?? '')?.f.kids ?? []) as string[]), ...(s.who ? [s.who] : []), ...(open === `who${s.id}` || !f.type ? typeOpts.map((t) => t.v) : [])])].filter((t) => t !== f.type && get('type', t) && (isItem || t === s.who));
         return (
           <section class="b-c" key={s.id}>
-            <div class="b-r b-hd"><input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }, s.id); }} />
-              <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Видалити секцію" onClick={() => inStep((y) => y.splice(j, 1))}>✕</Ib></div>
+            <div class="b-r b-hd"><input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }); }} />
+              <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Видалити секцію" onClick={() => (s.f.length ? setAsk(s.id) : inStep((y) => y.splice(j, 1)))}>✕</Ib></div>
+            {ask === s.id && <Ask text={`Видалити «${s.t || 'Без назви'}» з усіма полями? Повернути їх не можна.`} yes="Видалити секцію" onYes={() => inStep((y) => y.splice(j, 1))} onNo={() => setAsk('')} />}
             <div class="n-f"><span>Чого стосується</span>
               <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...KINDS.map((e) => WHO[e]).filter((t) => t !== f.type).map((t) => ({ v: t, name: t === WHO.item ? 'Вибраний виріб' : typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; delete y[j].pre; delete y[j].lock; })} />
               {!!f.type && isItem && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший складник</Link>}
@@ -335,7 +333,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
             {isPicked(s) && s.who !== f.type && <Presets s={s} f={f} edit={(fn) => inStep((y) => fn(y[j]))} />}
             {s.f.length > 0 && <div class="b-fl">{s.f.map((x, n) => (
               <FieldEditor key={x.id} s={s} x={x} links_={{ ...f, body: undefined }} first={!n} last={n === s.f.length - 1} open={open === x.id} onOpen={() => setOpen(open === x.id ? '' : x.id)}
-                edit={(fn, k) => inStep((y) => fn(y[j].f[n]), k)} onMove={(d) => inStep((y) => move(y[j].f, n, d))} onDel={() => inStep((y) => y[j].f.splice(n, 1))}
+                edit={(fn) => inStep((y) => fn(y[j].f[n]))} onMove={(d) => inStep((y) => move(y[j].f, n, d))} onDel={() => inStep((y) => y[j].f.splice(n, 1))}
                 onCopy={() => { const c = copyField(x); inStep((y) => y[j].f.splice(n + 1, 0, c)); setOpen(c.id); }} />
             ))}</div>}
             <Link label={`+ Поле: ${s.t}`} onClick={() => { const x = field(`Поле ${s.f.length + 1}`, 1); inStep((y) => y[j].f.push(x)); setOpen(x.id); }}>+ Поле</Link>
@@ -364,7 +362,6 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         </div></div>
       </div>
       <Bar form={form} go={form.auto ? 'Зберегти шаблон' : 'Зберегти редакцію'} onSave={() => void save()} onQuit={() => { if (!form.auto) form.drop(); back('/settings/tpls'); }} />
-      {past.current.list.length > 0 && <div class="x-undo"><Link onClick={undo}>Скасувати зміну</Link></div>}
     </div>
   );
 }
