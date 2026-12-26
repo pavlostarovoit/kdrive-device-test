@@ -46,10 +46,14 @@ export interface Section {
   sty: number;
   /** Варіанти рішення через кому. */
   o: string;
-  /** Тип складника, якого стосується секція; порожньо — виріб загалом. */
+  /** Чого стосується секція: тип складника, LOT чи TOOL; порожньо — виріб загалом. */
   who: string;
   f: Field[];
 }
+/** Секція про матеріал або обладнання: конкретні записи вибирають у протоколі. */
+export const LOT = '@lot';
+export const TOOL = '@tool';
+export const isPicked = (s: Section): boolean => s.who === LOT || s.who === TOOL;
 export interface Step {
   id: string;
   t: string;
@@ -138,10 +142,11 @@ export function checkTemplate(name: string, b: Body): Problem[] {
  *   v.<місце>.<секція>.<поле>    значення
  *   row.<місце>.<секція>.<рядок> порядок рядка таблиці, null — вилучений
  *   rep.<замір>                  порядок заміру в журналі
+ *   ref.<місце>.<секція>.<uuid>  порядок матеріалу чи обладнання, якого стосується секція
  *   link.<uuid>                  прив'язаний матеріал або обладнання ('lot' | 'tool')
  *   pre.<поле>                   true — заповнене наперед ще не перевірено
  *   parts                        склад виробу, зафіксований під час заповнення
- * Місце: 0, c<uuid складника>, r<замір>, через двокрапку w<рядок>.
+ * Місце: 0, c<uuid складника, матеріалу чи обладнання>, r<замір>, через двокрапку w<рядок>.
  */
 export const key = (scope: string, s: Section, f: string): string => `v.${scope}.${s.id}.${f}`;
 
@@ -149,6 +154,7 @@ const ordered = (f: Fields, prefix: string): string[] =>
   Object.keys(f).filter((k) => k.startsWith(prefix) && f[k] != null).sort((a, b) => f[a] - f[b] || (a < b ? -1 : 1)).map((k) => k.slice(prefix.length));
 
 export const rows = (f: Fields, scope: string, s: Section): string[] => [...(s.sty === 1 ? ['1', '2', '3'] : []), ...ordered(f, `row.${scope}.${s.id}.`)];
+export const refs = (f: Fields, scope: string, s: Section): string[] => ordered(f, `ref.${scope}.${s.id}.`);
 export const reps = (f: Fields): string[] => ordered(f, 'rep.');
 export const rowScope = (scope: string, row: string): string => `${scope}:w${row}`;
 export const partOf = (scope: string): string => /(?:^|:)c([0-9a-f-]{36})/.exec(scope)?.[1] ?? '';
@@ -160,9 +166,11 @@ export interface Place {
   scope: string;
   /** Номер заміру в журналі, від 1. */
   rep?: number;
-  /** id складника. */
+  /** id складника, матеріалу або обладнання. */
   part?: string;
-  /** Складника такого типу у виробі немає. */
+  /** Місце вибору записів для секції; самі записи йдуть окремими місцями після нього. */
+  pick?: string[];
+  /** Заповнювати нічого: складника такого типу у виробі немає або це місце вибору. */
   gap?: boolean;
 }
 
@@ -173,6 +181,12 @@ export function places(b: Body, f: Fields, type: string, parts: { id: string; ty
     for (const s of st.s) {
       if (!s.who || s.who === type) {
         out.push({ step: st, index, section: s, scope: base || '0', rep });
+        continue;
+      }
+      if (isPicked(s)) {
+        const own = refs(f, base || '0', s);
+        out.push({ step: st, index, section: s, scope: base || '0', rep, gap: true, pick: own });
+        for (const id of own) out.push({ step: st, index, section: s, scope: [base, `c${id}`].filter(Boolean).join(':'), rep, part: id });
         continue;
       }
       const own = parts.filter((p) => p.type === s.who);
@@ -224,9 +238,13 @@ export interface Missing {
 export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
   const out: Missing[] = [];
   if (b.look === 2 && b.steps.length > 1 && !reps(v).length) out.push({ text: 'Немає жодного заміру', index: 1 });
-  for (const { step: st, index, section: s, scope, rep, gap, part } of all) {
-    if (gap) continue;
+  for (const { step: st, index, section: s, scope, rep, gap, part, pick } of all) {
+    if (gap && !pick) continue;
     const at = `${st.t}${rep ? `, замір ${rep}` : ''}, ${s.t}`;
+    if (pick) {
+      if (!pick.length && (s.k === 'd' || s.f.some((f) => f.req))) out.push({ text: `${at}: виберіть ${s.who === LOT ? 'матеріал' : 'обладнання'}`, index });
+      continue;
+    }
     const need = (sc: string, f: Field, where: string) => {
       const x = v[key(sc, s, f.id)];
       if (f.req && !filled(x)) out.push({ text: `${where}: ${f.n}`, index, part });

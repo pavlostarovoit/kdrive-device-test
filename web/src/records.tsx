@@ -3,7 +3,7 @@ import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { all, every, freeNumber, get, history, live, remove, restore, save, useStore, type Rec } from './store.ts';
 import {
-  byOrder, card, day, deepParts, itemState, links, matches, numberTaken, parentOf, partsOf, personName, protosOf, protosWith, sections, titleOf,
+  byOrder, card, day, deepParts, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
   typeName, types, usedIn, works, workName, type Card,
 } from './domain.ts';
 import { type Coded, type Entity, type Fields } from './model.ts';
@@ -114,7 +114,8 @@ function Row({ r, def, wide }: { r: Rec; def: ListDef; wide: boolean }) {
   );
 }
 
-export function List({ page, wide }: { page: string; wide: boolean }) {
+/** `inner` — список усередині іншої сторінки, без власної шапки. */
+export function List({ page, wide, inner }: { page: string; wide: boolean; inner?: boolean }) {
   useStore();
   const def = LISTS[page];
   const [st, set] = useState(kept[page] ?? { q: '', show: '', drop: {} });
@@ -125,8 +126,8 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
   const none = !all(def.e).length;
   return (
     <>
-      <div class="a-hd">
-        <div class="a-tt"><h1>{def.title}</h1><Btn onClick={() => go(newPath(def.e))}>{def.add}</Btn></div>
+      <div class={inner ? 'x-inner' : 'a-hd'}>
+        <div class="a-tt">{inner ? <h2>{def.title}</h2> : <h1>{def.title}</h1>}<Btn onClick={() => go(newPath(def.e))}>{def.add}</Btn></div>
         <div class="a-flt">
           <input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
           {def.drops?.map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
@@ -170,6 +171,38 @@ export function History({ r, v }: { r: Rec; v: number }) {
   return <Sec title="Історія"><div class="a-box">{rows.slice(0, 30).map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b}</strong></div>)}{!rows.length && <Empty>Змін ще немає</Empty>}</div></Sec>;
 }
 
+// ---- згадки
+
+/** Усе, що протоколи записали саме про цей складник, матеріал чи обладнання. */
+function Mentions({ r }: { r: Rec }) {
+  const list = mentions(r);
+  return (
+    <Sec title="Згадки в протоколах" hit={list.some((m) => m.secs.length > 0)}>
+      {list.map(({ p, secs, fields }) => (
+        <div class="a-box" key={p.id}>
+          <RecRow r={p} onClick={() => go(`${pathOf(p)}${secs.length || fields.length ? `?part=${r.id}` : ''}`)} />
+          {secs.map((s) => (
+            <>
+              <div class="a-kv x-ms"><span>{s.title.split(': ').filter((_, i, a) => i === a.length - 1 || s.title.startsWith('Замір') && !i).join(': ')}</span></div>
+              {[
+                ...(s.cells ?? []).map((c) => [c.name, c.value, c.bad] as const),
+                ...(s.table?.head[2] === 'Факт' ? s.table.rows.map((x) => [x[0].text, `${x[2].text || 'не заповнено'} (${x[1].text})`, x[2].bad] as const)
+                  : (s.table?.rows ?? []).map((x, i) => [`Рядок ${i + 1}`, x.map((c, j) => c.text && `${s.table!.head[j]}: ${c.text}`).filter(Boolean).join('; '), x.some((c) => c.bad)] as const)),
+                ...(s.opts ? [['Рішення', s.opts.find((o) => o.on)?.name ?? '', false] as const] : []),
+                ...(s.text !== undefined ? [['Примітка', s.text, false] as const] : []),
+              ].map(([d, t, bad], i) => <div class="a-kv" key={i}><span>{d}</span><strong class={bad ? 'n-e' : ''}>{t || 'Не заповнено'}</strong></div>)}
+              {s.photos && (s.photos.length ? <div class="a-phs a-pad">{s.photos.map((x, i) => <img class="a-pic" key={x.n} src={x.t} alt={`Фото ${i + 1}`} />)}</div> : <div class="a-kv"><span>Фото</span><strong>Немає</strong></div>)}
+            </>
+          ))}
+          {fields.length > 0 && <div class="a-kv"><span>Вибрано в полях</span><strong>{fields.join('; ')}</strong></div>}
+          {!secs.length && !fields.length && <div class="a-kv"><span>Прив'язано до протоколу загалом</span></div>}
+        </div>
+      ))}
+      {!list.length && <div class="a-box"><Empty>{r.e === 'item' ? 'У протоколах інших виробів результатів ще немає' : 'У протоколах ще не згадано'}</Empty></div>}
+    </Sec>
+  );
+}
+
 // ---- виріб
 
 export function ItemPage({ id }: { id: string }) {
@@ -183,7 +216,7 @@ export function ItemPage({ id }: { id: string }) {
   const own = protosOf(id);
   const inside = protosWith(id);
   const uses = links(f);
-  const through = [...new Set([...own, ...inside].flatMap((p) => links(p.f)))].filter((x) => !uses.includes(x));
+  const through = [...new Set([...own, ...inside].flatMap((p) => usesOf(p.f)))].filter((x) => !uses.includes(x));
   return (
     <>
       <Head title={titleOf(r)} sub={typeName(f.type) || 'Тип не вказано'} photos={f.photos} below={<>{st.why && <p>{st.why}</p>}{a.notice}</>}>
@@ -191,21 +224,7 @@ export function ItemPage({ id }: { id: string }) {
       </Head>
       <div class="a-two">
         <div class="a-g">
-          {inside.length > 0 && (
-            <Sec title="Перевірено у складі збірки" hit>
-              {inside.map((p) => (
-                <div class="a-box" key={p.id}>
-                  <RecRow r={p} onClick={() => go(`${pathOf(p)}?part=${id}`)} />
-                  {sections(p.f).filter((s) => s.part === id).flatMap((s) => [
-                    ...(s.cells ?? []).map((c) => [c.name, c.value, c.bad] as const),
-                    ...(s.table?.head[2] === 'Факт' ? s.table.rows.map((x) => [x[0].text, `${x[2].text} (${x[1].text})`, x[2].bad] as const) : []),
-                    ...(s.opts ?? []).filter((o) => o.on).map((o) => ['Рішення', o.name, false] as const),
-                    ...(s.text ? [['Примітка', s.text, false] as const] : []),
-                  ]).map(([d, t, bad], i) => <div class="a-kv" key={i}><span>{d}</span><strong class={bad ? 'n-e' : ''}>{t || 'Не заповнено'}</strong></div>)}
-                </div>
-              ))}
-            </Sec>
-          )}
+          <Mentions r={r} />
           <Sec title="Дані"><Kv rows={[['Тип', typeName(f.type)], ['Опис', f.note], ['Креслення', f.drawing], ['Ревізія', f.rev], ['Створено', f.at && day(f.at)]]} /></Sec>
           <Sec title="Складники">
             <div class="a-box">
@@ -399,6 +418,8 @@ export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
   const a = useActions(r, true);
   if (!r) return <Missing />;
   const used = usedIn(id);
+  const protos = used.filter((x) => x.e === 'proto');
+  const other = used.filter((x) => x.e !== 'proto');
   return (
     <>
       <Head title={titleOf(r)} sub={r.f.name || KINDS[e].one} photos={r.f.photos} below={a.notice}>
@@ -406,11 +427,13 @@ export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
       </Head>
       <div class="a-two">
         <div class="a-g">
+          <Mentions r={r} />
           <Sec title="Дані"><Kv rows={KINDS[e].fields.map(([k, n]) => [n, r.f[k]] as [string, string])} /></Sec>
           <Sec title="Посилання на товар"><div class="a-box a-pad">{r.f.url && URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>Не додано.</p>}</div></Sec>
         </div>
         <div class="a-g">
-          <Sec title="Де використано"><div class="a-box">{used.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!used.length && <Empty>Ще не використовували</Empty>}</div></Sec>
+          <Sec title="Протоколи"><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
+          <Sec title="Вироби й шаблони"><div class="a-box">{other.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!other.length && <Empty>Ще не прив'язано</Empty>}</div></Sec>
           <History r={r} v={v} />
         </div>
       </div>

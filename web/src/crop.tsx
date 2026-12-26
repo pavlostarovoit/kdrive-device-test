@@ -20,8 +20,8 @@ function pull(a: Area, sides: string, dx: number, dy: number): Area {
 }
 const shift = (a: Area, dx: number, dy: number): Area => ({ ...a, x: clamp(a.x + dx, 0, 1 - a.w), y: clamp(a.y + dy, 0, 1 - a.h) });
 
-export function Crop({ file, title, action, rest, onDone, onRest, onCancel, onBad }: {
-  file: Blob; title: string; action: string; rest: number;
+export function Crop({ note, file, title, action, rest, onDone, onRest, onCancel, onBad }: {
+  note?: string; file: Blob; title: string; action: string; rest: number;
   onDone: (a: Area) => void; onRest: () => void; onCancel: () => void; onBad: () => void;
 }) {
   const [a, set] = useState<Area>(WHOLE);
@@ -89,6 +89,7 @@ export function Crop({ file, title, action, rest, onDone, onRest, onCancel, onBa
             <div class="x-crop-f" style={pos} tabIndex={0} role="group" aria-label="Область фото. Стрілки пересувають, Shift зі стрілками змінює розмір" onKeyDown={keys}>{HANDLES.map((h) => <b key={h} data-side={h} />)}</div></>}
         </div>
       </div>
+      {note && <p class="x-crop-n n-e" role="alert">{note}</p>}
       <div class="x-crop-b">
         <Btn off={!ready} onClick={() => onDone(a)}>{action}</Btn>
         {/* Кнопка є завжди: якби вона з'являлася, фото зсувалося б під пальцем. */}

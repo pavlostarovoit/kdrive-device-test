@@ -1,13 +1,13 @@
 import type * as preact from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
-import { addPhoto, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, wipe, type Rec } from './store.ts';
+import { addPhoto, CanvasBlocked, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, wipe, type Rec } from './store.ts';
 import { byOrder, initials, types, typeName, works } from './domain.ts';
 import { CODE_PARTS, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
 import { explain } from './exchange.tsx';
-import { Ask, Btn, Chips, go, Icon, Link, Menu, Sec, Text } from './ui.tsx';
-import { addType, addWork, useActions } from './records.tsx';
+import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Text } from './ui.tsx';
+import { addType, addWork, List, useActions } from './records.tsx';
 import { addPerson } from './start.tsx';
 import { LATE } from './today.tsx';
 
@@ -79,13 +79,13 @@ function Codes() {
         <div class="n-f"><span>Цифр у лічильнику</span><Chips label="Цифр у лічильнику" value={String(r.digits)} opts={['2', '3', '4', '5'].map((v) => ({ v, name: v }))} onPick={(v) => put((x) => { x.digits = +v; })} /></div>
         <div class="n-f"><span>Лічба</span><Chips label="Лічба" value={r.through ? '1' : '0'} opts={[{ v: '0', name: 'Окремо для кожної позначки й року' }, { v: '1', name: 'Наскрізна' }]} onPick={(v) => put((x) => { x.through = v === '1'; })} /></div>
         <div class="a-cs"><Btn off={same || !hasCount} onClick={() => void setOrg({ [`code.${k}`]: r }).then(() => set(null))}>Зберегти правило</Btn><Btn second off={same} onClick={() => set(null)}>Скасувати зміни</Btn></div>
-        <p>Правило діє для нових записів. {hasMark && marks.length > 0 && 'Позначки задають у списках нижче.'}</p>
+        <p>Правило діє для нових записів. {hasMark && marks.length > 0 && 'Позначки задають у вкладках «Типи виробів» і «Види робіт».'}</p>
       </div>
     </div></Sec>
   );
 }
 
-function Docs() {
+function Head() {
   const o = org();
   const [msg, say] = useState('');
   const logo = async (f?: File) => {
@@ -94,26 +94,29 @@ function Docs() {
       const p = await addPhoto(f);
       await setOrg({ logo: p });
       say('');
-    } catch {
-      say('Не вдалося прочитати зображення.');
+    } catch (e) {
+      say(e instanceof CanvasBlocked ? BLOCKED : 'Не вдалося прочитати зображення.');
     }
   };
   return (
-    <>
       <Sec title="Шапка документів"><div class="a-box a-pad"><Lazy name="Назва компанії" value={o.company ?? ''} onSave={(company) => void setOrg({ company })} note="Лише в документі A4. Зберігається в зашифрованій базі, не в коді застосунку." />
         <div class="a-cs">{o.logo && <img class="a-th" src={o.logo.t} alt="Логотип" />}<label class="a-b a-b2 a-file"><input type="file" accept="image/*" onChange={(e) => void logo(e.currentTarget.files?.[0])} />{o.logo ? 'Замінити логотип' : 'Додати логотип'}</label>{o.logo && <Link onClick={() => void setOrg({ logo: null })}>Прибрати</Link>}</div>{msg && <p class="n-e">{msg}</p>}</div></Sec>
-      <Sec title="Шаблони протоколів" action={<Link onClick={() => go('/tpls')}>Відкрити</Link>}><p>Чинних шаблонів: {live('tpl').length}</p></Sec>
-      <Codes />
+  );
+}
+const General = () => <><People /><Head /></>;
+
+const Types = () => (
       <Sec title="Типи виробів"><div class="a-box">{types().map((t) => (
         <Dict key={t.id} r={t} first={[`позначка ${t.f.mark || 'немає'}`, (t.f.kids ?? []).length && `типові складники: ${t.f.kids.map(typeName).join(', ')}`].filter(Boolean).join(', ')}>
           <Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('type', t.id, { mark })} />
           <div class="n-f"><span>Типові складники</span><div class="a-cs">{types().filter((x) => x.id !== t.id).map((x) => { const on = (t.f.kids ?? []).includes(x.id); return <button type="button" class="a-ch" key={x.id} aria-pressed={on} onClick={() => void save('type', t.id, { kids: on ? t.f.kids.filter((y: string) => y !== x.id) : [...(t.f.kids ?? []), x.id] })}>{x.f.name}</button>; })}</div></div>
         </Dict>))}<Add label="Назва нового типу" onAdd={(n) => void addType(n)} /></div></Sec>
+);
+
+const Works = () => (
       <Sec title="Види робіт"><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} first={`позначка ${t.f.mark || 'немає'}`}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Dict>)}
         <Add label="Назва нового виду робіт" onAdd={(n) => void addWork(n)} /></div></Sec>
-    </>
-  );
-}
+);
 
 function Alerts() {
   const late = { ...LATE, ...(org().late ?? {}) };
@@ -216,16 +219,21 @@ function Safety() {
   );
 }
 
-const TABS: [string, string, () => preact.JSX.Element][] = [['', 'Люди', People], ['docs', 'Документи', Docs], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
+/** Порядок налаштування нової бази: хто працює, що виготовляють, які роботи, за якими шаблонами й номерами. */
+const TABS: [string, string, (p: { wide: boolean }) => preact.JSX.Element][] = [['', 'Люди й документи', General], ['types', 'Типи виробів', Types], ['works', 'Види робіт', Works],
+  ['tpls', 'Шаблони протоколів', ({ wide }) => <List page="tpls" wide={wide} inner />], ['codes', 'Номери', Codes], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
 
-export function Settings({ tab, onLock, onExit }: { tab: string; onLock: () => void; onExit: () => void }) {
+export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wide: boolean; onLock: () => void; onExit: () => void }) {
   useStore();
   const [act, setAct] = useState('');
   const [open, setOpen] = useState(false);
   const p = me();
   const [t, set] = useState('');
   const { unsaved } = syncState();
-  const Body = (TABS.find(([k]) => k === tab) ?? TABS[0])[2];
+  const [tab, , Body] = TABS.find(([k]) => k === asked) ?? TABS[0];
+  const bar = useRef<HTMLElement>(null);
+  // На телефоні вкладки не вміщаються в ряд: вибрана має бути видима.
+  useEffect(() => bar.current?.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [tab]);
   const pick = (k: string) => {
     setAct(k);
     setOpen(false);
@@ -241,9 +249,9 @@ export function Settings({ tab, onLock, onExit }: { tab: string; onLock: () => v
         {act === 'who' && <div class="n-note a-calm"><p>Хто працює на цьому пристрої:</p><Chips label="Люди" value={p?.id ?? ''} opts={live('person').sort(byOrder).map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id).then(() => setAct(''))} /><Link onClick={() => setAct('')}>Закрити</Link></div>}
         {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть базу.</p><div class="a-cs"><Btn onClick={() => go('/today/sync')}>Перейти до обміну</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
           : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onExit)} />)}
-        <nav class="a-tb" aria-label="Розділи налаштувань">{TABS.map(([k, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => go(`/settings${k && `/${k}`}`)}><span>{n}</span></button>)}</nav>
+        <nav class="a-tb x-many" ref={bar} aria-label="Розділи налаштувань">{TABS.map(([k, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => go(`/settings${k && `/${k}`}`)}><span>{n}</span></button>)}</nav>
       </div>
-      <div class="a-td a-one"><Body /></div>
+      <div class={tab === 'tpls' ? 'a-td a-one x-wide' : 'a-td a-one'}><Body key={tab} wide={wide} /></div>
       <p class="x-ver">Версія {__BUILD__}</p>
     </>
   );

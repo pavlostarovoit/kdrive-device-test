@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { all, every, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
+import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, titleOf, typeName, when, workName, works } from './domain.ts';
 import { filled, key, missing, prefill, reps, sid, type Body, type Fields } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
@@ -80,7 +80,7 @@ function Setup({ form, id }: { form: Form; id: string }) {
               <div class="a-box"><div class="a-pk x-flat" role="group" aria-label="Шаблони">{tpls.map((t) => (
                 <button type="button" class="a-row" key={t.id} aria-pressed={chosen?.id === t.id} onClick={() => set('tpl', t.id)}><span class="a-rt"><strong>{t.f.name}</strong><span>{(t.f.body as Body).steps.map((s) => s.t).join(', ')}</span><span>{card(t).l2}{t.f.type ? `, ${typeName(t.f.type)}` : ''}</span></span></button>
               ))}</div></div>
-            ) : <><p>Для цього виду робіт і типу виробу шаблону немає.</p><Link onClick={() => go('/tpls')}>Перейти до шаблонів</Link></>}
+            ) : <><p>Для цього виду робіт і типу виробу шаблону немає.</p><Link onClick={() => go('/settings/tpls')}>Перейти до шаблонів</Link></>}
           </Sec>
           <LinkBox f={f} set={set} note="Матеріали й обладнання з шаблону додадуться самі." />
         </div>
@@ -155,7 +155,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
         {here.map((p, i) => (
           <>
             {p.rep && here[i - 1]?.rep !== p.rep && <div class="a-sh"><h2>Замір {p.rep}</h2><Link label={`Прибрати замір ${p.rep}`} onClick={() => set(`rep.${reps(f)[p.rep! - 1]}`, null)}>Прибрати</Link></div>}
-            <SectionFill key={`${p.scope}.${p.section.id}`} p={p} v={{ f, set }} />
+            <SectionFill key={`${p.pick ? 'pick' : p.scope}.${p.section.id}.${p.rep}`} p={p} v={{ f, set }} />
           </>
         ))}
         {log && at === 1 && <Btn second onClick={() => set(`rep.${sid()}`, Date.now())}>+ Новий замір</Btn>}
@@ -163,7 +163,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
       </div>
       {show && (left.length > 0 || !item) && (
         <div class="n-note" role="alert"><p>Щоб позначити протокол заповненим, додайте:</p>
-          <ul class="x-miss">{!item && <li>Виріб</li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${get('item', m.part)?.f.num ?? 'складник'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
+          <ul class="x-miss">{!item && <li>Виріб</li>}{left.slice(0, 20).map((m, i) => <li key={i}><Link onClick={() => pick(pageOf(m.index))}>{m.text}{m.part && ` (${find(m.part)?.f.num ?? 'складник'})`}</Link></li>)}{left.length > 20 && <li>і ще {left.length - 20}</li>}</ul></div>
       )}
       <div class="a-bar">
         {last ? <Btn onClick={() => void finish()}>Позначити заповненим</Btn> : <Btn onClick={() => pick(at + 1)}>Далі: {pages[at + 1]}</Btn>}
@@ -228,7 +228,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
       {view === 0 && (
         <div class="a-two">
           <div class="a-g">
-            {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(get('item', p) ?? ({ e: 'item', f: {} } as Rec)) : 'Виріб загалом'}</span><strong>{d}</strong></div>)}</div></Sec>}
+            {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : 'Виріб загалом'}</span><strong>{d}</strong></div>)}</div></Sec>}
             {f.draft && f.body && <Sec title="Хід заповнення"><div class="a-box a-pad"><p>{progress(f, missing(f.body as Body, f, places).length)}</p></div></Sec>}
             <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p><Link onClick={() => go('/settings')}>Змінити</Link></div>}</Sec>
             {(old || newer) && <Sec title="Редакції"><div class="a-box">{[old, newer].filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}

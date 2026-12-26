@@ -21,7 +21,7 @@ const offline = () => ({
 export default defineConfig({
   base: './',
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
-  define: { __BUILD__: JSON.stringify('0.3.0') },
+  define: { __BUILD__: JSON.stringify('0.4.0') },
   build: { outDir: out, emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
   plugins: [offline()],
   test: { include: ['test/**/*.test.ts'] },

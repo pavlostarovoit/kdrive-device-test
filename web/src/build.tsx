@@ -3,7 +3,7 @@ import { useRef, useState } from 'preact/hooks';
 import { get, live, save as put0, useStore } from './store.ts';
 import { card, typeName, types, workName, works } from './domain.ts';
 import {
-  blank, checkTemplate, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
+  blank, checkTemplate, isPicked, LOT, TOOL, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type SecKind, type Section,
 } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Head, Icon, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
@@ -32,13 +32,13 @@ function Preview({ f, at, onStep }: { f: Fields; at: number; onStep: (i: number)
   }
   const log = b.look === 2 && b.steps.length > 1;
   if (log && !Object.keys(all).some((k) => k.startsWith('rep.') && all[k])) all['rep.a'] = 1;
-  const parts = [...new Set(b.steps.flatMap((s) => s.s.map((x) => x.who)).filter(Boolean))].map((type) => ({ id: '', type }));
+  const parts = [...new Set(b.steps.flatMap((s) => s.s.filter((x) => !isPicked(x)).map((x) => x.who)).filter(Boolean))].map((type) => ({ id: '', type }));
   const page = b.look === 1 ? 0 : log ? Math.min(at, 1) : at;
   const here = places(b, all, f.type || ' ', parts).filter((p) => b.look === 1 || (log ? Math.min(p.index, 1) : p.index) === page);
   return (
     <>
       {b.look !== 1 && b.steps.length > 1 && <Steps names={log ? [b.steps[0].t, 'Заміри'] : b.steps.map((s) => s.t)} at={page} onPick={onStep} />}
-      {here.map((p) => <SectionFill key={`${p.scope}${p.section.id}`} p={{ ...p, part: p.part === '' ? undefined : p.part }} v={{ f: all, set: (k, x) => set((o) => ({ ...o, [k]: x })) }} />)}
+      {here.map((p) => <SectionFill key={`${p.pick ? 'pick' : p.scope}${p.section.id}`} p={{ ...p, part: p.part === '' ? undefined : p.part }} v={{ f: all, set: (k, x) => set((o) => ({ ...o, [k]: x })) }} />)}
       {log && page === 1 && <span class="x-l">Кнопка «+ Новий замір» додає такі самі розділи ще раз.</span>}
     </>
   );
@@ -162,9 +162,9 @@ export function TemplateForm({ id }: { id: string }) {
             <div class="b-r b-hd"><input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }, s.id); }} /><span class="a-c">{KIND[s.k]}</span>
               <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Видалити секцію" onClick={() => inStep((y) => y.splice(j, 1))}>✕</Ib></div>
             <div class="n-f"><span>Чого стосується</span>
-              <Chips label="Чого стосується" value={s.who} opts={[{ v: '', name: 'Виріб загалом' }, ...near.map((t) => ({ v: t, name: typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; })} />
+              <Chips label="Чого стосується" value={s.who} opts={[{ v: '', name: 'Виріб загалом' }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...[LOT, TOOL].map((t) => ({ v: t, name: typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; })} />
               {!!f.type && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший складник</Link>}
-              {s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
+              {isPicked(s) ? <small>{s.who === LOT ? 'Матеріал вибирають' : 'Обладнання вибирають'} під час заповнення, можна кілька. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
             {sty && <div class="n-f"><span>{sty[0]}</span><Chips label={sty[0]} value={String(s.sty)} opts={opts(sty[1])} onPick={(v) => inStep((y) => { y[j].sty = +v; })} /></div>}
             {s.k === 'd' && <Text name="Варіанти через кому" value={s.o} onInput={(v) => inStep((y) => { y[j].o = v; }, `o${s.id}`)} />}
             {'ftg'.includes(s.k) && <><div class="b-fl">{s.f.map((x, n) => fieldEditor(s, j, x, n))}</div>
@@ -194,7 +194,7 @@ export function TemplateForm({ id }: { id: string }) {
           {view === '0' ? <div class="x-pv a-two"><Preview f={f} at={si} onStep={toStep} /></div> : <div class="b-w"><Sheet blank title={f.name || 'Протокол'} f={{ ...f, ...(b.look === 2 ? { 'rep.a': 1 } : {}) }} /></div>}
         </div></div>
       </div>
-      <Bar form={form} go={form.auto ? 'Зберегти шаблон' : 'Зберегти редакцію'} onSave={() => void save()} onQuit={() => { if (!form.auto) form.drop(); back('/tpls'); }} />
+      <Bar form={form} go={form.auto ? 'Зберегти шаблон' : 'Зберегти редакцію'} onSave={() => void save()} onQuit={() => { if (!form.auto) form.drop(); back('/settings/tpls'); }} />
       {past.current.list.length > 0 && <div class="x-undo"><Link onClick={undo}>Скасувати зміну</Link></div>}
     </div>
   );

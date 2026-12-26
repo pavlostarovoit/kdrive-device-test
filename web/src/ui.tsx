@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
-import { addPhoto, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
-import { card, matches, type Card, type State } from './domain.ts';
+import { addPhoto, CanvasBlocked, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
+import { card, links, matches, usesOf, type Card, type State } from './domain.ts';
 import type { Entity, Fields, Photo } from './model.ts';
 
 // ---- адреси сторінок
@@ -152,7 +152,7 @@ export function Picker({ from, onPick, empty = 'Нічого не знайден
 export function LinkBox({ f, set, fixed, note, canNew }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<'lot' | 'tool'>('lot');
-  const own = Object.keys(f).filter((k) => k.startsWith('link.') && f[k]).map((k) => k.slice(5));
+  const own = fixed ? usesOf(f) : links(f);
   return (
     <Sec title="Матеріали й обладнання" action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: матеріал або обладнання`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
       <div class="a-box">
@@ -191,6 +191,10 @@ export function Full({ p, alt = 'Фото' }: { p: Photo; alt?: string }) {
 }
 
 /** Вибір, знімання й вставлення фото. `main` — чи показувати вибір фото для списку. */
+const NO_PIC = 'У буфері немає зображення. Скопіюйте саме фото, а не посилання.';
+const KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘V' : 'Ctrl+V';
+export const BLOCKED = 'Браузер спотворює фото, щоб захистити від стеження, тому його не збережено. Натисніть значок зображення ліворуч в адресному рядку, дозвольте доступ до canvas для цього сайту й повторіть.';
+
 export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v: Photo[]) => void; main?: boolean }) {
   const [msg, say] = useState('');
   const now = useRef(value);
@@ -198,6 +202,37 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
   /** Фото, які чекають на вибір області; `old` — уже додане фото, яке обрізають. */
   const [queue, setQueue] = useState<{ files: Blob[]; total: number; old?: Photo } | null>(null);
   const failed = useRef(0);
+  const [note, setNote] = useState('');
+  /** Користувач натиснув «Вставити скопійоване» саме тут і ще нічого не вставив. */
+  const armed = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  const busy = useRef(false);
+  busy.current = !!queue;
+  // Подія вставлення не потребує дозволу на буфер, тому працює і в LibreWolf.
+  useEffect(() => {
+    const on = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+      const mine = armed.current || (![...document.querySelectorAll<HTMLElement>('[data-armed]')].length && document.querySelectorAll('.x-phr').length === 1);
+      if (!mine || busy.current || (!files.length && !armed.current)) return;
+      if (!files.length) return say(NO_PIC);
+      e.preventDefault();
+      arm(false);
+      add(files);
+    };
+    document.addEventListener('paste', on);
+    return () => document.removeEventListener('paste', on);
+  }, []);
+  const arm = (on: boolean) => {
+    if (on) document.querySelectorAll('[data-armed]').forEach((x) => x.dispatchEvent(new Event('disarm')));
+    armed.current = on;
+    root.current?.toggleAttribute('data-armed', on);
+  };
+  useEffect(() => {
+    const el = root.current!;
+    const off = () => { arm(false); say(''); };
+    el.addEventListener('disarm', off);
+    return () => el.removeEventListener('disarm', off);
+  }, []);
   const add = (files: Blob[]) => {
     const pics = files.filter((f) => f.type.startsWith('image/'));
     if (!pics.length) return say('Серед вибраного немає зображень.');
@@ -210,11 +245,15 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
       const p = await addPhoto(f, area);
       const list = now.current.filter((x) => x.n !== p.n || x.n === old?.n);
       onChange((now.current = old ? list.map((x) => (x.n === old.n ? p : x)) : [...list, p]));
-    } catch {
+      return true;
+    } catch (e) {
+      if (e instanceof CanvasBlocked) return false;
       failed.current += 1;
+      return true;
     }
   };
   const next = (n = 1) => {
+    setNote('');
     const files = queue!.files.slice(n);
     setQueue(files.length ? { ...queue!, files } : null);
     say(failed.current ? `Не вдалося прочитати: ${failed.current}. Підійдуть JPEG, PNG або WebP.` : '');
@@ -223,14 +262,21 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
     const [f] = queue!.files;
     say('Зберігаю фото…');
     if (queue!.old && area.w > 0.995 && area.h > 0.995) return next();
-    await put(f, area, queue!.old);
-    next();
+    if (await put(f, area, queue!.old)) return next();
+    say('');
+    setNote(BLOCKED);
   };
   const takeAll = async () => {
     const { files } = queue!;
-    setQueue(null);
     say('Зберігаю фото…');
-    for (const f of files) await put(f);
+    for (const [i, f] of files.entries()) {
+      if (await put(f)) continue;
+      say('');
+      setQueue({ ...queue!, files: files.slice(i) });
+      return setNote(BLOCKED);
+    }
+    setNote('');
+    setQueue(null);
     say(failed.current ? `Не вдалося прочитати: ${failed.current}. Підійдуть JPEG, PNG або WebP.` : '');
   };
   const recrop = async (p: Photo) => {
@@ -241,13 +287,19 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
     setQueue({ files: [f], total: 1, old: p });
   };
   const paste = async () => {
+    arm(true);
+    const slow = setTimeout(() => armed.current && say(`Підтвердьте вставлення у віконці браузера або натисніть ${KEYS}.`), 500);
     try {
       const items = await navigator.clipboard.read();
+      if (!armed.current) return; // уже вставлено клавішами
       const blobs = await Promise.all(items.flatMap((i) => i.types.filter((t) => t.startsWith('image/')).slice(0, 1).map((t) => i.getType(t))));
-      if (!blobs.length) return say('У буфері немає зображення. Скопіюйте саме фото, а не посилання.');
+      if (!blobs.length) return say(NO_PIC);
+      arm(false);
       add(blobs);
     } catch {
-      say('Браузер не дав прочитати буфер. Збережіть фото й виберіть файл.');
+      if (armed.current) say(`Натисніть ${KEYS}, щоб вставити фото: кнопці браузер буфер не відкрив.`);
+    } finally {
+      clearTimeout(slow);
     }
   };
   return (
@@ -264,11 +316,11 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
           ))}
         </div>
       )}
-      <div class="a-cs">
+      <div class="a-cs x-phr" ref={root}>
         <label class="a-b a-b2 a-file"><input type="file" accept="image/*" multiple onChange={(e) => { const t = e.currentTarget; add([...(t.files ?? [])]); t.value = ''; }} />Камера або файл</label>
         <Btn second onClick={() => void paste()}>Вставити скопійоване</Btn>
       </div>
-      {queue && <Crop key={queue.files.length} file={queue.files[0]} rest={queue.files.length - 1}
+      {queue && <Crop key={queue.files.length} note={note} file={queue.files[0]} rest={queue.files.length - 1}
         title={queue.total > 1 ? `Фото ${queue.total - queue.files.length + 1} з ${queue.total}` : queue.old ? 'Обрізати фото' : 'Нове фото'} action={queue.old ? 'Зберегти' : 'Додати фото'}
         onDone={(x) => void take(x)} onRest={() => void takeAll()} onCancel={() => next()} onBad={() => { failed.current += 1; next(); }} />}
       {msg && <p role="status">{msg}</p>}

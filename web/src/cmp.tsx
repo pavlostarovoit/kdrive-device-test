@@ -44,7 +44,7 @@ export function compare(items: string[]): { lines: Line[]; from: string[] } {
       seen.add(p.f.kind);
       used.push(protoName(p));
       for (const s of sections(p.f)) {
-        const own = s.part ? `${typeName(get('item', s.part)?.f.type)}: ` : '';
+        const own = s.part ? `${typeName(s.who)}: ` : '';
         for (const l of lines(s)) put(i, workName(p.f.kind), `${own}${s.title.split(': ').at(-1)}, ${l.name}`, l.text, l.bad);
       }
     }

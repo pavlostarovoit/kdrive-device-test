@@ -193,8 +193,24 @@ const draw = (img: ImageBitmap, max: number, a: Area, square = false): HTMLCanva
   return c;
 };
 
+/** Захист від стеження (LibreWolf, Tor) підміняє пікселі canvas смугами, і без цієї перевірки вони потрапили б у базу. */
+export class CanvasBlocked extends Error {}
+function checkCanvas(): void {
+  const c = document.createElement('canvas');
+  c.width = c.height = 8;
+  const g = c.getContext('2d')!;
+  for (let i = 0; i < 64; i++) {
+    g.fillStyle = i % 3 ? '#fff' : '#000';
+    g.fillRect(i % 8, i >> 3, 1, 1);
+  }
+  const d = g.getImageData(0, 0, 8, 8).data;
+  // Легкий шум інших браузерів на фото непомітний, тому порівнюємо з запасом.
+  for (let i = 0; i < 64; i++) if (Math.abs(d[i * 4] - (i % 3 ? 255 : 0)) > 16) throw new CanvasBlocked();
+}
+
 /** Вирізає вибрану область, зменшує її до 1600 точок, щоб файл бази лишався помірним, і робить мініатюру. */
 export async function addPhoto(file: Blob, area = WHOLE): Promise<Photo> {
+  checkCanvas();
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const big = draw(img, 1600, area);
   const small = draw(img, 120, area, true);

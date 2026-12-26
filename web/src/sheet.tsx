@@ -1,6 +1,6 @@
 /** Протокол лише для читання: записи на екрані й документ A4 для друку. */
 import { get, org, type Rec } from './store.ts';
-import { day, links, protoName, protoState, sections, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { day, usesOf, protoName, protoState, sections, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
 import type { Body, Fields } from './model.ts';
 import { Full } from './ui.tsx';
@@ -16,14 +16,14 @@ const Table = ({ s }: { s: DocSec }) => (
   </table>
 );
 
-/** `hit` — складник, з чиєї сторінки перейшли: його розділи виділено. */
+/** `hit` — складник, матеріал або обладнання, з чиєї сторінки перейшли: його розділи виділено. */
 export function Records({ f, hit }: { f: Fields; hit?: string }) {
   return (
     <div class="v">
       {sections(f).map((s) => (
-        <section class="v-c" key={s.id} data-hit={hit && s.part === hit ? 'yes' : undefined}>
+        <section class="v-c" key={s.id} data-hit={hit && (s.part === hit || s.refs.some((x) => x.id === hit)) ? 'yes' : undefined}>
           <div class="v-h"><h2>{s.title}</h2></div>
-          {s.gap && <div class="v-k"><div data-w="12"><strong data-no="yes">Такого складника у виробі немає, розділ пропущено</strong></div></div>}
+          {s.gap && <div class="v-k"><div data-w="12"><strong data-no="yes">{s.gap}</strong></div></div>}
           {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path}><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''} data-no={c.value ? undefined : 'yes'}>{c.value || 'Не заповнено'}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
           {s.table && <div class="v-o"><Table s={s} /></div>}
           {s.opts && <div class="v-k"><div data-w="12"><strong data-no={s.opts.some((o) => o.on) ? undefined : 'yes'}>{s.opts.find((o) => o.on)?.name ?? 'Не вибрано'}</strong></div></div>}
@@ -42,8 +42,8 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
   const o = org();
   const st = r && protoState(r);
   const no = (i: number) => String(i + 1).padStart(2, '0');
-  const all = sections(f).filter((s) => !s.gap || blank);
-  const uses = links(f).map(find).filter((x): x is Rec => !!x);
+  const all = sections(f, blank).filter((s) => !s.gap || blank);
+  const uses = usesOf(f).map(find).filter((x): x is Rec => !!x);
   return (
     <article class="d" data-d={b?.tight ? 'yes' : undefined}>
       <header class="d-t">

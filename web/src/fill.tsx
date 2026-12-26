@@ -1,8 +1,8 @@
 /** Поля протоколу за шаблоном. Ті самі частини показує форма заповнення й перегляд у конструкторі. */
 import { useEffect, useState } from 'preact/hooks';
-import { find, get, live } from './store.ts';
+import { find, live } from './store.ts';
 import { card, localTime, titleOf, typeName } from './domain.ts';
-import { filled, isNumber, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Field, type Fields, type Photo, type Place, type Section } from './model.ts';
+import { LOT, filled, isNumber, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Field, type Fields, type Photo, type Place, type Section } from './model.ts';
 import { CardText, Chips, Link, Photos, Picker, Thumb } from './ui.tsx';
 
 export interface Vals {
@@ -81,11 +81,34 @@ const Goal = ({ s, f, scope, v }: { s: Section; f: Field; scope: string; v: Vals
   </div>
 );
 
+/** Вибір матеріалів чи обладнання, для кожного з яких секція повторюється. */
+function RefPick({ p, v }: { p: Place; v: Vals }) {
+  const [open, set] = useState(false);
+  const { section: s, scope, pick = [] } = p;
+  const lot = s.who === LOT;
+  const k = (id: string) => `ref.${scope}.${s.id}.${id}`;
+  return (
+    <section class="a-sec">
+      <div class="a-sh"><h2>{s.t}</h2><span class="a-c">{typeName(s.who)}</span></div>
+      <div class="a-box a-pad">
+        {pick.map((id) => {
+          const r = find(id);
+          return <div class="x-pick" key={id}>{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}<Link label={`${s.t}: прибрати ${r ? titleOf(r) : 'запис'}`} onClick={() => v.set(k(id), null)}>Прибрати</Link></div>;
+        })}
+        {!pick.length && !open && <p>Виберіть, {lot ? 'якого матеріалу' : 'якого обладнання'} стосується розділ. Можна кілька.</p>}
+        {open && <Picker label={s.t} from={live(lot ? 'lot' : 'tool').filter((r) => !pick.includes(r.id))} onPick={(r) => { v.set(k(r.id), Date.now()); set(false); }} empty={lot ? 'Матеріалів для вибору немає.' : 'Обладнання для вибору немає.'} />}
+        <Link label={`${s.t}: ${open ? 'закрити список' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : `+ ${lot ? 'Матеріал' : 'Обладнання'}`}</Link>
+      </div>
+    </section>
+  );
+}
+
 export function SectionFill({ p, v }: { p: Place; v: Vals }) {
   const { section: s, scope, part, gap } = p;
-  const who = part ? get('item', part) : null;
+  const who = part ? find(part) : null;
   const rs = s.k === 't' ? rows(v.f, scope, s) : [];
   const k = (x: string) => key(scope, s, x);
+  if (p.pick) return <RefPick p={p} v={v} />;
   return (
     <section class="a-sec">
       <div class="a-sh"><h2>{s.t}</h2>{(part || gap) && <span class="a-c">{typeName(s.who)}{who ? ` ${titleOf(who)}` : ''}</span>}</div>

@@ -1,7 +1,7 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
 import { all, every, find, get, live, type Rec } from './store.ts';
 import {
-  decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, showNum, toneOf,
+  decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, showNum, toneOf, LOT, TOOL,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -33,15 +33,23 @@ export const plural = (n: number, one: string, few: string, many: string): strin
 export const byOrder = (a: Rec, b: Rec): number => (a.f.ord ?? 99) - (b.f.ord ?? 99) || String(a.f.name).localeCompare(String(b.f.name), 'uk');
 export const types = (): Rec[] => live('type').sort(byOrder);
 export const works = (): Rec[] => live('work').sort(byOrder);
-export const typeName = (id: string): string => get('type', id)?.f.name ?? '';
+/** Назва типу виробу або того, чого стосується секція. */
+export const typeName = (id: string): string => id === LOT ? 'Матеріал' : id === TOOL ? 'Обладнання' : get('type', id)?.f.name ?? '';
 export const workName = (id: string): string => get('work', id)?.f.name ?? '';
 export const personName = (id: string): string => get('person', id)?.f.name ?? '';
 export const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
 // ---- прив'язки
 
-export const links = (f: Fields, kind?: 'lot' | 'tool'): string[] =>
-  Object.keys(f).filter((k) => k.startsWith('link.') && f[k] && (!kind || f[k] === kind)).map((k) => k.slice(5));
+export const links = (f: Fields): string[] =>
+  Object.keys(f).filter((k) => k.startsWith('link.') && f[k]).map((k) => k.slice(5));
+/** Записи, вибрані для секцій протоколу. Вилучений замір свої записи забирає з собою. */
+export const picked = (f: Fields): string[] => [...new Set(Object.keys(f).filter((k) => {
+  const rep = /^ref\.r([^.:]+)/.exec(k)?.[1];
+  return k.startsWith('ref.') && f[k] && (!rep || f[`rep.${rep}`]);
+}).map((k) => k.split('.')[3]))];
+/** Усі матеріали й обладнання протоколу: прив'язані та вибрані для секцій. */
+export const usesOf = (f: Fields): string[] => [...new Set([...links(f), ...picked(f)])];
 export interface Part {
   slot: string;
   type: string;
@@ -154,7 +162,7 @@ export const matches = (c: Card, q: string): boolean => {
 
 /** Записи, у яких прив'язано цей матеріал або обладнання. */
 export const usedIn = (id: string): Rec[] =>
-  [...all('item'), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
+  [...all('item'), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
 
 export const duplicates = (): Rec[] => {
   const out: Rec[] = [];
@@ -190,26 +198,34 @@ export interface DocSec {
   id: string;
   title: string;
   index: number;
+  /** Складник, матеріал або обладнання, якого стосується розділ. */
   part: string;
+  who: string;
+  /** Записи, вибрані в полях розділу. */
+  refs: { id: string; field: string }[];
   cols: number;
   cells?: { name: string; value: string; note: string; bad: boolean; path: string }[];
   table?: { head: string[]; rows: { text: string; bad: boolean }[][] };
   photos?: Photo[];
   text?: string;
   opts?: { name: string; on: boolean }[];
-  gap?: boolean;
+  /** Чому розділ порожній. */
+  gap?: string;
 }
 
-/** Протокол у вигляді розділів: для перегляду, аркуша A4, порівняння й сторінки складника. */
-export function sections(f: Fields): DocSec[] {
-  return protoPlaces(f).map((p) => {
-    const { section: s, scope, part, rep, gap } = p;
-    const who = part ? get('item', part) : null;
+/** Протокол у вигляді розділів: для перегляду, аркуша A4, порівняння й сторінки складника. `blank` — бланк: порожні розділи з усіма полями. */
+export function sections(f: Fields, blank = false): DocSec[] {
+  return protoPlaces(f).filter((p) => !p.pick?.length).map((p) => {
+    const { section: s, scope, part, rep } = p;
+    const who = part ? find(part) : null;
+    const gap = p.pick ? `${typeName(s.who)} не вибрано` : p.gap ? 'Такого складника у виробі немає, розділ пропущено' : undefined;
+    const at = s.k === 't' ? rows(f, scope, s).map((r) => rowScope(scope, r)) : [scope];
+    const refs = at.flatMap((sc) => s.f.filter((x) => !isNumber(s, x) && x.ty > 4).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
     const base = {
-      id: `${scope}.${s.id}`, index: p.index, part: part ?? '', cols: s.k === 'f' ? s.sty + 1 : 1, gap,
+      id: `${scope}.${s.id}`, index: p.index, part: part ?? '', who: s.who, refs, cols: s.k === 'f' ? s.sty + 1 : 1, gap,
       title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), gap && typeName(s.who), s.t].filter(Boolean).join(': '),
     };
-    if (gap) return base;
+    if (gap && !blank) return base;
     if (s.k === 't') {
       return {
         ...base,
@@ -233,6 +249,23 @@ export function sections(f: Fields): DocSec[] {
     if (s.k === 'd') return { ...base, opts: s.o.split(',').map((x) => x.trim()).filter(Boolean).map((name) => ({ name, on: f[key(scope, s, 'd')] === name })) };
     if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
     return { ...base, cells: s.f.map((x) => ({ name: x.n, value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
+  });
+}
+
+/** Де протоколи інших виробів говорять саме про цей запис. */
+export interface Mention {
+  p: Rec;
+  /** Розділи про нього. */
+  secs: DocSec[];
+  /** Поля, у яких його вибрано. */
+  fields: string[];
+}
+/** Скасовані й замінені протоколи не враховано; складник без жодного введеного значення теж. */
+export function mentions(r: Rec): Mention[] {
+  const from = r.e === 'item' ? protosWith(r.id) : usedIn(r.id).filter((p) => p.e === 'proto' && !dead(p));
+  return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
+    const all = sections(p.f);
+    return { p, secs: all.filter((s) => s.part === r.id && !s.gap), fields: [...new Set(all.flatMap((s) => s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`)))] };
   });
 }
 

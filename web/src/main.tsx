@@ -53,10 +53,9 @@ function parentPage(page: string, id: string, act: string, wide: boolean): [path
   if (id && page in LISTS) {
     const r = find(id);
     // Чернетку зі списку відкривають одразу у формі, тож сторінки між ними немає.
-    return act && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [`/${page}`, LISTS[page].title];
+    return act && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [page === 'tpls' ? '/settings/tpls' : `/${page}`, LISTS[page].title];
   }
-  if (page === 'tpls') return ['/settings/docs', 'Налаштування'];
-  return !wide && ['lots', 'tools', 'cmp', 'settings'].includes(page) ? ['/more', 'Ще'] : null;
+  return !wide && ['lots', 'tools', 'cmp', 'settings', 'tpls'].includes(page) ? ['/more', 'Ще'] : null;
 }
 
 function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
@@ -85,7 +84,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const nav = (k: string) => <button type="button" key={k} title={NAV[k][0]} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
   const name = me()?.f.name ?? '';
   const body = page === 'today' ? <Today box={box} tab={id} />
-    : page === 'settings' ? <Settings tab={id} onLock={onLock} onExit={onExit} />
+    : page === 'settings' || (page === 'tpls' && !id) ? <Settings tab={page === 'tpls' ? 'tpls' : id} wide={wide} onLock={onLock} onExit={onExit} />
       : page === 'more' ? <More onLock={onLock} />
         : page === 'conflict' ? <Conflict id={id} />
           : !(page in LISTS) ? <Today box={box} tab="" />
@@ -132,7 +131,7 @@ const More = ({ onLock }: { onLock: () => void }) => (
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
     <div class="a-box">
       {['lots', 'tools', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
-      <button type="button" class="a-row" onClick={() => go('/tpls')}><span class="a-rt"><strong>Шаблони протоколів</strong></span></button>
+      <button type="button" class="a-row" onClick={() => go('/settings/tpls')}><span class="a-rt"><strong>Шаблони протоколів</strong></span></button>
       <button type="button" class="a-row" onClick={() => go('/settings')}><span class="a-rt"><strong>Налаштування</strong><span>{me()?.f.name}</span></span></button>
       {hasPin() && <button type="button" class="a-row" onClick={onLock}><span class="a-rt"><strong>Заблокувати</strong></span></button>}
     </div>
