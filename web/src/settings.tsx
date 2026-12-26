@@ -1,7 +1,7 @@
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
-import { addPhoto, CanvasBlocked, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, wipe, type Rec } from './store.ts';
+import { addPhoto, CanvasBlocked, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, type Rec } from './store.ts';
 import { byOrder, initials, types, typeName, works } from './domain.ts';
 import { CODE_PARTS, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
@@ -9,6 +9,8 @@ import { explain } from './exchange.tsx';
 import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
 import { addPerson } from './start.tsx';
+import { Erase } from './erase.tsx';
+import { News } from './news.tsx';
 import { LATE } from './today.tsx';
 
 const setOrg = (f: Record<string, any>) => save('org', ORG, f);
@@ -184,10 +186,8 @@ function Safety() {
   const [b, setB] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, say] = useState('');
-  const [ask, setAsk] = useState(false);
   const [kept, setKept] = useState<boolean | null>(null);
   const [used, setUsed] = useState(0);
-  const { unsaved } = syncState();
   useEffect(() => {
     void navigator.storage?.persisted?.().then(setKept);
     void navigator.storage?.estimate?.().then((e) => setUsed(e.usage ?? 0));
@@ -212,9 +212,7 @@ function Safety() {
       <Sec title="Що захищено"><div class="a-box a-pad"><p>Файл бази зашифровано: без пароля чи ключа відновлення його не прочитати.</p><p>На самому пристрої дані захищає його блокування. PIN-код і «Вийти» закривають лише екран застосунку: дані в браузері вони не шифрують.</p>
         <p>{kept ? 'Браузер обіцяє не стирати дані сам.' : 'Браузер може стерти дані, якщо на пристрої закінчиться місце. Регулярно зберігайте базу у файл.'} {used > 0 && `Зайнято ${(used / 1e6).toFixed(1).replace('.', ',')} МБ.`}</p>
         {!kept && <div class="a-cs"><Btn second onClick={() => void navigator.storage?.persist?.().then(setKept)}>Просити браузер не стирати</Btn></div>}</div></Sec>
-      <Sec title="Видалити базу з цього пристрою"><div class="a-box a-pad"><p>{unsaved ? 'Є зміни, яких немає в жодному файлі. Спершу збережіть базу у файл у «Сьогодні», вкладка «Обмін».' : 'Дані зникнуть лише з цього пристрою. Повернути їх можна зі збереженого файлу бази.'}</p>
-        {ask ? <Ask text="Видалити всі дані застосунку на цьому пристрої?" yes="Видалити базу" no="Не видаляти" onNo={() => setAsk(false)} onYes={() => void wipe().then(() => { location.hash = ''; location.reload(); }, () => say('Закрийте інші вкладки застосунку й повторіть.'))} />
-          : <div class="a-cs"><Btn second danger off={unsaved > 0} onClick={() => setAsk(true)}>Видалити базу</Btn></div>}</div></Sec>
+      <Sec title="Стерти дані браузера"><div class="a-box a-pad"><p>Дані зникнуть лише з цього браузера: інші пристрої та збережені файли бази не зміняться.</p><Erase /></div></Sec>
     </>
   );
 }
@@ -225,6 +223,7 @@ const TABS: [string, string, (p: { wide: boolean }) => preact.JSX.Element][] = [
 
 export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wide: boolean; onLock: () => void; onExit: () => void }) {
   useStore();
+  const [news, setNews] = useState(false);
   const [act, setAct] = useState('');
   const [open, setOpen] = useState(false);
   const p = me();
@@ -252,7 +251,8 @@ export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wi
         <nav class="a-tb x-many" ref={bar} aria-label="Розділи налаштувань">{TABS.map(([k, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => go(`/settings${k && `/${k}`}`)}><span>{n}</span></button>)}</nav>
       </div>
       <div class={tab === 'tpls' ? 'a-td a-one x-wide' : 'a-td a-one'}><Body key={tab} wide={wide} /></div>
-      <p class="x-ver">Версія {__BUILD__}</p>
+      <p class="x-ver">Версія {__BUILD__} <Link onClick={() => setNews(true)}>Що нового</Link></p>
+      {news && <News onClose={() => setNews(false)} />}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.ts';
 import { find, get, live, type Rec } from './store.ts';
 import { card, links, localTime, titleOf, typeName } from './domain.ts';
-import { LOT, filled, isNumber, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section } from './model.ts';
+import { LOT, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section } from './model.ts';
 import { Btn, CardText, Chips, Link, Photos, Picker, Thumb } from './ui.tsx';
 
 export interface Vals {
@@ -107,6 +107,41 @@ function Span({ k, f, name, value, v, onInput }: { k: string; f: Field; name: st
   );
 }
 
+/** Варіанти з шаблону; якщо жоден не підходить, відповідь пишуть самі. */
+function Choice({ f, name, value, onPick }: { f: Field; name: string; value: string; onPick: (v: string) => void }) {
+  const all = list(f.o);
+  const [own, setOwn] = useState(false);
+  const other = !!value && !all.includes(value);
+  const open = other || (own && !value);
+  return (
+    <>
+      <div class="a-cs" role="group" aria-label={name}>
+        {all.map((o) => <button type="button" class="a-ch" key={o} aria-pressed={o === value} onClick={() => { setOwn(false); onPick(o === value ? '' : o); }}>{o}</button>)}
+        {(f.any || other) && <button type="button" class="a-ch" aria-pressed={open} onClick={() => { setOwn(!open); onPick(''); }}>Інше</button>}
+      </div>
+      {open && <input type="text" autocomplete="off" aria-label={`${name}: своя відповідь`} placeholder="Своя відповідь" value={value} onInput={(e) => { setOwn(true); onPick(e.currentTarget.value); }} />}
+    </>
+  );
+}
+
+const now = (f: Field): string => {
+  const t = localTime();
+  return f.ty === 10 ? t.slice(0, 10) : f.ty === 11 ? t.slice(11) : t;
+};
+/** Дата й час — окремі поля вводу, навіть коли це одне значення. */
+function Moment({ f, name, value, onInput }: { f: Field; name: string; value: string; onInput: (v: string) => void }) {
+  const [d = '', t = ''] = f.ty === 11 ? ['', value] : value.split('T');
+  const both = f.ty === 4;
+  const put = (a: string, b: string) => onInput(both ? (a || b ? `${a}T${b}` : '') : a || b);
+  return (
+    <div class="x-time">
+      {f.ty !== 11 && <input type="date" aria-label={both ? `${name}: дата` : name} value={d} onInput={(e) => put(e.currentTarget.value, both ? t : '')} />}
+      {f.ty !== 10 && <input type="time" aria-label={both ? `${name}: час` : name} value={t.slice(0, 5)} onInput={(e) => put(both ? d : '', e.currentTarget.value)} />}
+      <Link label={`${name}: зараз`} onClick={() => onInput(now(f))}>{f.ty === 10 ? 'Сьогодні' : 'Зараз'}</Link>
+    </div>
+  );
+}
+
 /** `day` — дата без часу. */
 export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope: string; v: Vals; bare?: boolean; day?: boolean }) {
   const k = key(scope, s, f.id);
@@ -120,7 +155,7 @@ export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope
   const auto = `now.${k}`;
   useEffect(() => {
     if (prefill(s, f) !== 3 || filled(x) || v.f[auto]) return;
-    v.set(k, localTime());
+    v.set(k, now(f));
     v.set(auto, true);
   }, [k]);
   const isNum = isNumber(s, f);
@@ -128,12 +163,13 @@ export function One({ s, f, scope, v, bare, day }: { s: Section; f: Field; scope
   const bad = isNum && filled(x) && Number.isNaN(num(x));
   const off = outside(s, f, v.f, scope);
   const lim = limits(s, f, v.f, scope);
-  const input = isNum ? <NumberIn label={name} value={x} onInput={put} />
+  const input = f.k === 'n' ? <textarea rows={3} aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
+    : isNum ? <NumberIn label={name} value={x} onInput={put} />
     : f.ty === 1 ? <input type="text" autocomplete="off" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
-      : f.ty === 2 ? <Chips clear label={name} value={x ?? ''} opts={list(f.o).map((o) => ({ v: o, name: o }))} onPick={put} />
+      : f.ty === 2 ? <Choice f={f} name={name} value={String(x ?? '')} onPick={put} />
         : f.ty === 3 ? <Chips clear label={name} value={x ?? ''} opts={['Так', 'Ні'].map((o) => ({ v: o, name: o }))} onPick={put} />
           : f.ty === 4 && day ? <input type="date" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
-          : f.ty === 4 ? <div class="x-time"><input type="datetime-local" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} /><Link label={`${name}: зараз`} onClick={() => put(localTime())}>Зараз</Link></div>
+          : isMoment(f) ? <Moment f={f} name={name} value={String(x ?? '')} onInput={put} />
             : isSpan(f) ? <Span k={k} f={f} name={name} value={x} v={v} onInput={put} />
             : <RecPick label={name} kind={refKind(f)!} f={v.f} value={x ?? ''} onPick={put} />;
   return (
@@ -205,9 +241,10 @@ function Part({ p, v }: { p: Place; v: Vals }) {
       </div>
     );
   }
+  if (s.k === 'r') return <div class="x-part x-ref">{sub && <span class="x-l x-sub">{sub}</span>}<p class="x-pre">{s.o}</p></div>;
   if (s.k === 'p') return <div class="x-part">{label}<Photos value={(v.f[k('ph')] as Photo[]) ?? []} onChange={(x) => v.set(k('ph'), x)} /></div>;
   if (s.k === 'd') return <div class="x-part">{label}<Chips clear label={name} value={v.f[k('d')] ?? ''} opts={list(s.o).map((o) => ({ v: o, name: o }))} onPick={(x) => v.set(k('d'), x)} /></div>;
-  if (s.k === 'n') return <div class="x-part n-f">{label}<textarea rows={3} aria-label={name} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>;
+  if (s.k === 'n') return <div class="x-part n-f"><span class="x-l">{name}{!s.req && ' (необов\'язково)'}</span><textarea rows={3} aria-label={name} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>;
   return <div class="x-fs" data-n="1">{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : <One key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>;
 }
 

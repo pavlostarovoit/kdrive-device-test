@@ -1,4 +1,5 @@
 /** Перший запуск: нова база або база з файлу; екран входу після «Вийти». */
+import { Erase } from './erase.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
@@ -200,6 +201,7 @@ export function Locked({ onDone }: { onDone: () => void }) {
       {mode === 'pin' ? <Link onClick={() => pick('password')}>Увійти паролем бази</Link>
         : <Link onClick={() => pick(mode === 'key' ? 'password' : 'key')}>{mode === 'key' ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
       {mode !== 'pin' && canPin && <Link onClick={() => pick('pin')}>Увести PIN-код</Link>}
+      <Erase link />
     </form></div>
   );
 }

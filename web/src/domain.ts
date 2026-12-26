@@ -1,7 +1,7 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
 import { all, every, find, get, live, type Rec } from './store.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, showNum, toneOf, LOT, TOOL,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, LOT, TOOL,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -18,6 +18,8 @@ export const day = (t: number | string | Date): string => {
   const d = new Date(t);
   return Number.isNaN(+d) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 };
+/** Дата без часу, записана як 2027-01-31. */
+export const date = (t: string): string => day(`${t}T00:00`);
 export const clock = (t: number | string | Date, sec = false): string => {
   const d = new Date(t);
   return `${two(d.getHours())}:${two(d.getMinutes())}${sec ? `:${two(d.getSeconds())}` : ''}`;
@@ -145,8 +147,14 @@ export function itemState(r: Rec): State {
 /** Шаблон описує поля нового запису, а не протокол. */
 export const recTpls = (e: 'lot' | 'tool'): Rec[] => live('tpl').filter((t) => t.f.for === e).sort(byOrder);
 export const ownKey = (x: Field): string => key('0', OWN, x.id);
-export const ownFields = (f: Fields): Field[] => ((f.tpl ? find(f.tpl)?.f.fields : null) as Field[] | null ?? []).filter((x) => !x.off || filled(f[ownKey(x)]));
-export const ownShow = (f: Fields, x: Field): string => (x.ty === 4 && filled(f[ownKey(x)]) ? day(f[ownKey(x)]) : show(OWN, x, f[ownKey(x)]));
+/** Поля запису за його шаблоном; прибрані з шаблону видно, доки вони заповнені. */
+export const ownFields = (f: Fields): Field[] => {
+  const t = f.tpl ? find(f.tpl) : null;
+  if (t) return cardFields(t.f).filter((x) => !x.off || filled(f[ownKey(x)]));
+  // Шаблон ще не отримано з іншого пристрою.
+  return [...new Map(Object.values(STD_FIELDS).flat().map((x) => [x.id, x])).values()].filter((x) => filled(f[x.id]));
+};
+export const ownShow = (f: Fields, x: Field): string => (x.ty === 4 && filled(f[ownKey(x)]) ? date(f[ownKey(x)]) : show(OWN, x, f[ownKey(x)]));
 
 // ---- короткий опис запису для списків і вибору
 
@@ -181,7 +189,7 @@ export function card(r: Rec): Card {
   }
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
   if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`), state: plain ?? thingState(r) };
-  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: f.for === 'lot' ? 'Новий матеріал' : 'Нове обладнання', l2: join(((f.fields ?? []) as Field[]).some((x) => !x.off) ? `своїх полів: ${((f.fields ?? []) as Field[]).filter((x) => !x.off).length}` : 'стандартні поля', `ред. ${f.rev ?? 1}`), state: plain };
+  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: f.for === 'lot' ? 'Новий матеріал' : 'Нове обладнання', l2: join(`полів: ${cardFields(f).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
   if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи виробів'), l2: `ред. ${f.rev ?? 1}`, state: plain };
   return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
 }
@@ -216,7 +224,11 @@ export function show(s: Section, f: Field, v: unknown): string {
   if (!filled(v)) return '';
   if (isNumber(s, f)) return `${showNum(v)}${f.u ? ` ${f.u}` : ''}`;
   if (f.ty === 3) return v === true || v === 'Так' ? 'Так' : 'Ні';
-  if (f.ty === 4) return when(String(v));
+  if (f.ty === 4) {
+    const [d, t] = String(v).split('T');
+    return d && t ? when(String(v)) : d ? date(d) : t ?? '';
+  }
+  if (f.ty === 10) return date(String(v));
   if (isSpan(f)) return showSpan(v);
   if (isRef(f)) {
     const r = find(String(v));
@@ -242,6 +254,8 @@ export interface DocSec {
   table?: { head: string[]; rows: { text: string; bad: boolean }[][] };
   photos?: Photo[];
   text?: string;
+  /** Готовий текст шаблону: його читають, а не заповнюють. */
+  note?: string;
   opts?: { name: string; on: boolean }[];
   /** Чому розділ порожній. */
   gap?: string;
@@ -283,7 +297,8 @@ export function sections(f: Fields, blank = false): DocSec[] {
       };
     }
     if (s.k === 'p') return { ...base, cols: [1, 2, 4][s.sty] ?? 2, photos: (f[key(scope, s, 'ph')] as Photo[]) ?? [] };
-    if (s.k === 'd') return { ...base, opts: s.o.split(',').map((x) => x.trim()).filter(Boolean).map((name) => ({ name, on: f[key(scope, s, 'd')] === name })) };
+    if (s.k === 'd') return { ...base, opts: list(s.o).map((name) => ({ name, on: f[key(scope, s, 'd')] === name })) };
+    if (s.k === 'r') return { ...base, note: s.o };
     if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
     return { ...base, cells: s.f.map((x) => ({ name: x.n, value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
   });
@@ -302,7 +317,7 @@ export function mentions(r: Rec): Mention[] {
   const from = [...new Set([...(r.e === 'item' ? protosWith(r.id) : []), ...usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p))])];
   return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
     const all = sections(p.f);
-    return { p, secs: all.filter((s) => s.part === r.id && !s.gap), fields: [...new Set(all.flatMap((s) => s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`)))] };
+    return { p, secs: all.filter((s) => s.part === r.id && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`)))] };
   });
 }
 

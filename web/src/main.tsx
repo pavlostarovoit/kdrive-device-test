@@ -15,6 +15,7 @@ import { ProtoForm, ProtoPage } from './proto.tsx';
 import { TemplateForm, TemplatePage } from './build.tsx';
 import { CmpForm, CmpPage } from './cmp.tsx';
 import { Conflict, Today, useInbox } from './today.tsx';
+import { markSeen, News, unseen } from './news.tsx';
 import { Settings } from './settings.tsx';
 import { Locked, Logo, Start } from './start.tsx';
 
@@ -65,6 +66,12 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const wide = useMedia('(min-width: 760px)');
   const box = useInbox();
   const [update, setUpdate] = useState<ServiceWorker | null>(waiting);
+  const [news, setNews] = useState(false);
+  const [was, setWas] = useState(unseen);
+  const install = () => {
+    reload = true;
+    update?.postMessage('update');
+  };
   useEffect(() => {
     const l = () => {
       setR(parse());
@@ -111,7 +118,9 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
         </nav>
       )}
       <div class="a-body">
-        {update && <div class="x-new"><p>Є нова версія застосунку.</p><button type="button" class="a-lk" onClick={() => { reload = true; update.postMessage('update'); }}>Оновити</button></div>}
+        {update ? <div class="x-new"><p>Є нова версія застосунку.</p><button type="button" class="a-lk" onClick={install}>Оновити</button><button type="button" class="a-lk" onClick={() => setNews(true)}>Що нового</button></div>
+          : was && <div class="x-new"><p>Застосунок оновлено до версії {__BUILD__}.</p><button type="button" class="a-lk" onClick={() => setNews(true)}>Що нового</button><button type="button" class="a-lk" onClick={() => { setWas(null); void markSeen(); }}>Закрити</button></div>}
+        {news && <News since={update ? __BUILD__ : was ?? undefined} fresh={!!update} onUpdate={update ? install : undefined} onClose={() => { setNews(false); if (!update) { setWas(null); void markSeen(); } }} />}
         {box.lateSync && !(page === 'today' && id === 'sync') && <div class="x-new"><p>Зміни давно не зберігали у файл.</p><button type="button" class="a-lk" onClick={() => go('/today/sync')}>Зберегти</button></div>}
         {up && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => go(up[0])}>‹ {up[1]}</button></div>}
         <main class="a-main">{body}</main>

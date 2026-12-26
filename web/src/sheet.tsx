@@ -26,11 +26,12 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
         <section class="v-c" key={g[0].id} data-hit={hit && g.some((s) => s.part === hit || s.refs.some((x) => x.id === hit)) ? 'yes' : undefined}>
           <div class="v-h"><h2>{g[0].title}</h2></div>
           {g.map((s) => <Fragment key={s.id}>
-          {s.sub && (s.table || s.photos) && <h3 class="v-s">{s.sub}</h3>}
+          {s.sub && (s.table || s.photos || s.note !== undefined) && <h3 class="v-s">{s.sub}</h3>}
           {s.gap && <div class="v-k"><div data-w="12"><strong data-no="yes">{s.gap}</strong></div></div>}
           {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path} data-w="12"><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''} data-no={c.value ? undefined : 'yes'}>{c.value || 'Не заповнено'}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
           {s.table && <div class="v-o"><Table s={s} /></div>}
           {s.opts && <div class="v-k"><div data-w="12">{s.sub && <span>{s.sub}</span>}<strong data-no={s.opts.some((o) => o.on) ? undefined : 'yes'}>{s.opts.find((o) => o.on)?.name ?? 'Не вибрано'}</strong></div></div>}
+          {s.note !== undefined && <p class="v-n x-pre">{s.note}</p>}
           {s.text !== undefined && <div class="v-k"><div data-w="12">{s.sub && <span>{s.sub}</span>}<strong data-no={s.text ? undefined : 'yes'} class="x-pre">{s.text || 'Не заповнено'}</strong></div></div>}
           {s.photos && (s.photos.length ? <div class="v-f">{s.photos.map((p, i) => <div key={p.n}><PhotoButton photos={s.photos!} i={i}><Full p={p} alt="" /></PhotoButton></div>)}</div> : <div class="v-k"><div data-w="12"><strong data-no="yes">Фото немає</strong></div></div>)}
           </Fragment>)}
@@ -70,6 +71,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
           {s.cells && <div class="d-b">{s.cells.map((c) => <div key={c.path} data-w={s.cols === 1 ? 12 : s.cols === 3 ? 4 : 6}><span>{c.name}{c.note && `, ${c.note}`}</span><strong class={c.bad ? 'n-e' : ''}>{c.value}{c.bad && ' (поза межами)'}</strong></div>)}</div>}
           {s.table && <div class="d-x"><Table s={blank && !s.table.rows.length ? { ...s, table: { ...s.table, rows: [1, 2, 3].map(() => s.table!.head.map(() => ({ text: ' ', bad: false }))) } } : s} /></div>}
           {s.opts && <div class="d-o">{s.opts.map((x) => <span key={x.name} data-on={x.on ? 'yes' : undefined}>{x.name}</span>)}</div>}
+          {s.note !== undefined && <p class="d-r x-pre">{s.note}</p>}
           {s.text !== undefined && <div class="d-n x-pre">{s.text}</div>}
           {s.photos && <div class="d-i" data-n={s.cols}>{s.photos.length ? s.photos.map((p, j) => <figure key={p.n}><PhotoButton photos={s.photos!} i={j}><Full p={p} alt="" /></PhotoButton><figcaption>Фото {j + 1}</figcaption></figure>) : Array.from({ length: blank ? s.cols : 0 }, (_, j) => <figure key={j}><i /><figcaption>Фото {j + 1}</figcaption></figure>)}{!blank && !s.photos.length && <span>Фото немає</span>}</div>}
           </Fragment>)}

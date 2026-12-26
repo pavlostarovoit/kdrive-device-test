@@ -6,7 +6,7 @@ import {
   byOrder, card, ownFields, ownKey, ownShow, recTpls, subjectKind, subjectOf, thingState, day, deepParts, itemState, links, matches, mentions, numberTaken, usesOf, parentOf, partsOf, personName, protosOf, protosWith, titleOf,
   typeName, types, usedIn, works, workName, type Card,
 } from './domain.ts';
-import { filled, num, OWN, prefill, type Coded, type Entity, type Field, type Fields } from './model.ts';
+import { cardFields, filled, isNumber, num, OWN, prefill, type Coded, type Entity, type Fields } from './model.ts';
 import { One } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, go, Head, Kv, Link, LinkBox, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
@@ -128,7 +128,7 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
     .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => (b.r.f.at ?? 0) - (a.r.f.at ?? 0) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
   const none = !all(base.e).length;
   // За вибраним шаблоном таблиця показує його поля.
-  const own = page === 'lots' || page === 'tools' ? ((find(st.drop.tpl ?? '')?.f.fields ?? []) as Field[]).filter((x) => !x.off).slice(0, 5) : [];
+  const own = page === 'lots' || page === 'tools' ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5) : [];
   const def: ListDef = own.length ? { ...base, cols: ['Номер', 'Назва', ...own.map((x) => x.n), 'Стан'], cells: (r) => [r.f.name, ...own.map((x) => ownShow(r.f, x))] } : base;
   return (
     <>
@@ -411,11 +411,10 @@ interface Kind {
   one: string;
   add: string;
   save: string;
-  fields: [string, string, boolean?][];
 }
 export const KINDS: Record<'lot' | 'tool', Kind> = {
-  lot: { one: 'Матеріал', add: 'Новий матеріал', save: 'Додати матеріал', fields: [['name', 'Назва'], ['maker', 'Постачальник'], ['batch', 'Партія'], ['left', 'Кількість'], ['note', 'Примітка', true]] },
-  tool: { one: 'Обладнання', add: 'Нове обладнання', save: 'Додати обладнання', fields: [['name', 'Назва'], ['sort', 'Вид'], ['serial', 'Заводський №'], ['note', 'Примітка', true]] },
+  lot: { one: 'Матеріал', add: 'Новий матеріал', save: 'Додати матеріал' },
+  tool: { one: 'Обладнання', add: 'Нове обладнання', save: 'Додати обладнання' },
 };
 
 export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
@@ -436,12 +435,11 @@ export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
         <div class="a-g">
           <Mentions r={r} />
           <Sec title="Дані"><Kv rows={[
-            ...KINDS[e].fields.filter(([k]) => k !== 'note' && shown(r.f, k)).map(([k, n]) => [n, r.f[k]] as [string, string]),
+            ['Назва', r.f.name],
             ...ownFields(r.f).map((x) => [x.n, ownShow(r.f, x)] as [string, string]),
-            ...(shown(r.f, 'note') ? [['Примітка', r.f.note] as [string, string]] : []),
             ...(r.f.tpl ? [['Шаблон', find(r.f.tpl)?.f.name ?? 'Ще не отримано'] as [string, string]] : []),
           ]} /></Sec>
-          <Sec title="Посилання на товар"><div class="a-box a-pad">{r.f.url && URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>Не додано.</p>}</div></Sec>
+          {shown(r.f, 'url') && <Sec title="Посилання на товар"><div class="a-box a-pad">{r.f.url && URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>Не додано.</p>}</div></Sec>}
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={a.edit && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
@@ -453,20 +451,17 @@ export function ThingPage({ e, id }: { e: 'lot' | 'tool'; id: string }) {
   );
 }
 
-/** Стандартне поле видно, якщо його не прибрано в шаблоні або воно вже заповнене. */
-const shown = (f: Fields, k: string): boolean => k === 'name' || !!f[k] || !((f.tpl ? find(f.tpl)?.f.hide : null) ?? []).includes(k);
+/** Посилання й фото видно, якщо їх не прибрано в шаблоні або вони вже є. */
+const shown = (f: Fields, k: 'url' | 'photos'): boolean => filled(f[k]) || !((f.tpl ? find(f.tpl)?.f.hide : null) ?? []).includes(k);
 
-/** Поля запису: стандартні, потім із шаблону, наприкінці примітка. */
-export function ThingFields({ e, f, set, tpl }: { e: 'lot' | 'tool'; f: Fields; set: (k: string, v: any) => void; tpl?: Fields }) {
-  const std = (k: string) => (tpl ? k === 'name' || !(tpl.hide ?? []).includes(k) : shown(f, k));
-  const own = tpl ? ((tpl.fields ?? []) as Field[]).filter((x) => !x.off) : ownFields(f);
-  const text = ([key, name, area]: [string, string, boolean?]) => <Text key={key} name={name} area={area} value={f[key] ?? ''} onInput={(x) => set(key, x)} />;
-  const all = KINDS[e].fields.filter(([k]) => std(k));
-  return <>{all.filter(([k]) => k !== 'note').map(text)}{own.map((x) => <One key={x.id} s={OWN} f={x} scope="0" v={{ f, set }} bare day />)}{all.filter(([k]) => k === 'note').map(text)}</>;
-}
+/** Поля запису за шаблоном. `tpl` — шаблон, який саме редагують. */
+export const ThingFields = ({ f, set, tpl }: { f: Fields; set: (k: string, v: any) => void; tpl?: Fields }) => (
+  <><Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />
+    {(tpl ? cardFields(tpl).filter((x) => !x.off) : ownFields(f)).map((x) => <One key={x.id} s={OWN} f={x} scope="0" v={{ f, set }} bare day />)}</>
+);
 /** Початкові значення полів шаблону. */
 export const ownStart = (t: Rec | null): Fields =>
-  Object.fromEntries(((t?.f.fields ?? []) as Field[]).filter((x) => !x.off && prefill(OWN, x) === 1).map((x) => [ownKey(x), x.ty === 0 ? num(x.v) : x.v]));
+  Object.fromEntries((t ? cardFields(t.f) : []).filter((x) => !x.off && prefill(OWN, x) === 1).map((x) => [ownKey(x), isNumber(OWN, x) ? num(x.v) : x.v]));
 
 export function ThingForm({ e, id, query }: { e: 'lot' | 'tool'; id: string; query: URLSearchParams }) {
   const v = useStore();
@@ -485,7 +480,7 @@ export function ThingForm({ e, id, query }: { e: 'lot' | 'tool'; id: string; que
   const list = [...recTpls(e), ...(cur && !recTpls(e).includes(cur) ? [cur] : [])];
   const own = ownFields(f).filter((x) => !x.off);
   const lack = own.filter((x) => x.req && !filled(f[ownKey(x)]));
-  const wrong = own.find((x) => x.ty === 0 && filled(f[ownKey(x)]) && Number.isNaN(num(f[ownKey(x)])));
+  const wrong = own.find((x) => isNumber(OWN, x) && filled(f[ownKey(x)]) && Number.isNaN(num(f[ownKey(x)])));
   const choose = (t: string) => {
     set('tpl', t);
     for (const [key, x] of Object.entries(ownStart(t ? find(t) : null))) if (!filled(f[key])) set(key, x);
@@ -497,13 +492,13 @@ export function ThingForm({ e, id, query }: { e: 'lot' | 'tool'; id: string; que
         <div class="a-g"><Sec title="Дані"><div class="a-box a-pad">
           {list.length > 1 && <div class="n-f"><span>Шаблон</span><Chips label="Шаблон" value={f.tpl ?? ''} opts={list.map((t) => ({ v: t.id, name: t.f.name }))} onPick={choose} /></div>}
           <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
-          <ThingFields e={e} f={f} set={set} />
+          <ThingFields f={f} set={set} />
         </div></Sec></div>
-        <div class="a-g"><Sec title="Посилання й фото"><div class="a-box a-pad">
-          <Text name="Посилання на товар" type="url" mode="url" value={f.url ?? ''} onInput={(x) => set('url', x.trim())} note={badUrl && 'Посилання має починатися з https:// або http://'} bad />
+        {(shown(f, 'url') || shown(f, 'photos')) && <div class="a-g"><Sec title={!shown(f, 'photos') ? 'Посилання' : shown(f, 'url') ? 'Посилання й фото' : 'Фото'}><div class="a-box a-pad">
+          {shown(f, 'url') && <Text name="Посилання на товар" type="url" mode="url" value={f.url ?? ''} onInput={(x) => set('url', x.trim())} note={badUrl && 'Посилання має починатися з https:// або http://'} bad />}
           {f.url && !badUrl && <a class="a-lk" href={f.url} target="_blank" rel="noopener noreferrer">Відкрити сторінку товару</a>}
-          <Photos main value={f.photos ?? []} onChange={(x) => set('photos', x)} />
-        </div></Sec></div>
+          {shown(f, 'photos') && <Photos main value={f.photos ?? []} onChange={(x) => set('photos', x)} />}
+        </div></Sec></div>}
       </div>
       <Bar form={form} go={form.auto ? k.save : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : !f.name?.trim() ? 'Вкажіть назву.' : badUrl ? 'Виправте посилання.' : lack.length ? `Заповніть: ${lack.map((x) => x.n).join(', ')}.` : wrong ? `${wrong.n}: введіть число.` : ''} onSave={() => void form.finish().then((ok) => ok && go(pathOf({ e, id })))} onQuit={() => { if (!form.auto) form.drop(); back(`/${e}s`); }} />
     </>

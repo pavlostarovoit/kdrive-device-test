@@ -17,11 +17,17 @@ export interface Photo {
 
 /** f поля, t таблиця, g ціль і факт, p фото, d рішення, n примітка */
 /** 'm' — секція з будь-якими полями; решта — частини, на які вона ділиться під час показу (так само виглядали секції старих шаблонів). */
-export type SecKind = 'm' | 'f' | 't' | 'g' | 'p' | 'd' | 'n';
+export type SecKind = 'm' | 'f' | 't' | 'g' | 'p' | 'd' | 'n' | 'r';
 /** Поля, які займають окрему частину секції. */
-export type FieldKind = 'n' | 'g' | 't' | 'p' | 'd';
-export const KIND: Record<FieldKind, string> = { n: 'Довгий текст', g: 'Ціль і факт', t: 'Таблиця', p: 'Фото', d: 'Рішення' };
-export const FIELD_TYPES = ['Число', 'Текст', 'Вибір', 'Так чи ні', 'Дата й час', 'Матеріал', 'Обладнання', 'Таймер', 'Секундомір', 'Виріб'];
+export type FieldKind = 'n' | 'r' | 'g' | 't' | 'p' | 'd';
+export const KIND: Record<FieldKind, string> = { n: 'Текстова область', r: 'Довідковий текст', g: 'Ціль і факт', t: 'Таблиця', p: 'Фото', d: 'Рішення' };
+export const FIELD_TYPES = ['Число', 'Текстове поле', 'Вибір', 'Так чи ні', 'Дата й час', 'Матеріал', 'Обладнання', 'Таймер', 'Секундомір', 'Виріб', 'Дата', 'Час'];
+/** Поля дати й часу можуть заповнитися самі. */
+export const isMoment = (f: Field): boolean => !f.k && [4, 10, 11].includes(f.ty);
+/** Порядок типів у конструкторі: номер у FIELD_TYPES або вид складного поля. */
+export const TYPE_GROUPS: [string, string[]][] = [
+  ['Текст', ['1', 'n', 'r']], ['Час', ['10', '11', '4', '7', '8']], ['Вибір', ['2', '3', 'd']], ['Вимірювання', ['0', 'g', 't']], ['Записи й фото', ['5', '6', '9', 'p']],
+];
 /** На який запис посилається поле. */
 export const refKind = (f: Field): 'lot' | 'tool' | 'item' | null => (f.k ? null : f.ty === 5 ? 'lot' : f.ty === 6 ? 'tool' : f.ty === 9 ? 'item' : null);
 export const isRef = (f: Field): boolean => refKind(f) !== null;
@@ -49,6 +55,8 @@ export interface Field {
   off?: boolean;
   /** Скільки відраховує таймер, наприклад 5:00. */
   dur?: string;
+  /** «Вибір» приймає й власну відповідь. */
+  any?: boolean;
   /** Складне поле; без нього вид визначає `ty`. */
   k?: FieldKind;
   /** Варіант вигляду складного поля. */
@@ -95,14 +103,28 @@ export const section = (k: SecKind, t: string, f: Field[] = [], sty = 0, o = '')
 /** Умовна секція для власних полів матеріалу чи обладнання: значення лежать за ключами v.0.x.<поле>. */
 export const OWN: Section = { id: 'x', k: 'f', t: 'Поля', sty: 0, o: '', who: '', f: [] };
 /** Типи полів запису: ті самі, що в протоколі, але дата без часу й без посилань на інші записи. */
-export const OWN_TYPES = ['Число', 'Текст', 'Вибір', 'Так чи ні', 'Дата'];
+export const OWN_TYPES = ['Число', 'Текстове поле', 'Вибір', 'Так чи ні', 'Дата'];
+/** Стандартні поля матеріалу й обладнання. Їхні значення лежать у записі під цими самими ключами. */
+export const STD_FIELDS: Record<'lot' | 'tool', Field[]> = {
+  lot: [field('Постачальник', 1, { id: 'maker', req: false }), field('Партія', 1, { id: 'batch', req: false }), field('Кількість', 1, { id: 'left', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
+  tool: [field('Вид', 1, { id: 'sort', req: false }), field('Заводський №', 1, { id: 'serial', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
+};
+const STD_IDS = new Set(Object.values(STD_FIELDS).flat().map((x) => x.id));
+/** Поля шаблону запису. Доки шаблон не змінювали, стандартні поля беруться звідси; `hide` — позначки шаблонів до версії 0.8. */
+export const cardFields = (t: Fields): Field[] => {
+  const own = (t.fields ?? []) as Field[];
+  if (t.std) return own;
+  const std = (STD_FIELDS[t.for as 'lot' | 'tool'] ?? []).map((x) => ((t.hide ?? []).includes(x.id) ? { ...x, off: true } : x));
+  return [...std.filter((x) => x.id !== 'note'), ...own, ...std.filter((x) => x.id === 'note')];
+};
 export const step = (t: string, s: Section[]): Step => ({ id: sid(), t, s });
 const body = (steps: Step[], look = 0): Body => ({ look, tight: false, sign: true, steps });
 
 /** Новий шаблон порожній: назви, поля й межі вводить людина. */
 export const blank = (): Body => body([step('Крок 1', [])]);
 
-export const list = (text: string): string[] => text.split(',').map((x) => x.trim()).filter(Boolean);
+/** Варіанти: по одному в рядку; у старих шаблонах — через кому. */
+export const list = (text: string): string[] => text.split(text.includes('\n') ? '\n' : ',').map((x) => x.trim()).filter(Boolean);
 /** null — порожньо, NaN — не число. */
 export const num = (x: unknown): number | null => {
   if (typeof x === 'number') return x;
@@ -128,7 +150,7 @@ export const showNum = (x: unknown): string => String(x).replace('.', ',');
 export const isNumber = (s: Section, f: Field): boolean => s.k === 'g' || f.k === 'g' || (!f.k && f.ty === 0);
 
 /** Звідки поле може отримати початкове значення: факт вимірюють, час ставлять під час роботи, рядки таблиці щоразу нові. */
-export const prefills = (s: Section, f: Field): number[] => (s.k === 'g' || f.k ? [0] : [0, ...(f.ty < 4 ? [1] : []), ...(f.ty === 4 && s.id !== OWN.id ? [3] : []), ...((s.k === 'f' || s.k === 'm') && f.ty !== 4 && !isSpan(f) ? [2] : [])]);
+export const prefills = (s: Section, f: Field): number[] => (s.k === 'g' || f.k ? [0] : [0, ...(f.ty < 4 ? [1] : []), ...(isMoment(f) && s.id !== OWN.id ? [3] : []), ...((s.k === 'f' || s.k === 'm') && !isMoment(f) && !isSpan(f) ? [2] : [])]);
 export const prefill = (s: Section, f: Field): number => (prefills(s, f).includes(f.p) ? f.p : 0);
 
 // ---- секції з різними полями
@@ -159,7 +181,7 @@ export function split(s: Section): { v: Section; sub: string }[] {
       const sty = k === 'f' ? s.sty : x.sty ?? 0;
       if (last?.k === k && last.sty === sty) last.f.push(x);
       else out.push({ v: { id: s.id, k, t: s.t, sty, o: '', who: s.who, f: [x] }, sub: '' });
-    } else out.push({ v: { id: x.id, k, t: x.n, sty: x.sty ?? 0, o: x.o, who: s.who, f: x.f ?? [], req: x.req }, sub: s.f.length === 1 && x.n === s.t ? '' : x.n });
+    } else out.push({ v: { id: x.id, k, t: x.n, sty: x.sty ?? 0, o: k === 'r' ? x.v : x.o, who: s.who, f: x.f ?? [], req: x.req }, sub: s.f.length === 1 && x.n === s.t ? '' : x.n });
   }
   return out;
 }
@@ -196,6 +218,7 @@ export function checkTemplate(name: string, b: Body): Problem[] {
         const seen = new Set<string>();
         fs.forEach((f, n) => {
           const a = f.n.trim();
+          if (f.k === 'r' && !a) return;
           if (!a) at(`${w}: ${one} ${n + 1} без назви`, open ?? f.id);
           else if (seen.has(a)) at(`${w}: ${one} «${a}» повторюється`, open ?? f.id);
           seen.add(a);
@@ -218,6 +241,7 @@ export function checkTemplate(name: string, b: Body): Problem[] {
       names(s.f, v, 'поле');
       for (const f of s.f) {
         const w = `${v}, ${f.n.trim()}`;
+        if (f.k === 'r' && !f.v.trim()) at(`${v}, довідковий текст ${f.n.trim()}: немає тексту`, f.id);
         if (f.k === 'd' && list(f.o).length < 2) at(`${w}: потрібні щонайменше два варіанти`, f.id);
         else if (f.k === 't') {
           if (!f.f?.length) at(`${w}: немає стовпців`, f.id);
@@ -248,7 +272,7 @@ export const checkFields = (name: string, fields: Field[]): Problem[] =>
  *   parts                        склад виробу, зафіксований під час заповнення
  * Місце: 0, c<uuid складника, матеріалу чи обладнання>, r<замір>, через двокрапку w<рядок>.
  */
-export const key = (scope: string, s: Section, f: string): string => `v.${scope}.${s.id}.${f}`;
+export const key = (scope: string, s: Section, f: string): string => (s.id === OWN.id && STD_IDS.has(f) ? f : `v.${scope}.${s.id}.${f}`);
 
 const ordered = (f: Fields, prefix: string): string[] =>
   Object.keys(f).filter((k) => k.startsWith(prefix) && f[k] != null).sort((a, b) => f[a] - f[b] || (a < b ? -1 : 1)).map((k) => k.slice(prefix.length));
@@ -358,6 +382,7 @@ export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
       const x = v[key(sc, s, f.id)];
       if (f.req && !filled(x)) out.push({ text: `${where}: ${f.n}`, index, part });
       else if (isNumber(s, f) && Number.isNaN(num(x))) out.push({ text: `${where}: ${f.n} має бути числом`, index, part });
+      else if (!f.k && f.ty === 4 && filled(x) && !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(String(x))) out.push({ text: `${where}: ${f.n}, вкажіть і дату, і час`, index, part });
       else if (isSpan(f) && Number.isNaN(span(x))) out.push({ text: `${where}: ${f.n} має бути часом, наприклад 5:00`, index, part });
       if (s.k === 'g' && s.sty === 1 && f.req && !filled(v[key(sc, s, `${f.id}_t`)])) out.push({ text: `${where}: ${f.n}, ціль`, index, part });
     };
