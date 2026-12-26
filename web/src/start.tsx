@@ -1,9 +1,10 @@
 /** Перший запуск: нова база або база з файлу; екран входу після «Вийти». */
 import type * as preact from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
-import { live, loadFile, me, openStore, save, setLocal, setVault, theVault } from './store.ts';
+import { getLocal, live, loadFile, me, openStore, save, setLocal, setVault, theVault } from './store.ts';
 import { byOrder, initials } from './domain.ts';
+import { checkPin, hasPin, pinLength, pinWait, resetTries } from './pin.ts';
 import { explain, readFile } from './exchange.tsx';
 import { Btn, Chips, Link, Text } from './ui.tsx';
 
@@ -139,15 +140,41 @@ export function Start({ onDone }: { onDone: () => void }) {
 }
 
 export function Locked({ onDone }: { onDone: () => void }) {
+  // Після «Вийти» потрібен пароль, після блокування досить PIN-коду.
+  const [mode, setMode] = useState<'pin' | 'password' | 'key'>(hasPin() && !getLocal('locked', false) ? 'pin' : 'password');
+  const canPin = hasPin() && !getLocal('locked', false);
   const [p, set] = useState('');
-  const [rec, setRec] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, say] = useState('');
+  const [wait, setWait] = useState(pinWait());
+  const input = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const t = setInterval(() => setWait(pinWait()), 500);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => input.current?.querySelector('input')?.focus(), [mode, busy, wait > 0]);
   const name = me()?.f.name ?? '';
-  const enter = async () => {
+  const pick = (m: typeof mode) => {
+    setMode(m);
+    set('');
+    say('');
+  };
+  const enter = async (v = p) => {
     setBusy(true);
+    say('');
     try {
-      await unlockVault(theVault(), rec ? { recoveryKey: p } : { password: p });
+      if (mode === 'pin') {
+        if (!(await checkPin(v))) {
+          set('');
+          setWait(pinWait());
+          say('PIN-код не підходить.');
+          setBusy(false);
+          return;
+        }
+      } else {
+        await unlockVault(theVault(), mode === 'key' ? { recoveryKey: v } : { password: v });
+        await resetTries();
+      }
       await setLocal('locked', false);
       onDone();
     } catch (e) {
@@ -155,13 +182,24 @@ export function Locked({ onDone }: { onDone: () => void }) {
       setBusy(false);
     }
   };
+  const type = (v: string) => {
+    if (mode !== 'pin') return set(v);
+    const d = v.replace(/\D/g, '').slice(0, pinLength());
+    set(d);
+    if (d.length === pinLength()) void enter(d);
+  };
+  const off = !p || busy || (mode === 'pin' && wait > 0);
   return (
-    <div class="x-start"><form class="x-card" onSubmit={(e) => { e.preventDefault(); if (p && !busy) void enter(); }}>
+    <div class="x-start"><form ref={input} class="x-card" onSubmit={(e) => { e.preventDefault(); if (!off) void enter(); }}>
       <i class="a-av" aria-hidden="true">{initials(name)}</i><h1>{name}</h1>
-      <Text name={rec ? 'Ключ відновлення' : 'Пароль бази'} type={rec ? 'text' : 'password'} auto="current-password" value={p} onInput={set} />
-      <Link onClick={() => { setRec(!rec); set(''); }}>{rec ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>
-      <button type="submit" class="a-b" disabled={!p || busy}>{busy ? 'Перевіряю…' : 'Увійти'}</button>
-      {msg && <p role="status" class="n-e">{msg}</p>}
+      {mode === 'pin'
+        ? <label class="n-f x-pin"><span>PIN-код</span><input type="password" inputMode="numeric" autocomplete="off" disabled={busy || wait > 0} value={p} onInput={(e) => { type(e.currentTarget.value); }} /></label>
+        : <Text name={mode === 'key' ? 'Ключ відновлення' : 'Пароль бази'} type={mode === 'key' ? 'text' : 'password'} auto="current-password" value={p} onInput={type} />}
+      {(wait > 0 && mode === 'pin' || msg) && <p role="status" class="n-e">{wait > 0 && mode === 'pin' ? `Забагато спроб. Повторіть через ${wait} с або введіть пароль бази.` : msg}</p>}
+      <button type="submit" class="a-b" disabled={off}>{busy ? 'Перевіряю…' : 'Увійти'}</button>
+      {mode === 'pin' ? <Link onClick={() => pick('password')}>Увійти паролем бази</Link>
+        : <Link onClick={() => pick(mode === 'key' ? 'password' : 'key')}>{mode === 'key' ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
+      {mode !== 'pin' && canPin && <Link onClick={() => pick('pin')}>Увести PIN-код</Link>}
     </form></div>
   );
 }

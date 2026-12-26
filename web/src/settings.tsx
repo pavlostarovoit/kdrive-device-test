@@ -4,6 +4,7 @@ import { changePassword, MIN_PASSWORD_LENGTH } from '../../core/src/index.ts';
 import { addPhoto, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, wipe, type Rec } from './store.ts';
 import { byOrder, initials, types, typeName, works } from './domain.ts';
 import { CODE_PARTS, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
+import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
 import { explain } from './exchange.tsx';
 import { Ask, Btn, Chips, go, Icon, Link, Menu, Sec, Text } from './ui.tsx';
 import { addType, addWork, useActions } from './records.tsx';
@@ -127,6 +128,49 @@ function Alerts() {
   );
 }
 
+const LOCKS: [string, string][] = [['0', 'Одразу після згортання'], ['60', 'Через 1 хвилину'], ['300', 'Через 5 хвилин'], ['-1', 'Лише після закриття']];
+
+function PinCode() {
+  const has = hasPin();
+  const [act, setAct] = useState<'' | 'set' | 'off'>('');
+  const [old, setOld] = useState('');
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, say] = useState('');
+  const open = (x: typeof act) => {
+    setAct(x);
+    setOld('');
+    setA('');
+    setB('');
+    say('');
+  };
+  const save = async () => {
+    setBusy(true);
+    if (has && !(await checkPin(old))) say(pinWait() ? `Забагато спроб. Повторіть через ${pinWait()} с.` : 'Поточний PIN-код не підходить.');
+    else {
+      const done = act === 'off' ? 'PIN-код вимкнено.' : 'PIN-код збережено.';
+      await (act === 'off' ? removePin() : setPin(a));
+      open('');
+      say(done);
+    }
+    setBusy(false);
+  };
+  const why = has && !old ? 'Введіть поточний PIN-код.' : act === 'off' ? '' : !PIN.test(a) ? 'PIN-код: від 4 до 8 цифр.' : a !== b ? 'PIN-коди не збігаються.' : '';
+  const field = (name: string, v: string, set: (v: string) => void) => <Text name={name} type="password" mode="numeric" value={v} onInput={(x) => set(x.replace(/\D/g, '').slice(0, 8))} />;
+  return (
+    <Sec title="PIN-код"><div class="a-box a-pad">
+      {!act && <p>{has ? 'Застосунок просить PIN-код після кожного відкриття. Якщо його забули, увійдіть паролем бази.' : 'Закриває екран застосунку на цьому пристрої. На кожному пристрої PIN-код свій.'}</p>}
+      {has && !act && <div class="n-f"><span>Коли ще блокувати</span><Chips label="Коли ще блокувати" value={String(lockAfter())} opts={LOCKS.map(([v, name]) => ({ v, name }))} onPick={(v) => void setLocal('lockAfter', +v)} /></div>}
+      {act && has && field('Поточний PIN-код', old, setOld)}
+      {act === 'set' && <>{field('Новий PIN-код', a, setA)}{field('Новий PIN-код ще раз', b, setB)}</>}
+      <div class="a-cs">{act ? <><Btn second off={busy || !!why} onClick={() => void save()}>{busy ? 'Перевіряю…' : act === 'off' ? 'Вимкнути PIN-код' : 'Зберегти PIN-код'}</Btn><Btn second onClick={() => open('')}>Скасувати</Btn></>
+        : <><Btn second onClick={() => open('set')}>{has ? 'Змінити PIN-код' : 'Увімкнути PIN-код'}</Btn>{has && <Btn second onClick={() => open('off')}>Вимкнути</Btn>}</>}</div>
+      {(msg || (act && why)) && <p role="status">{msg || why}</p>}
+    </div></Sec>
+  );
+}
+
 function Safety() {
   const [a, setA] = useState('');
   const [b, setB] = useState('');
@@ -154,9 +198,10 @@ function Safety() {
   };
   return (
     <>
+      <PinCode />
       <Sec title="Пароль бази"><div class="a-box a-pad"><Text name="Поточний пароль" type="password" auto="current-password" value={a} onInput={setA} /><Text name="Новий пароль" type="password" auto="new-password" value={b} onInput={setB} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів`} />
         <div class="a-cs"><Btn second off={busy || !a || [...b].length < MIN_PASSWORD_LENGTH} onClick={() => void change()}>{busy ? 'Змінюю…' : 'Змінити пароль'}</Btn></div>{msg && <p role="status">{msg}</p>}</div></Sec>
-      <Sec title="Що захищено"><div class="a-box a-pad"><p>Файл бази зашифровано: без пароля чи ключа відновлення його не прочитати.</p><p>На самому пристрої дані захищає його блокування. «Вийти» закриває екран застосунку паролем, але не шифрує дані в браузері повторно.</p>
+      <Sec title="Що захищено"><div class="a-box a-pad"><p>Файл бази зашифровано: без пароля чи ключа відновлення його не прочитати.</p><p>На самому пристрої дані захищає його блокування. PIN-код і «Вийти» закривають лише екран застосунку: дані в браузері вони не шифрують.</p>
         <p>{kept ? 'Браузер обіцяє не стирати дані сам.' : 'Браузер може стерти дані, якщо на пристрої закінчиться місце. Регулярно зберігайте базу у файл.'} {used > 0 && `Зайнято ${(used / 1e6).toFixed(1).replace('.', ',')} МБ.`}</p>
         {!kept && <div class="a-cs"><Btn second onClick={() => void navigator.storage?.persist?.().then(setKept)}>Просити браузер не стирати</Btn></div>}</div></Sec>
       <Sec title="Видалити базу з цього пристрою"><div class="a-box a-pad"><p>{unsaved ? 'Є зміни, яких немає в жодному файлі. Спершу збережіть базу у файл у «Сьогодні», вкладка «Обмін».' : 'Дані зникнуть лише з цього пристрою. Повернути їх можна зі збереженого файлу бази.'}</p>
@@ -168,7 +213,7 @@ function Safety() {
 
 const TABS: [string, string, () => preact.JSX.Element][] = [['', 'Люди', People], ['docs', 'Документи', Docs], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
 
-export function Settings({ tab, onLock }: { tab: string; onLock: () => void }) {
+export function Settings({ tab, onLock, onExit }: { tab: string; onLock: () => void; onExit: () => void }) {
   useStore();
   const [act, setAct] = useState('');
   const [open, setOpen] = useState(false);
@@ -186,11 +231,11 @@ export function Settings({ tab, onLock }: { tab: string; onLock: () => void }) {
       <div class="a-hd">
         <div class="a-tt"><h1>Налаштування</h1>
           <div class="a-mn a-pr"><button type="button" class="a-pb" aria-expanded={open} onClick={() => setOpen(!open)}><i class="a-av" aria-hidden="true">{initials(p?.f.name ?? '')}</i><span class="a-rt"><strong>{p?.f.name ?? 'Людину не вибрано'}</strong></span><Icon d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" /></button>
-            {open && <div class="a-ml"><button type="button" onClick={() => pick('name')}>Редагувати профіль</button><button type="button" onClick={() => pick('who')}>Змінити людину</button><button type="button" onClick={() => pick('out')}>Вийти</button></div>}</div></div>
+            {open && <div class="a-ml"><button type="button" onClick={() => pick('name')}>Редагувати профіль</button><button type="button" onClick={() => pick('who')}>Змінити людину</button><button type="button" onClick={() => { setOpen(false); if (hasPin()) onLock(); else go('/settings/safety'); }}>Заблокувати</button><button type="button" onClick={() => pick('out')}>Вийти</button></div>}</div></div>
         {act === 'name' && p && <div class="n-note a-calm"><Text name="Прізвище та ініціали" value={t} onInput={set} note="Діятиме для наступних підписів" /><div class="a-cs"><Btn off={!t.trim()} onClick={() => void save('person', p.id, { name: t.trim() }).then(() => setAct(''))}>Зберегти</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>}
         {act === 'who' && <div class="n-note a-calm"><p>Хто працює на цьому пристрої:</p><Chips label="Люди" value={p?.id ?? ''} opts={live('person').sort(byOrder).map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id).then(() => setAct(''))} /><Link onClick={() => setAct('')}>Закрити</Link></div>}
         {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть базу.</p><div class="a-cs"><Btn onClick={() => go('/today/sync')}>Перейти до обміну</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
-          : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onLock)} />)}
+          : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onExit)} />)}
         <nav class="a-tb" aria-label="Розділи налаштувань">{TABS.map(([k, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => go(`/settings${k && `/${k}`}`)}><span>{n}</span></button>)}</nav>
       </div>
       <div class="a-td a-one"><Body /></div>

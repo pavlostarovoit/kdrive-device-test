@@ -10,7 +10,7 @@ export const readFile = async (f: File): Promise<Bytes> => new Uint8Array(await 
 export function explain(e: unknown): string {
   const code = e instanceof CoreError ? e.code : '';
   const text: Record<string, string> = {
-    'not-container': 'Це не файл бази. Потрібен файл із закінченням .prtb.', damaged: 'Файл пошкоджено або завантажено не повністю. Збережіть його ще раз.',
+    'not-container': 'Це не файл бази. Потрібен файл із закінченням .prtb або .prtb.txt.', damaged: 'Файл пошкоджено або завантажено не повністю. Збережіть його ще раз.',
     'wrong-vault': 'Це файл іншої бази. Об\'єднати можна лише копії однієї бази.', 'wrong-secret': 'Пароль не підходить.', 'bad-recovery-key': 'У ключі відновлення є друкарська помилка.',
     'unsupported-version': 'Файл створено новішою версією застосунку. Оновіть застосунок.', invalid: 'Вміст файлу не відповідає формату.',
   };
@@ -23,6 +23,12 @@ interface Ready {
 }
 
 const phone = () => matchMedia('(pointer: coarse)').matches;
+/**
+ * Chrome ділиться лише файлами з власного переліку розширень, .prtb серед них немає, тож navigator.share() його відхиляє.
+ * Тому там той самий файл має назву .prtb.txt. Safari на iPhone приймає будь-яке розширення.
+ */
+const forShare = (f: File): File => (/Chrome\//.test(navigator.userAgent) ? new File([f], `${f.name}.txt`, { type: 'text/plain' }) : f);
+const canShare = (f: File): boolean => !!navigator.canShare?.({ files: [forShare(f)] });
 
 export function FileOut({ primary }: { primary?: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -41,16 +47,18 @@ export function FileOut({ primary }: { primary?: boolean }) {
     setReady(null);
     say(`Файл ${r.file.name} передано браузеру для завантаження. Щоб переконатися, що він записався, виберіть його кнопкою «Перевірити файл».`);
   };
+  // Меню відкривається лише просто з натискання, тому файл уже має бути готовий.
   const share = async (r: Ready) => {
+    say('');
     try {
-      await navigator.share({ files: [r.file] });
+      await navigator.share({ files: [forShare(r.file)] });
       await markSaved(r.saved);
       setReady(null);
-      say('Файл передано. Перевірте його кнопкою «Перевірити файл».');
+      say('Файл передано. Щоб переконатися, що він зберігся повністю, виберіть його кнопкою «Перевірити файл».');
     } catch (e) {
       // Скасоване меню не є збереженням, тож стан не змінюється.
-      setReady(r);
-      say(e instanceof DOMException && e.name === 'AbortError' ? 'Меню закрито, файл не збережено.' : 'Файл готовий, виберіть, куди його зберегти.');
+      const name = e instanceof DOMException || e instanceof Error ? e.name : '';
+      say(name === 'AbortError' ? 'Меню закрито, файл не передано.' : `Браузер не відкрив меню «Поділитися» (${name || 'невідома помилка'}). Натисніть «Завантажити» і передайте файл із завантажень.`);
     }
   };
   const make = async () => {
@@ -59,8 +67,10 @@ export function FileOut({ primary }: { primary?: boolean }) {
     try {
       const { bytes, name, saved: s } = await makeFile();
       const r = { file: new File([bytes], name, { type: 'application/octet-stream' }), saved: s };
-      if (phone() && navigator.canShare?.({ files: [r.file] })) await share(r);
-      else await download(r);
+      if (!phone()) await download(r);
+      else say('Файл готовий.');
+      if (canShare(r.file)) setReady(r);
+      else if (phone()) await download(r);
     } catch {
       say('Не вдалося створити файл. Повторіть.');
     } finally {
@@ -76,9 +86,10 @@ export function FileOut({ primary }: { primary?: boolean }) {
   return (
     <>
       <div class="a-cs">
-        {ready ? <><Btn onClick={() => void share(ready)}>Поділитися файлом</Btn><Btn second onClick={() => void download(ready)}>Завантажити</Btn></>
+        {ready && phone() ? <><Btn onClick={() => void share(ready)}>Поділитися файлом</Btn><Btn second onClick={() => void download(ready)}>Завантажити</Btn></>
           : <Btn second={!primary} off={busy} onClick={() => void make()}>{busy ? 'Готую файл…' : 'Зберегти базу у файл'}</Btn>}
-        {saved && !saved.checked && !ready && <Btn second onClick={() => check.current?.click()}>Перевірити файл</Btn>}
+        {ready && !phone() && <Btn second onClick={() => void share(ready)}>Поділитися файлом</Btn>}
+        {saved && !saved.checked && !(ready && phone()) && <Btn second onClick={() => check.current?.click()}>Перевірити файл</Btn>}
         <input ref={check} type="file" hidden data-role="check" onChange={(e) => { const t = e.currentTarget; void verify(t.files?.[0]).then(() => (t.value = '')); }} />
       </div>
       {msg && <p role="status">{msg}</p>}

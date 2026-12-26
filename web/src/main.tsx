@@ -7,6 +7,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
 import { clock, initials } from './domain.ts';
+import { hasPin, lockAfter } from './pin.ts';
 import { back, go, Icon, ICONS } from './ui.tsx';
 import { ItemForm, ItemPage, List, LISTS, ThingForm, ThingPage } from './records.tsx';
 import { ProtoForm, ProtoPage } from './proto.tsx';
@@ -46,7 +47,7 @@ const NAV: Record<string, [string, string]> = {
   today: ['Сьогодні', ICONS.today], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],
 };
 
-function Shell({ onLock }: { onLock: () => void }) {
+function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   useStore();
   const [r, setR] = useState(parse());
   const wide = useMedia('(min-width: 760px)');
@@ -72,8 +73,8 @@ function Shell({ onLock }: { onLock: () => void }) {
   const nav = (k: string) => <button type="button" key={k} title={NAV[k][0]} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
   const name = me()?.f.name ?? '';
   const body = page === 'today' ? <Today box={box} tab={id} />
-    : page === 'settings' ? <Settings tab={id} onLock={onLock} />
-      : page === 'more' ? <More />
+    : page === 'settings' ? <Settings tab={id} onLock={onLock} onExit={onExit} />
+      : page === 'more' ? <More onLock={onLock} />
         : page === 'conflict' ? <Conflict id={id} />
           : !(page in LISTS) ? <Today box={box} tab="" />
             : !id ? <List key={page} page={page} wide={wide} />
@@ -92,6 +93,7 @@ function Shell({ onLock }: { onLock: () => void }) {
           {nav('today')}<hr class="a-hr a-h2" />{nav('items')}
           <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools'].map(nav)}</div>
           <hr class="a-hr a-h2" />{nav('cmp')}<hr class="a-hr" />
+          {hasPin() && <button type="button" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /><span>Заблокувати</span></button>}
           <button type="button" class="a-me" title={`${name}, налаштування`} aria-current={section === 'settings' ? 'page' : undefined} onClick={() => go('/settings')}><i class="a-av" aria-hidden="true">{initials(name)}</i><span class="a-who">{name}<small>Налаштування</small></span></button>
           <Clock />
         </nav>
@@ -113,13 +115,14 @@ function Shell({ onLock }: { onLock: () => void }) {
   );
 }
 
-const More = () => (
+const More = ({ onLock }: { onLock: () => void }) => (
   <>
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
     <div class="a-box">
       {['lots', 'tools', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
       <button type="button" class="a-row" onClick={() => go('/tpls')}><span class="a-rt"><strong>Шаблони протоколів</strong></span></button>
       <button type="button" class="a-row" onClick={() => go('/settings')}><span class="a-rt"><strong>Налаштування</strong><span>{me()?.f.name}</span></span></button>
+      {hasPin() && <button type="button" class="a-row" onClick={onLock}><span class="a-rt"><strong>Заблокувати</strong></span></button>}
     </div>
     <Clock />
   </>
@@ -127,13 +130,43 @@ const More = () => (
 
 function App() {
   const [state, set] = useState<'wait' | 'start' | 'who' | 'locked' | 'open' | 'fail'>('wait');
-  const enter = () => set(!isOpen() ? 'start' : getLocal('locked', false) ? 'locked' : 'open');
-  useEffect(() => void openStore().then(enter, () => set('fail')), []);
+  // Екран блокування лежить поверх застосунку: відкрита форма й фото з камери не губляться.
+  const [locked, setLocked] = useState(false);
+  const enter = () => {
+    set(!isOpen() ? 'start' : getLocal('locked', false) ? 'locked' : 'open');
+    setLocked(false);
+  };
+  useEffect(() => void openStore().then(() => {
+    enter();
+    setLocked(isOpen() && hasPin());
+  }, () => set('fail')), []);
+  useEffect(() => {
+    let since = 0;
+    let timer = 0;
+    const lock = () => hasPin() && setLocked(true);
+    const l = () => {
+      const after = lockAfter();
+      clearTimeout(timer);
+      if (document.visibilityState === 'hidden') {
+        since = Date.now();
+        // Таймер у фоні може не спрацювати, тому час перевіряється ще раз після повернення.
+        if (after === 0) lock();
+        else if (after > 0) timer = window.setTimeout(lock, after * 1000);
+      } else if (since && after >= 0 && Date.now() - since >= after * 1000) lock();
+    };
+    document.addEventListener('visibilitychange', l);
+    return () => document.removeEventListener('visibilitychange', l);
+  }, []);
   if (state === 'wait') return null;
   if (state === 'fail') return <div class="a"><div class="x-start"><div class="x-card"><h1>База не відкрилася</h1><p>Браузер не дав доступу до сховища. Закрийте приватний режим і відкрийте застосунок знову.</p></div></div></div>;
   if (state === 'start') return <div class="a"><Start onDone={enter} /></div>;
   if (state === 'locked') return <div class="a"><Locked onDone={enter} /></div>;
-  return <Shell onLock={enter} />;
+  return (
+    <>
+      <div hidden={locked}><Shell onLock={() => setLocked(true)} onExit={enter} /></div>
+      {locked && <div class="a"><Locked onDone={() => setLocked(false)} /></div>}
+    </>
+  );
 }
 
 // Нова версія чекає, доки її ввімкне людина: сторінка не перезавантажується посеред заповнення.
