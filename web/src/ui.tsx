@@ -2,9 +2,9 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { addPhoto, CanvasBlocked, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
-import { card, links, matches, usesOf, type Card, type State } from './domain.ts';
-import type { Entity, Fields, Photo } from './model.ts';
+import { addFile, addPhoto, CanvasBlocked, MAX_FILE, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
+import { card, drawsTo, links, matches, THING, usesOf, type Card, type State } from './domain.ts';
+import type { Attached, Entity, Fields, Photo, Thing } from './model.ts';
 
 // ---- адреси сторінок
 
@@ -15,7 +15,7 @@ export const back = (or = '/today'): void => {
   if (history.length > 1) history.back();
   else go(or);
 };
-const HOME: Partial<Record<Entity, string>> = { item: 'items', proto: 'protos', lot: 'lots', tool: 'tools', tpl: 'tpls', cmp: 'cmp' };
+const HOME: Partial<Record<Entity, string>> = { item: 'items', proto: 'protos', draw: 'draws', lot: 'lots', tool: 'tools', tpl: 'tpls', cmp: 'cmp' };
 export const pathOf = (r: { e: Entity; id: string }, tail = ''): string => `/${HOME[r.e]}/${r.id}${tail}`;
 export const newPath = (e: Entity, query = ''): string => `/${HOME[e]}/${crypto.randomUUID()}/edit${query}`;
 
@@ -28,6 +28,8 @@ export const ICONS = {
   lock: 'M12,17C10.89,17 10,16.1 10,15C10,13.89 10.89,13 12,13A2,2 0 0,1 14,15A2,2 0 0,1 12,17M18,20V10H6V20H18M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6C4.89,22 4,21.1 4,20V10C4,8.89 4.89,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z',
   more: 'M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z',
   cmp: 'M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z',
+  draws: 'M3,3V21H21L3,3M5,7.83L16.17,19H5V7.83M7,12.66V17H11.34L7,12.66Z',
+  cols: 'M4,4H20V20H4V4M6,6V18H9V6H6M11,6V18H13V6H11M15,6V18H18V6H15Z',
   lots: 'M20 21H4V10H6V19H18V10H20V21M3 3H21V9H3V3M9.5 11H14.5C14.78 11 15 11.22 15 11.5V13H9V11.5C9 11.22 9.22 11 9.5 11M5 5V7H19V5H5Z',
   tools: 'M1.39,18.36L3.16,16.6L4.58,18L5.64,16.95L4.22,15.54L5.64,14.12L8.11,16.6L9.17,15.54L6.7,13.06L8.11,11.65L9.53,13.06L10.59,12L9.17,10.59L10.59,9.17L13.06,11.65L14.12,10.59L11.65,8.11L13.06,6.7L14.47,8.11L15.54,7.05L14.12,5.64L15.54,4.22L18,6.7L19.07,5.64L16.6,3.16L18.36,1.39L22.61,5.64L5.64,22.61L1.39,18.36Z',
   dots: 'M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z',
@@ -83,6 +85,26 @@ export const Empty = ({ children }: { children: ComponentChildren }) => <div cla
 export const Kv = ({ rows }: { rows: [string, ComponentChildren][] }) => (
   <div class="a-box">{rows.map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b || 'Не вказано'}</strong></div>)}</div>
 );
+/** Довгий текст у таблиці: перші три рядки, решта — за натисканням. */
+export function Long({ children: text }: { children: string }) {
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open || !box.current) return;
+    const el = box.current;
+    // Чи є що розгортати, залежить від ширини стовпця.
+    const o = new ResizeObserver(() => el.dataset.open || setMore(el.scrollHeight > el.clientHeight + 1));
+    o.observe(el);
+    return () => o.disconnect();
+  }, [open, text]);
+  return (
+    <>
+      <div ref={box} class="x-long" data-open={open ? 'yes' : undefined}>{text}</div>
+      {more && <button type="button" class="a-lk" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Згорнути' : 'Розгорнути'}</button>}
+    </>
+  );
+}
 export const CardText = ({ c, extra }: { c: Card; extra?: ComponentChildren }) => (
   <span class="a-rt"><strong>{c.title}</strong>{c.l1 && <span>{c.l1}</span>}{c.l2 && <span>{c.l2}</span>}{extra}</span>
 );
@@ -149,19 +171,23 @@ export function Picker({ from, onPick, empty = 'Нічого не знайден
   );
 }
 
-/** Прив'язки до матеріалів і обладнання: однаково у виробі, протоколі й шаблоні. */
-export function LinkBox({ f, set, fixed, note, canNew, items }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean }) {
+const NAME = { item: 'Виріб', draw: 'Креслення', lot: 'Матеріал', tool: 'Обладнання' };
+const listed = (x: string[]): string => x.map((n) => n.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' або $1');
+/** Прив'язані записи: однаково у виробі, протоколі, шаблоні й на сторінці креслення. */
+export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, kinds = items ? ['draw', 'lot', 'tool', 'item'] : ['draw', 'lot', 'tool'] }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean; kinds?: (Thing | 'item')[]; /** Запис, для якого показати й креслення, прив'язані з їхнього боку. */ id?: string }) {
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<'lot' | 'tool' | 'item'>('lot');
-  const own = fixed ? usesOf(f) : links(f);
+  const [kind, setKind] = useState<Thing | 'item'>(kinds[0]);
+  const only = kinds.length === 1;
+  const own = (fixed ? usesOf(f) : links(f)).filter((id) => !only || (find(id)?.e ?? f[`link.${id}`]) === kinds[0]);
+  const far = self ? drawsTo(self).filter((r) => !own.includes(r.id)) : [];
   return (
-    <Sec title={items ? 'Прив\'язані записи' : 'Матеріали й обладнання'} action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: ${items ? 'матеріал, обладнання або виріб' : 'матеріал або обладнання'}`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
+    <Sec title={only ? 'Креслення' : kinds.includes('item') ? 'Прив\'язані записи' : 'Креслення, матеріали й обладнання'} action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: ${listed(kinds.map((k) => NAME[k]))}`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
       <div class="a-box">
         {open && !fixed && (
           <div class="a-pad x-line">
-            <Chips label="Що прив'язати" opts={[{ v: 'lot', name: 'Матеріал' }, { v: 'tool', name: 'Обладнання' }, ...(items ? [{ v: 'item', name: 'Виріб' }] : [])]} value={kind} onPick={(v) => setKind(v as 'lot')} />
-            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item)} onPick={(r) => set(`link.${r.id}`, kind)} empty={kind === 'lot' ? 'Матеріалів для вибору немає.' : kind === 'item' ? 'Виробів для вибору немає.' : 'Обладнання для вибору немає.'} />
-            {canNew && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>{kind === 'lot' ? '+ Новий матеріал' : '+ Нове обладнання'}</Link>}
+            {!only && <Chips label="Що прив'язати" opts={kinds.map((v) => ({ v, name: NAME[v] }))} value={kind} onPick={(v) => setKind(v as Thing)} />}
+            <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item && r.id !== self && !far.includes(r))} onPick={(r) => set(`link.${r.id}`, kind)} empty={kind === 'item' ? 'Виробів для вибору немає.' : THING[kind].none} />
+            {canNew && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>+ {THING[kind].add}</Link>}
           </div>
         )}
         {own.map((id) => {
@@ -170,10 +196,64 @@ export function LinkBox({ f, set, fixed, note, canNew, items }: { f: Fields; set
           return r ? <RecRow key={id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} action={drop} extra={r.deleted && <span data-bad="bad">Запис видалено</span>} />
             : <div class="a-row" key={id}><span class="a-rt"><span>Запис ще не отримано з іншого пристрою</span></span>{drop}</div>;
         })}
-        {!own.length && <Empty>Ще нічого не прив'язано</Empty>}
+        {far.map((r) => <RecRow key={r.id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} extra={!fixed && <span>Прив'язано на сторінці креслення</span>} />)}
+        {!own.length && !far.length && <Empty>Ще нічого не прив'язано</Empty>}
       </div>
       {note && <p>{note}</p>}
     </Sec>
+  );
+}
+
+// ---- файли
+
+const VIEW = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/;
+const sizeOf = (n: number): string => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} КБ` : `${(n / 1048576).toFixed(1).replace('.', ',')} МБ`);
+
+function FileRow({ x, onDrop }: { x: Attached; onDrop?: () => void }) {
+  const [url, set] = useState<string | null | undefined>();
+  // У браузері відкриваються лише PDF і зображення; решту можна тільки зберегти.
+  const view = VIEW.test(x.type);
+  useEffect(() => {
+    let on = true;
+    void blobUrl(x.n, view ? x.type : 'application/octet-stream').then((u) => on && set(u));
+    return () => {
+      on = false;
+    };
+  }, [x.n]);
+  return (
+    <div class="a-row"><span class="a-rt"><strong class="x-fn">{x.name}</strong><span>{url === null ? 'Файл ще не отримано з іншого пристрою' : sizeOf(x.size)}</span></span>
+      <span class="a-act">{url && view && <a class="a-lk" href={url} target="_blank" rel="noopener" aria-label={`Відкрити ${x.name}`}>Відкрити</a>}{url && <a class="a-lk" href={url} download={x.name} aria-label={`Зберегти ${x.name}`}>Зберегти</a>}
+        {onDrop && <Link label={`Прибрати файл ${x.name}`} onClick={onDrop}>Прибрати</Link>}</span></div>
+  );
+}
+
+/** Файли креслення. Без `onChange` — лише перегляд. */
+export function Files({ value, onChange }: { value: Attached[]; onChange?: (v: Attached[]) => void }) {
+  const [msg, say] = useState('');
+  const add = async (files: File[]) => {
+    const big = files.filter((f) => f.size > MAX_FILE * 1048576);
+    const bad: string[] = [];
+    let next = value;
+    say('Додаю файли…');
+    for (const f of files) {
+      if (big.includes(f)) continue;
+      try {
+        const x = await addFile(f);
+        next = [...next.filter((y) => y.n !== x.n), x];
+      } catch {
+        bad.push(f.name);
+      }
+    }
+    if (next !== value) onChange!(next);
+    say([big.length && `Більші за ${MAX_FILE} МБ, не додано: ${big.map((f) => f.name).join(', ')}.`, bad.length && `Не вдалося прочитати: ${bad.join(', ')}.`].filter(Boolean).join(' '));
+  };
+  return (
+    <div class="a-box">
+      {value.map((x) => <FileRow key={x.n} x={x} onDrop={onChange && (() => onChange(value.filter((y) => y !== x)))} />)}
+      {!value.length && <Empty>Файлів ще немає</Empty>}
+      {onChange && <div class="a-pad x-top"><div class="a-cs"><label class="a-b a-b2 a-file"><input type="file" multiple onChange={(e) => { const t = e.currentTarget; void add([...(t.files ?? [])]); t.value = ''; }} />Додати файл</label></div><p>PDF, зображення або файл САПР, до {MAX_FILE} МБ. Файли збільшують файл бази.</p></div>}
+      {msg && <p class="a-pad" role="status">{msg}</p>}
+    </div>
   );
 }
 

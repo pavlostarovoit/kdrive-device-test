@@ -1,6 +1,6 @@
 /** Протокол лише для читання: записи на екрані й документ A4 для друку. */
 import { org, type Rec } from './store.ts';
-import { day, usesOf, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { day, drawing, revision, usesOf, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
 import { Fragment } from 'preact';
 import { grouped, type Body, type Fields } from './model.ts';
@@ -18,7 +18,7 @@ const Table = ({ s }: { s: DocSec }) => (
   </table>
 );
 
-/** `hit` — складник, матеріал або обладнання, з чиєї сторінки перейшли: його розділи виділено. */
+/** `hit` — складник, креслення, матеріал або обладнання, з чиєї сторінки перейшли: його розділи виділено. */
 export function Records({ f, hit }: { f: Fields; hit?: string }) {
   return (
     <div class="v">
@@ -42,6 +42,15 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
 }
 
 /** Аркуш A4. `blank` — бланк шаблону без номера й підписів. */
+/** Заголовок таблиці прив'язаних записів за тим, що в ній є. */
+function usesTitle(uses: Rec[]): string {
+  const has = (e: string) => uses.some((u) => u.e === e);
+  const both = has('lot') || has('tool');
+  const names = [has('draw') && 'креслення', both && 'матеріали', both && 'обладнання', has('item') && 'вироби'].filter((x): x is string => !!x);
+  const text = names.join(', ').replace(/, ([^,]*)$/, ' й $1');
+  return text[0].toUpperCase() + text.slice(1);
+}
+
 export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: boolean; title: string }) {
   const b = f.body as Body | undefined;
   const item = subjectOf(f);
@@ -61,7 +70,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
       <section class="d-s"><div class="d-b">
         <div data-w="4"><span>{SUBJECT[kind].one}</span><strong>{item ? titleOf(item) : ''}</strong></div>
         <div data-w="4"><span>{thing ? 'Назва' : 'Тип'}</span><strong>{thing ? item?.f.name : typeName(item ? item.f.type : f.type)}</strong></div>
-        <div data-w="4"><span>{{ item: 'Креслення, ревізія', lot: 'Партія', tool: 'Заводський №' }[kind]}</span><strong>{item && [item.f.batch, item.f.serial, item.f.drawing, item.f.rev].filter(Boolean).join(', ')}</strong></div>
+        <div data-w="4"><span>{{ item: 'Креслення, ревізія', draw: 'Ревізія', lot: 'Партія', tool: 'Заводський №' }[kind]}</span><strong>{item && (kind === 'item' ? [drawing(item), revision(item)] : [item.f.batch, item.f.serial, item.f.rev]).filter(Boolean).join(', ')}</strong></div>
       </div></section>
       {all.map((g, i) => (
         <section class="d-s" key={g[0].id}>
@@ -77,7 +86,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
           </Fragment>)}
         </section>
       ))}
-      {uses.length > 0 && <section class="d-s"><h2>{no(all.length)} {uses.some((u) => u.e === 'item') ? 'Матеріали, обладнання й вироби' : 'Матеріали й обладнання'}</h2><div class="d-x"><table><thead><tr><th>Номер</th><th>Назва</th><th>Партія або заводський №</th></tr></thead><tbody>{uses.map((u) => <tr key={u.id}><td>{u.f.num}</td><td>{u.f.name}</td><td>{u.f.batch ?? u.f.serial}</td></tr>)}</tbody></table></div></section>}
+      {uses.length > 0 && <section class="d-s"><h2>{no(all.length)} {usesTitle(uses)}</h2><div class="d-x"><table><thead><tr><th>Номер</th><th>Назва</th><th>{uses.some((u) => u.e === 'draw') ? 'Партія, заводський № або ревізія' : 'Партія або заводський №'}</th></tr></thead><tbody>{uses.map((u) => <tr key={u.id}><td>{u.f.num}</td><td>{u.f.name}</td><td>{u.f.batch ?? u.f.serial ?? (u.e === 'draw' ? u.f.rev : '')}</td></tr>)}</tbody></table></div></section>}
       {b?.sign && <section class="d-s d-g"><h2>{no(all.length + (uses.length ? 1 : 0))} Підписи</h2><div class="d-b">{signs(f).map((s) => <div key={s.name} data-w="4"><span>{s.name}</span><strong>{s.who || ' '}</strong><span>{s.at || ' '}</span></div>)}</div></section>}
       <footer class="d-e"><span>{r ? protoName(r) : title}</span><span>Редакція шаблону {f.tplRev ?? f.rev ?? 1}</span></footer>
     </article>

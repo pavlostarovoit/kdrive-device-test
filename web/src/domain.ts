@@ -1,7 +1,7 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
 import { all, every, find, get, live, type Rec } from './store.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, LOT, TOOL,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, isThing, THINGS, WHO, whoThing, type Thing,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -36,7 +36,10 @@ export const byOrder = (a: Rec, b: Rec): number => (a.f.ord ?? 99) - (b.f.ord ??
 export const types = (): Rec[] => live('type').sort(byOrder);
 export const works = (): Rec[] => live('work').sort(byOrder);
 /** Назва типу виробу або того, чого стосується секція. */
-export const typeName = (id: string): string => id === LOT ? 'Матеріал' : id === TOOL ? 'Обладнання' : get('type', id)?.f.name ?? '';
+export const typeName = (id: string): string => {
+  const e = whoThing(id);
+  return e ? THING[e].one : get('type', id)?.f.name ?? '';
+};
 export const workName = (id: string): string => get('work', id)?.f.name ?? '';
 export const personName = (id: string): string => get('person', id)?.f.name ?? '';
 export const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -77,17 +80,24 @@ export const parentOf = (id: string): Rec | null => all('item').find((r) => part
 
 export const bodyOf = (p: Rec | { f: Fields }): Body | null => (p.f.body as Body) ?? null;
 /** Про що буває протокол. */
-export type Subject = 'item' | 'lot' | 'tool';
+export type Subject = 'item' | Thing;
+/** Назви видів записів у потрібних формах. */
+export const THING: Record<Thing, { one: string; many: string; count: string; add: string; save: string; which: string; none: string; go: string; url: string }> = {
+  draw: { one: 'Креслення', many: 'Креслення', count: 'Креслень', add: 'Нове креслення', save: 'Додати креслення', which: 'якого креслення', none: 'Креслень для вибору немає.', go: 'Креслень ще немає. Додайте їх у розділі «Креслення».', url: 'Посилання' },
+  lot: { one: 'Матеріал', many: 'Матеріали', count: 'Матеріалів', add: 'Новий матеріал', save: 'Додати матеріал', which: 'якого матеріалу', none: 'Матеріалів для вибору немає.', go: 'Матеріалів ще немає. Додайте їх у розділі «Матеріали».', url: 'Посилання на товар' },
+  tool: { one: 'Обладнання', many: 'Обладнання', count: 'Обладнання', add: 'Нове обладнання', save: 'Додати обладнання', which: 'якого обладнання', none: 'Обладнання для вибору немає.', go: 'Обладнання ще немає. Додайте його в розділі «Обладнання».', url: 'Посилання на товар' },
+};
 export const SUBJECT: Record<Subject, { one: string; many: string; whole: string; pick: string; empty: string; noTpl: string; page: string; go: string }> = {
   item: { one: 'Виріб', many: 'Вироби', whole: 'Виріб загалом', pick: 'Виберіть виріб.', empty: 'Виробів ще немає. Створіть виріб, а потім протокол до нього.', noTpl: 'Для цього типу робіт і типу виробу шаблону немає.', page: '/items', go: 'Перейти до виробів' },
+  draw: { one: 'Креслення', many: 'Креслення', whole: 'Креслення загалом', pick: 'Виберіть креслення.', empty: 'Креслень ще немає. Додайте креслення, а потім протокол до нього.', noTpl: 'Для цього типу робіт немає шаблону для креслень.', page: '/draws', go: 'Перейти до креслень' },
   lot: { one: 'Матеріал', many: 'Матеріали', whole: 'Матеріал загалом', pick: 'Виберіть матеріал.', empty: 'Матеріалів ще немає. Додайте матеріал, а потім протокол до нього.', noTpl: 'Для цього типу робіт немає шаблону для матеріалів.', page: '/lots', go: 'Перейти до матеріалів' },
   tool: { one: 'Обладнання', many: 'Обладнання', whole: 'Обладнання загалом', pick: 'Виберіть обладнання.', empty: 'Обладнання ще немає. Додайте його, а потім протокол до нього.', noTpl: 'Для цього типу робіт немає шаблону для обладнання.', page: '/tools', go: 'Перейти до обладнання' },
 };
 /** Для чого шаблон або протокол із таким типом. */
-export const subjectKind = (type = ''): Subject => (type === LOT ? 'lot' : type === TOOL ? 'tool' : 'item');
+export const subjectKind = (type = ''): Subject => whoThing(type) ?? 'item';
 export const subjectOf = (f: Fields): Rec | null => (f.item ? find(f.item) : null);
 /** Тип основи протоколу для добору шаблону. */
-export const subjectType = (r: Rec | null): string => (r?.e === 'tool' ? TOOL : r?.e === 'lot' ? LOT : r?.f.type ?? '');
+export const subjectType = (r: Rec | null): string => (r && isThing(r.e) ? WHO[r.e] : r?.f.type ?? '');
 /** Склад виробу: у чернетці чинний, у заповненому протоколі зафіксований. */
 export function protoParts(f: Fields): { id: string; type: string }[] {
   if (f.parts) return f.parts;
@@ -145,7 +155,7 @@ export function itemState(r: Rec): State {
 // ---- власні поля матеріалів і обладнання
 
 /** Шаблон описує поля нового запису, а не протокол. */
-export const recTpls = (e: 'lot' | 'tool'): Rec[] => live('tpl').filter((t) => t.f.for === e).sort(byOrder);
+export const recTpls = (e: Thing): Rec[] => live('tpl').filter((t) => t.f.for === e).sort(byOrder);
 export const ownKey = (x: Field): string => key('0', OWN, x.id);
 /** Поля запису за його шаблоном; прибрані з шаблону видно, доки вони заповнені. */
 export const ownFields = (f: Fields): Field[] => {
@@ -177,19 +187,20 @@ export const titleOf = (r: Rec): string => {
 };
 export function card(r: Rec): Card {
   const f = r.f;
-  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: ['item', 'lot', 'tool'].includes(r.e), more: r.e === 'lot' || r.e === 'tool' ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
+  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: r.e === 'item' || isThing(r.e), more: isThing(r.e) ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
   const plain = f.archived ? { text: 'В архіві', tone: '' as Tone } : f.draft ? { text: 'Чернетка', tone: '' as Tone } : null;
   if (r.e === 'item') {
     const up = parentOf(r.id);
-    return { ...base, l1: join(typeName(f.type), f.note), l2: join(f.drawing && `кресл. ${f.drawing}`, f.rev && `рев. ${f.rev}`, up && `у складі ${titleOf(up)}`), state: itemState(r) };
+    return { ...base, l1: join(typeName(f.type), f.note), l2: join(drawing(r) && `кресл. ${drawing(r)}`, revision(r) && `рев. ${revision(r)}`, up && `у складі ${titleOf(up)}`), state: itemState(r) };
   }
   if (r.e === 'proto') {
     const it = subjectOf(f);
     return { ...base, l1: join(workName(f.kind), it && titleOf(it)), l2: join(f.tplName, f.at && day(f.at)), state: protoState(r) };
   }
+  if (r.e === 'draw') return { ...base, l1: f.name ?? '', l2: join(f.rev && `рев. ${f.rev}`, f.date && date(f.date), f.files?.length && `файлів: ${f.files.length}`), state: plain ?? thingState(r) };
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
   if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`), state: plain ?? thingState(r) };
-  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: f.for === 'lot' ? 'Новий матеріал' : 'Нове обладнання', l2: join(`полів: ${cardFields(f).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
+  if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: THING[f.for as Thing].add, l2: join(`полів: ${cardFields(f).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
   if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи виробів'), l2: `ред. ${f.rev ?? 1}`, state: plain };
   return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
 }
@@ -198,13 +209,21 @@ export const matches = (c: Card, q: string): boolean => {
   return q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
 };
 
-/** Записи, у яких прив'язано цей матеріал або обладнання. */
+/** Креслення, на сторінці яких прив'язано цей запис. */
+export const drawsTo = (id: string): Rec[] => all('draw').filter((d) => d.f[`link.${id}`]);
+/** Креслення, прив'язані до запису з будь-якого боку. */
+export const drawsOf = (r: Rec): Rec[] => [...new Set([...links(r.f).map((id) => get('draw', id)).filter((x): x is Rec => !!x && !x.deleted), ...drawsTo(r.id)])];
+/** Позначення креслень і ревізії виробу; до версії 0.10 їх вводили у виробі текстом. */
+export const drawing = (r: Rec): string => join(r.f.drawing, ...drawsOf(r).map(titleOf));
+export const revision = (r: Rec): string => join(r.f.rev, ...drawsOf(r).map((d) => d.f.rev));
+
+/** Записи, у яких прив'язано це креслення, матеріал або обладнання. */
 export const usedIn = (id: string): Rec[] =>
-  [...all('item'), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.e === 'proto' && r.f.item === id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
+  [...all('item'), ...THINGS.flatMap((e) => all(e)), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.e === 'proto' && r.f.item === id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
 
 export const duplicates = (): Rec[] => {
   const out: Rec[] = [];
-  for (const e of ['item', 'proto', 'lot', 'tool'] as const) {
+  for (const e of ['item', 'proto', ...THINGS] as const) {
     const seen = new Map<string, Rec>();
     for (const r of all(e)) {
       if (!r.f.num || dead(r)) continue;

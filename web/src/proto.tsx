@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
-import { LOT, TOOL, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Fields } from './model.ts';
+import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Fields, type Thing } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
@@ -60,7 +60,7 @@ function Setup({ form, id }: { form: Form; id: string }) {
   const item = subjectOf(f);
   const what = item ? item.e as Subject : asked;
   const say = SUBJECT[what];
-  const tpls = f.kind ? tplsFor(f.kind, subjectType(item) || { item: '', lot: LOT, tool: TOOL }[what]) : [];
+  const tpls = f.kind ? tplsFor(f.kind, subjectType(item) || (what === 'item' ? '' : WHO[what as Thing])) : [];
   const chosen = tpls.find((t) => t.id === f.tpl) ?? (tpls.length === 1 ? tpls[0] : null);
   const start = () => form.finish({ draft: true, at: f.at ?? Date.now(), ...fromTemplate(chosen!, f.item) });
   return (
@@ -157,7 +157,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
         {pages.length > 1 && <Steps names={pages} at={at} done={pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))} onPick={pick} />}
       </div>
-      {!item && <Sec title="Про що протокол"><div class="a-box a-pad"><p>Без цього протокол не можна позначити заповненим.</p><Picker label="Записи" from={[...live('item'), ...live('lot'), ...live('tool')]} onPick={(x) => set('item', x.id)} /></div></Sec>}
+      {!item && <Sec title="Про що протокол"><div class="a-box a-pad"><p>Без цього протокол не можна позначити заповненим.</p><Picker label="Записи" from={[...live('item'), ...THINGS.flatMap((e) => live(e))]} onPick={(x) => set('item', x.id)} /></div></Sec>}
       {pre.length > 0 && <div class="n-note"><p>Частину полів заповнено наперед: {pre.map((x) => x.n).join(', ')}.</p><div class="a-cs"><Btn second onClick={() => pre.forEach((x) => set(`pre.${x.id}`, false))}>Усе правильно</Btn></div></div>}
       <div class="a-g x-fill">
         {grouped(here).map((ps, i, all) => {

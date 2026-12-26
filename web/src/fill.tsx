@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.ts';
 import { find, get, live, type Rec } from './store.ts';
-import { card, links, localTime, titleOf, typeName } from './domain.ts';
-import { LOT, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section } from './model.ts';
+import { card, drawsOf, links, localTime, subjectOf, THING, titleOf, typeName } from './domain.ts';
+import { whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Thing } from './model.ts';
 import { Btn, CardText, Chips, Link, Photos, Picker, Thumb } from './ui.tsx';
 
 export interface Vals {
@@ -30,12 +30,15 @@ function NumberIn({ value, onInput, label }: { value: unknown; onInput: (v: numb
   );
 }
 
-const NONE = { lot: 'Матеріалів ще немає. Додайте їх у розділі «Матеріали».', tool: 'Обладнання ще немає. Додайте його в розділі «Обладнання».', item: 'Інших виробів ще немає.' };
 /** Записи, вже прив'язані до протоколу або в шаблоні: їх вибирають одним натисканням. */
-const linked = (f: Fields, kind: Entity, skip: string[] = []): Rec[] => links(f).filter((id) => !skip.includes(id)).map((id) => get(kind, id)).filter((r): r is Rec => !!r && !r.deleted);
+const linked = (f: Fields, kind: Entity, skip: string[] = []): Rec[] => {
+  // Креслення пропонуються й ті, що прив'язані до самого виробу.
+  const about = kind === 'draw' ? subjectOf(f) : null;
+  return [...new Set([...links(f).map((id) => get(kind, id)), ...(about ? drawsOf(about) : [])])].filter((r): r is Rec => !!r && !r.deleted && !skip.includes(r.id));
+};
 const Ready = ({ from, label, onPick }: { from: Rec[]; label: string; onPick: (r: Rec) => void }) => (from.length ? <div class="x-ready"><span class="x-l">Уже прив'язані</span><Picker label={`${label}: уже прив'язані`} from={from} onPick={onPick} /></div> : null);
 
-function RecPick({ kind, value, onPick, label, f }: { kind: 'lot' | 'tool' | 'item'; value: string; onPick: (id: string) => void; label: string; f: Fields }) {
+function RecPick({ kind, value, onPick, label, f }: { kind: Thing | 'item'; value: string; onPick: (id: string) => void; label: string; f: Fields }) {
   const [open, set] = useState(false);
   const r = value ? find(value) : null;
   const near = linked(f, kind, [value]);
@@ -53,7 +56,7 @@ function RecPick({ kind, value, onPick, label, f }: { kind: 'lot' | 'tool' | 'it
       </div>
       {(open || !value) && <Ready from={near} label={label} onPick={pick} />}
       {!value && !open && near.length > 0 && <Link label={`${label}: вибрати`} onClick={() => set(true)}>Вибрати інше</Link>}
-      {open && <Picker label={label} from={live(kind).filter((x) => x.id !== f.item && !near.includes(x))} onPick={pick} empty={near.length ? 'Інших записів немає.' : NONE[kind]} />}
+      {open && <Picker label={label} from={live(kind).filter((x) => x.id !== f.item && !near.includes(x))} onPick={pick} empty={near.length ? 'Інших записів немає.' : kind === 'item' ? 'Інших виробів ще немає.' : THING[kind].go} />}
     </>
   );
 }
@@ -192,12 +195,11 @@ const Goal = ({ s, f, scope, v }: { s: Section; f: Field; scope: string; v: Vals
   </div>
 );
 
-/** Вибір матеріалів чи обладнання, для кожного з яких секція повторюється. */
+/** Вибір креслень, матеріалів чи обладнання, для кожного з яких секція повторюється. */
 function RefPick({ p, v }: { p: Place; v: Vals }) {
   const [open, set] = useState(false);
   const { section: s, scope, pick = [] } = p;
-  const lot = s.who === LOT;
-  const kind = lot ? 'lot' : 'tool';
+  const kind = whoThing(s.who)!;
   const k = (id: string) => `ref.${scope}.${s.id}.${id}`;
   const near = linked(v.f, kind, pick);
   const add = (r: Rec) => {
@@ -212,10 +214,10 @@ function RefPick({ p, v }: { p: Place; v: Vals }) {
           const r = find(id);
           return <div class="x-pick" key={id}>{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}<Link label={`${s.t}: прибрати ${r ? titleOf(r) : 'запис'}`} onClick={() => v.set(k(id), null)}>Прибрати</Link></div>;
         })}
-        {!pick.length && !open && <p>Виберіть, {lot ? 'якого матеріалу' : 'якого обладнання'} стосується розділ. Можна кілька.</p>}
+        {!pick.length && !open && <p>Виберіть, {THING[kind].which} стосується розділ. Можна кілька.</p>}
         {(open || !pick.length) && <Ready from={near} label={s.t} onPick={add} />}
-        {open && <Picker label={s.t} from={live(kind).filter((r) => !pick.includes(r.id) && !near.includes(r))} onPick={add} empty={near.length ? 'Інших записів немає.' : lot ? 'Матеріалів для вибору немає.' : 'Обладнання для вибору немає.'} />}
-        <Link label={`${s.t}: ${open ? 'закрити список' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : `+ ${lot ? 'Матеріал' : 'Обладнання'}`}</Link>
+        {open && <Picker label={s.t} from={live(kind).filter((r) => !pick.includes(r.id) && !near.includes(r))} onPick={add} empty={near.length ? 'Інших записів немає.' : THING[kind].none} />}
+        <Link label={`${s.t}: ${open ? 'закрити список' : 'вибрати'}`} onClick={() => set(!open)}>{open ? 'Закрити' : `+ ${THING[kind].one}`}</Link>
       </div>
     </section>
   );

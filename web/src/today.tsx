@@ -14,7 +14,7 @@ export interface Todo {
   bad?: boolean;
   go: () => void;
 }
-const KIND_NAME: Record<string, string> = { item: 'Виріб', proto: 'Протокол', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння' };
+const KIND_NAME: Record<string, string> = { item: 'Виріб', proto: 'Протокол', draw: 'Креслення', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння' };
 const open = (r: Rec) => go(pathOf(r, r.f.draft ? '/edit' : ''));
 
 /** Конфлікти читаються з бази окремо, решту видно з даних у пам'яті. */
@@ -99,7 +99,7 @@ function News({ box }: { box: Inbox }) {
 
 export function Today({ box, tab }: { box: Inbox; tab: string }) {
   const tabs: [string, string, number, string][] = [['', 'Продовжити', 0, ''], ['todo', 'Потребує дії', box.n.todo, ''], ['news', 'Оновлення', box.n.news, 'calm'], ['sync', 'Обмін', box.n.sync, 'bad']];
-  const drafts = (['proto', 'item', 'lot', 'tool', 'tpl', 'cmp'] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
+  const drafts = (['proto', 'item', 'draw', 'lot', 'tool', 'tpl', 'cmp'] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
   const first = drafts.find((r) => r.e === 'proto');
   const rest = drafts.filter((r) => r !== first);
   const left = first?.f.body ? missing(first.f.body as Body, first.f, protoPlaces(first.f)).length : 0;
@@ -143,7 +143,7 @@ const RecHead = ({ r }: { r: Rec }) => {
 
 // ---- узгодження
 
-const NAMES: Record<string, string> = { num: 'Номер', name: 'Назва', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', state: 'Стан', body: 'Кроки й поля', fields: 'Поля шаблону', tpl: 'Шаблон', photos: 'Фото', item: 'Виріб', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', url: 'Посилання', sort: 'Вид', serial: 'Заводський №', draft: 'Чернетка', archived: 'Архів' };
+const NAMES: Record<string, string> = { num: 'Номер', name: 'Назва', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', date: 'Дата', author: 'Розробив(-ла)', files: 'Файли', state: 'Стан', body: 'Кроки й поля', fields: 'Поля шаблону', tpl: 'Шаблон', photos: 'Фото', item: 'Виріб', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', url: 'Посилання', sort: 'Вид', serial: 'Заводський №', draft: 'Чернетка', archived: 'Архів' };
 function nameOf(r: Rec, field: string): string {
   if (field.startsWith('v.')) {
     const [, , sec, f] = field.split('.');

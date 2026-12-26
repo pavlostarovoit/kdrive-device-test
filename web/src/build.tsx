@@ -1,13 +1,13 @@
 /** Шаблони протоколів: сторінка шаблону й конструктор із переглядом праворуч. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { get, live, save as put0, useStore, type Rec } from './store.ts';
-import { card, links, SUBJECT, subjectKind, typeName, types, workName, works } from './domain.ts';
+import { card, links, SUBJECT, subjectKind, THING, typeName, types, workName, works } from './domain.ts';
 import {
-  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, LOT, TOOL, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
+  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, isThing, THINGS, WHO, type Thing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
 import { Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
-import { KINDS, ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
+import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Sheet } from './sheet.tsx';
 
@@ -154,21 +154,21 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
 const copyField = (x: Field): Field => ({ ...structuredClone(x), id: sid(), n: `${x.n}, копія`, ...(x.f ? { f: x.f.map((c) => ({ ...c, id: sid() })) } : {}) });
 
 /** Що створює шаблон. Після збереження не змінюється: від цього залежить, де його пропонують. */
-const FOR = [{ v: '', name: 'Протокол' }, { v: 'lot', name: 'Матеріал' }, { v: 'tool', name: 'Обладнання' }];
+const FOR = [{ v: '', name: 'Протокол' }, ...THINGS.map((v) => ({ v, name: THING[v].one }))];
 const ForPick = ({ form }: { form: Form }) => (form.auto
   ? <div class="n-f"><span>Що створюють за шаблоном</span><Chips label="Що створюють за шаблоном" value={form.f.for ?? ''} opts={FOR} onPick={(v) => { form.set('for', v); if (v && !form.f.fields) form.set('fields', []); }} /></div> : null);
 
 export function TemplateForm({ id, query }: { id: string; query: URLSearchParams }) {
   const ver = useStore();
   const what = query.get('for') ?? '';
-  const form = useForm('tpl', id, () => ({ name: '', for: ['lot', 'tool'].includes(what) ? what : '', fields: [], hide: [], type: '', kind: works()[0]?.id ?? '', body: blank(), rev: 1 }), ver);
+  const form = useForm('tpl', id, () => ({ name: '', for: isThing(what) ? what : '', fields: [], hide: [], type: '', kind: works()[0]?.id ?? '', body: blank(), rev: 1 }), ver);
   return form.f.for ? <CardTemplate form={form} id={id} /> : <ProtoTemplate form={form} id={id} />;
 }
 
-/** Шаблон запису: які поля має новий матеріал або обладнання. */
+/** Шаблон запису: які поля має нове креслення, матеріал або обладнання. */
 function CardTemplate({ form, id }: { form: Form; id: string }) {
   const { f, set } = form;
-  const e = f.for as 'lot' | 'tool';
+  const e = f.for as Thing;
   const fields = cardFields(f);
   const hide = (f.hide ?? []) as string[];
   const [tab, setTab] = useState(0);
@@ -217,7 +217,7 @@ function CardTemplate({ form, id }: { form: Form; id: string }) {
           {bad.length > 0 && <div class="n-note" role="alert"><p>Виправте перед збереженням:</p><ul class="x-miss">{bad.map((p) => <li key={p.text}><Link onClick={() => setOpen(p.field ?? '')}>{p.text}</Link></li>)}</ul></div>}
         </div>
         <div class="b-g b-pv" data-hide={tab ? 'no' : 'yes'}><div class="b-in2">
-          <div class="b-ph0"><div><strong>Перегляд</strong><span>{KINDS[e].add}</span></div>
+          <div class="b-ph0"><div><strong>Перегляд</strong><span>{THING[e].add}</span></div>
             <button type="button" class="b-i b-hide" aria-label={min ? 'Показати перегляд' : 'Сховати перегляд'} aria-expanded={!min} onClick={() => setMin(!min)}><Icon d="M5.59,7.41L7,6L13,12L7,18L5.59,16.59L10.17,12L5.59,7.41M11.59,7.41L13,6L19,12L13,18L11.59,16.59L16.17,12L11.59,7.41Z" /></button></div>
           <div class="x-pv a-two"><Sec title="Дані"><div class="a-box a-pad"><Text name="Номер" value={v.num ?? ''} onInput={(x) => setV({ ...v, num: x })} /><ThingFields tpl={f} f={{ ...ownStart({ f } as Rec), ...v }} set={(k, x) => setV((o) => ({ ...o, [k]: x }))} /></div></Sec></div>
         </div></div>
@@ -276,7 +276,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         <ForPick form={form} />
         <Text name="Назва" value={f.name ?? ''} onInput={(v) => set('name', v)} />
         <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(v) => set('kind', v)} /><NewWork onAdd={(v) => set('kind', v)} /></div>
-        <div class="n-f"><span>Про що протокол</span><Chips label="Про що протокол" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, ...[LOT, TOOL].map((v) => ({ v, name: typeName(v) }))]} onPick={(v) => set('type', v)} /></div>
+        <div class="n-f"><span>Про що протокол</span><Chips label="Про що протокол" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, ...Object.values(WHO).map((v) => ({ v, name: typeName(v) }))]} onPick={(v) => set('type', v)} /></div>
       </section>
       <LinkBox items f={f} set={set} note="Новий протокол за цим шаблоном одразу матиме ці прив'язки." />
       {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює кроки й поля. Попередні повертає «Скасувати зміну».</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => { edit((x) => { x.steps = structuredClone(mixed(t.f.body as Body).steps); }); toStep(0); setTab(2); }}>{t.f.name}</Btn>)}</div></section>}
@@ -302,9 +302,9 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
             <div class="b-r b-hd"><input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }, s.id); }} />
               <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Видалити секцію" onClick={() => inStep((y) => y.splice(j, 1))}>✕</Ib></div>
             <div class="n-f"><span>Чого стосується</span>
-              <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...[LOT, TOOL].filter((t) => t !== f.type).map((t) => ({ v: t, name: typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; })} />
+              <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...Object.values(WHO).filter((t) => t !== f.type).map((t) => ({ v: t, name: typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; })} />
               {!!f.type && isItem && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший складник</Link>}
-              {s.who && s.who === f.type ? null : isPicked(s) ? <small>{s.who === LOT ? 'Матеріал вибирають' : 'Обладнання вибирають'} під час заповнення, можна кілька. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
+              {s.who && s.who === f.type ? null : isPicked(s) ? <small>{typeName(s.who)} вибирають під час заповнення, можна кілька. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
             {s.f.length > 0 && <div class="b-fl">{s.f.map((x, n) => (
               <FieldEditor key={x.id} s={s} x={x} first={!n} last={n === s.f.length - 1} open={open === x.id} onOpen={() => setOpen(open === x.id ? '' : x.id)}
                 edit={(fn, k) => inStep((y) => fn(y[j].f[n]), k)} onMove={(d) => inStep((y) => move(y[j].f, n, d))} onDel={() => inStep((y) => y[j].f.splice(n, 1))}
@@ -351,17 +351,17 @@ export function TemplatePage({ id }: { id: string }) {
     await put0('tpl', to.split('/')[2], { ...Object.fromEntries(Object.entries(r.f).filter(([, x]) => x != null)), name: `${r.f.name}, копія`, rev: 1, draft: true, at: Date.now() });
     go(to);
   };
-  const what = r.f.for as 'lot' | 'tool' | '' | undefined;
+  const what = r.f.for as Thing | '' | undefined;
   const mine = what ? cardFields(r.f).filter((x) => !x.off) : [];
   const b = r.f.body ? mixed(r.f.body as Body) : null;
   return (
     <>
-      <Head title={card(r).title} sub={what ? `${KINDS[what].add}. Редакція ${r.f.rev ?? 1}` : `${workName(r.f.kind)}, ${r.f.type ? typeName(r.f.type) : 'усі типи виробів'}. Редакція ${r.f.rev ?? 1}`} below={a.notice}>
+      <Head title={card(r).title} sub={what ? `${THING[what].add}. Редакція ${r.f.rev ?? 1}` : `${workName(r.f.kind)}, ${r.f.type ? typeName(r.f.type) : 'усі типи виробів'}. Редакція ${r.f.rev ?? 1}`} below={a.notice}>
         <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}<Menu label="Інші дії" items={[{ name: 'Створити копію', go: () => void copy() }, ...a.menu]} />
       </Head>
       {what ? (
         <div class="a-two"><div class="a-g">
-          <Sec title="Записи за цим шаблоном"><Kv rows={[[what === 'lot' ? 'Матеріалів' : 'Обладнання', String(live(what).filter((x) => x.f.tpl === id).length)]]} /></Sec>
+          <Sec title="Записи за цим шаблоном"><Kv rows={[[THING[what].count, String(live(what).filter((x) => x.f.tpl === id).length)]]} /></Sec>
           <Sec title="Поля"><Kv rows={[['Номер', 'є завжди'], ['Назва', 'є завжди'], ...mine.map((x): [string, string] => [x.n, [x.k ? KIND[x.k] : isNumber(OWN, x) && x.u ? `Число, ${x.u}` : OWN_TYPES[x.ty], x.req && 'обов\'язкове'].filter(Boolean).join(', ')]),
             ...([['url', 'Посилання'], ['photos', 'Фото']] as const).filter(([k]) => !(r.f.hide ?? []).includes(k)).map(([, n]): [string, string] => [n, 'необов\'язкове'])]} /></Sec>
         </div><div class="a-g"><History r={r} v={v} /></div></div>

@@ -11,6 +11,7 @@ import { hasPin, lockAfter } from './pin.ts';
 import { drop, listen, reload as resetRuns, ringing } from './clock.ts';
 import { Btn, go, Icon, ICONS, pathOf } from './ui.tsx';
 import { ItemForm, ItemPage, List, LISTS, ThingForm, ThingPage } from './records.tsx';
+import type { Thing } from './model.ts';
 import { ProtoForm, ProtoPage } from './proto.tsx';
 import { TemplateForm, TemplatePage } from './build.tsx';
 import { CmpForm, CmpPage } from './cmp.tsx';
@@ -46,7 +47,7 @@ function Clock() {
 }
 
 const NAV: Record<string, [string, string]> = {
-  today: ['Сьогодні', ICONS.today], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],
+  today: ['Сьогодні', ICONS.today], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],
 };
 
 /** Сторінка на рівень вище за будовою застосунку, а не за історією переглядів; null — розділ верхнього рівня. */
@@ -57,7 +58,7 @@ function parentPage(page: string, id: string, act: string, wide: boolean): [path
     // Чернетку зі списку відкривають одразу у формі, тож сторінки між ними немає.
     return act && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [page === 'tpls' ? '/settings/tpls' : `/${page}`, LISTS[page].title];
   }
-  return !wide && ['lots', 'tools', 'cmp', 'settings', 'tpls'].includes(page) ? ['/more', 'Ще'] : null;
+  return !wide && ['draws', 'lots', 'tools', 'cmp', 'settings', 'tpls'].includes(page) ? ['/more', 'Ще'] : null;
 }
 
 function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
@@ -101,7 +102,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
                 : page === 'protos' ? (act ? <ProtoForm key={id} id={id} query={query} /> : <ProtoPage key={r.key} id={id} query={query} />)
                   : page === 'tpls' ? (act ? <TemplateForm key={id} id={id} query={query} /> : <TemplatePage key={id} id={id} />)
                     : page === 'cmp' ? (act ? <CmpForm key={id} id={id} /> : <CmpPage key={id} id={id} />)
-                      : (act ? <ThingForm key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} query={query} /> : <ThingPage key={id} e={page === 'lots' ? 'lot' : 'tool'} id={id} />);
+                      : (act ? <ThingForm key={id} e={LISTS[page].e as Thing} id={id} query={query} /> : <ThingPage key={id} e={LISTS[page].e as Thing} id={id} />);
   const up = parentPage(page, id, act, wide);
   return (
     <div class="a"><div class="a-fr"><div class="a-mid">
@@ -110,7 +111,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
           <div class="a-lg"><button type="button" class="a-home" title="Сьогодні" aria-label="На сторінку «Сьогодні»" onClick={() => go('/today')}><Logo /></button>
             <label class="a-tg" title="Згорнути або розгорнути меню"><input type="checkbox" aria-label="Згорнути меню" checked={getLocal('fold', false)} onChange={(e) => void setLocal('fold', e.currentTarget.checked)} /><Icon d={ICONS.fold} /></label></div>
           {nav('today')}<hr class="a-hr a-h2" />{nav('items')}
-          <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools'].map(nav)}</div>
+          <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'draws', 'lots', 'tools'].map(nav)}</div>
           <hr class="a-hr a-h2" />{nav('cmp')}<hr class="a-hr" />
           {hasPin() && <><button type="button" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /><span>Заблокувати</span></button><hr class="a-hr a-h2" /></>}
           <button type="button" class="a-me" title={`${name}, налаштування`} aria-current={section === 'settings' ? 'page' : undefined} onClick={() => go('/settings')}><i class="a-av" aria-hidden="true">{initials(name)}</i><span class="a-who">{name}<small>Налаштування</small></span></button>
@@ -118,8 +119,8 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
         </nav>
       )}
       <div class="a-body">
-        {update ? <div class="x-new"><p>Є нова версія застосунку.</p><button type="button" class="a-lk" onClick={install}>Оновити</button><button type="button" class="a-lk" onClick={() => setNews(true)}>Що нового</button></div>
-          : was && <div class="x-new"><p>Застосунок оновлено до версії {__BUILD__}.</p><button type="button" class="a-lk" onClick={() => setNews(true)}>Що нового</button><button type="button" class="a-lk" onClick={() => { setWas(null); void markSeen(); }}>Закрити</button></div>}
+        {update ? <div class="x-new"><p>Є нова версія застосунку.</p><div class="a-cs"><Btn second onClick={() => setNews(true)}>Що нового</Btn><Btn onClick={install}>Оновити</Btn></div></div>
+          : was && <div class="x-new"><p>Застосунок оновлено до версії {__BUILD__}.</p><div class="a-cs"><Btn second onClick={() => setNews(true)}>Що нового</Btn><button type="button" class="a-lk" onClick={() => { setWas(null); void markSeen(); }}>Закрити</button></div></div>}
         {news && <News since={update ? __BUILD__ : was ?? undefined} fresh={!!update} onUpdate={update ? install : undefined} onClose={() => { setNews(false); if (!update) { setWas(null); void markSeen(); } }} />}
         {box.lateSync && !(page === 'today' && id === 'sync') && <div class="x-new"><p>Зміни давно не зберігали у файл.</p><button type="button" class="a-lk" onClick={() => go('/today/sync')}>Зберегти</button></div>}
         {up && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => go(up[0])}>‹ {up[1]}</button></div>}
@@ -129,7 +130,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
       {!wide && (
         <nav class="a-tabs" aria-label="Розділи">
           {['today', 'items', 'protos'].map(nav)}
-          <button type="button" aria-current={['more', 'lots', 'tools', 'cmp', 'settings'].includes(section) ? 'page' : undefined} onClick={() => go('/more')}><Icon d={ICONS.more} /><span>Ще</span></button>
+          <button type="button" aria-current={['more', 'draws', 'lots', 'tools', 'cmp', 'settings'].includes(section) ? 'page' : undefined} onClick={() => go('/more')}><Icon d={ICONS.more} /><span>Ще</span></button>
         </nav>
       )}
     </div></div>
@@ -140,7 +141,7 @@ const More = ({ onLock }: { onLock: () => void }) => (
   <>
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
     <div class="a-box">
-      {['lots', 'tools', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
+      {['draws', 'lots', 'tools', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
       <button type="button" class="a-row" onClick={() => go('/settings/tpls')}><span class="a-rt"><strong>Шаблони</strong></span></button>
       <button type="button" class="a-row" onClick={() => go('/settings')}><span class="a-rt"><strong>Налаштування</strong><span>{me()?.f.name}</span></span></button>
       {hasPin() && <button type="button" class="a-row" onClick={onLock}><span class="a-rt"><strong>Заблокувати</strong></span></button>}

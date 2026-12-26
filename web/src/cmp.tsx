@@ -1,8 +1,8 @@
 /** Збережені порівняння виробів за останніми протоколами. */
 import { useState } from 'preact/hooks';
 import { get, live, useStore, type Rec } from './store.ts';
-import { card, protoName, protosOf, protosWith, sections, titleOf, typeName, types, workName, type DocSec } from './domain.ts';
-import { back, Bar, Btn, Chip, Chips, Empty, go, Head, Link, Menu, pathOf, Picker, RecRow, Sec, Text, Thumb, useForm } from './ui.tsx';
+import { card, drawing, revision, protoName, protosOf, protosWith, sections, titleOf, typeName, types, workName, type DocSec } from './domain.ts';
+import { back, Bar, Btn, Chip, Chips, Empty, go, Head, Link, Long, Menu, pathOf, Picker, RecRow, Sec, Text, Thumb, useForm } from './ui.tsx';
 import { History, Missing, useActions } from './records.tsx';
 
 interface Line {
@@ -34,8 +34,8 @@ export function compare(items: string[]): { lines: Line[]; from: string[] } {
   items.forEach((id, i) => {
     const it = get('item', id);
     if (!it) return;
-    put(i, 'Виріб', 'Креслення', it.f.drawing ?? '');
-    put(i, 'Виріб', 'Ревізія', it.f.rev ?? '');
+    put(i, 'Виріб', 'Креслення', drawing(it));
+    put(i, 'Виріб', 'Ревізія', revision(it));
     const good = (p: Rec) => !p.f.draft && !['cancelled', 'replaced'].includes(p.f.state);
     const seen = new Set<string>();
     const used: string[] = [];
@@ -78,7 +78,7 @@ export function CmpPage({ id }: { id: string }) {
         <tbody>{shown.map((l) => {
           const head = l.group !== group && <tr class="a-gr" key={`g${l.group}`}><th colSpan={items.length + 1} scope="colgroup">{(group = l.group)}</th></tr>;
           const d = differs(l);
-          return <>{head}<tr key={`${l.group}${l.name}`}><th scope="row">{l.name}</th>{l.values.map((x, i) => <td key={i} data-ch={d ? 'yes' : 'no'} class={x.bad ? 'n-e' : ''}>{x.text || '—'}</td>)}</tr></>;
+          return <>{head}<tr key={`${l.group}${l.name}`}><th scope="row">{l.name}</th>{l.values.map((x, i) => <td key={i} data-ch={d ? 'yes' : 'no'} class={x.bad ? 'n-e' : ''}><Long>{x.text || '—'}</Long></td>)}</tr></>;
         })}</tbody></table></div>
       {!shown.length && <p>{rows.length ? 'Відмінностей немає.' : 'Порівнювати ще нічого: заповнених протоколів немає.'}</p>}
       <p>Темнішим тлом позначено рядки, де значення різні. Червоним — поза межами.</p>

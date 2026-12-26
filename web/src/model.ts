@@ -1,11 +1,24 @@
 /** Дані застосунку без інтерфейсу: шаблони, шляхи полів, перевірки, номери. */
 
 export type Fields = Record<string, any>;
-export type Entity = 'person' | 'type' | 'work' | 'item' | 'lot' | 'tool' | 'tpl' | 'proto' | 'cmp' | 'org';
-export const ENTITIES: Entity[] = ['person', 'type', 'work', 'item', 'lot', 'tool', 'tpl', 'proto', 'cmp', 'org'];
+export type Entity = 'person' | 'type' | 'work' | 'item' | 'draw' | 'lot' | 'tool' | 'tpl' | 'proto' | 'cmp' | 'org';
+export const ENTITIES: Entity[] = ['person', 'type', 'work', 'item', 'draw', 'lot', 'tool', 'tpl', 'proto', 'cmp', 'org'];
 /** Спільні налаштування мають сталий id, тож на всіх пристроях це той самий запис. */
 export const ORG = '00000000-0000-4000-8000-000000000001';
 
+/** Записи з власним шаблоном полів, які прив'язують до виробів і протоколів. */
+export type Thing = 'draw' | 'lot' | 'tool';
+export const THINGS: Thing[] = ['draw', 'lot', 'tool'];
+export const isThing = (e: unknown): e is Thing => THINGS.includes(e as Thing);
+
+/** Файл креслення: PDF, зображення або файл САПР. */
+export interface Attached {
+  /** Ім'я у сховищі. */
+  n: string;
+  name: string;
+  type: string;
+  size: number;
+}
 export interface Photo {
   /** Ім'я фото у сховищі. */
   n: string;
@@ -21,15 +34,15 @@ export type SecKind = 'm' | 'f' | 't' | 'g' | 'p' | 'd' | 'n' | 'r';
 /** Поля, які займають окрему частину секції. */
 export type FieldKind = 'n' | 'r' | 'g' | 't' | 'p' | 'd';
 export const KIND: Record<FieldKind, string> = { n: 'Текстова область', r: 'Довідковий текст', g: 'Ціль і факт', t: 'Таблиця', p: 'Фото', d: 'Рішення' };
-export const FIELD_TYPES = ['Число', 'Текстове поле', 'Вибір', 'Так чи ні', 'Дата й час', 'Матеріал', 'Обладнання', 'Таймер', 'Секундомір', 'Виріб', 'Дата', 'Час'];
+export const FIELD_TYPES = ['Число', 'Текстове поле', 'Вибір', 'Так чи ні', 'Дата й час', 'Матеріал', 'Обладнання', 'Таймер', 'Секундомір', 'Виріб', 'Дата', 'Час', 'Креслення'];
 /** Поля дати й часу можуть заповнитися самі. */
 export const isMoment = (f: Field): boolean => !f.k && [4, 10, 11].includes(f.ty);
 /** Порядок типів у конструкторі: номер у FIELD_TYPES або вид складного поля. */
 export const TYPE_GROUPS: [string, string[]][] = [
-  ['Текст', ['1', 'n', 'r']], ['Час', ['10', '11', '4', '7', '8']], ['Вибір', ['2', '3', 'd']], ['Вимірювання', ['0', 'g', 't']], ['Записи й фото', ['5', '6', '9', 'p']],
+  ['Текст', ['1', 'n', 'r']], ['Час', ['10', '11', '4', '7', '8']], ['Вибір', ['2', '3', 'd']], ['Вимірювання', ['0', 'g', 't']], ['Записи й фото', ['12', '5', '6', '9', 'p']],
 ];
 /** На який запис посилається поле. */
-export const refKind = (f: Field): 'lot' | 'tool' | 'item' | null => (f.k ? null : f.ty === 5 ? 'lot' : f.ty === 6 ? 'tool' : f.ty === 9 ? 'item' : null);
+export const refKind = (f: Field): Thing | 'item' | null => (f.k ? null : ({ 5: 'lot', 6: 'tool', 9: 'item', 12: 'draw' } as Record<number, Thing | 'item'>)[f.ty] ?? null);
 export const isRef = (f: Field): boolean => refKind(f) !== null;
 /** Поле зберігає тривалість у секундах. */
 export const isSpan = (f: Field): boolean => !f.k && (f.ty === 7 || f.ty === 8);
@@ -72,16 +85,19 @@ export interface Section {
   sty: number;
   /** Варіанти рішення через кому. */
   o: string;
-  /** Чого стосується секція: тип складника, LOT чи TOOL; порожньо — виріб загалом. */
+  /** Чого стосується секція: тип складника, DRAW, LOT чи TOOL; порожньо — виріб загалом. */
   who: string;
   f: Field[];
   /** Частину, утворену з одного поля, треба заповнити. */
   req?: boolean;
 }
-/** Секція про матеріал або обладнання: конкретні записи вибирають у протоколі. */
+/** Секція про креслення, матеріал або обладнання: конкретні записи вибирають у протоколі. */
 export const LOT = '@lot';
 export const TOOL = '@tool';
-export const isPicked = (s: Section): boolean => s.who === LOT || s.who === TOOL;
+export const DRAW = '@draw';
+export const WHO: Record<Thing, string> = { draw: DRAW, lot: LOT, tool: TOOL };
+export const whoThing = (who = ''): Thing | null => THINGS.find((e) => WHO[e] === who) ?? null;
+export const isPicked = (s: Section): boolean => whoThing(s.who) !== null;
 export interface Step {
   id: string;
   t: string;
@@ -104,8 +120,9 @@ export const section = (k: SecKind, t: string, f: Field[] = [], sty = 0, o = '')
 export const OWN: Section = { id: 'x', k: 'f', t: 'Поля', sty: 0, o: '', who: '', f: [] };
 /** Типи полів запису: ті самі, що в протоколі, але дата без часу й без посилань на інші записи. */
 export const OWN_TYPES = ['Число', 'Текстове поле', 'Вибір', 'Так чи ні', 'Дата'];
-/** Стандартні поля матеріалу й обладнання. Їхні значення лежать у записі під цими самими ключами. */
-export const STD_FIELDS: Record<'lot' | 'tool', Field[]> = {
+/** Стандартні поля креслення, матеріалу й обладнання. Їхні значення лежать у записі під цими самими ключами. */
+export const STD_FIELDS: Record<Thing, Field[]> = {
+  draw: [field('Ревізія', 1, { id: 'rev', req: false }), field('Дата', 4, { id: 'date', req: false }), field('Розробив(-ла)', 1, { id: 'author', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
   lot: [field('Постачальник', 1, { id: 'maker', req: false }), field('Партія', 1, { id: 'batch', req: false }), field('Кількість', 1, { id: 'left', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
   tool: [field('Вид', 1, { id: 'sort', req: false }), field('Заводський №', 1, { id: 'serial', req: false }), field('Примітка', 1, { id: 'note', k: 'n', req: false })],
 };
@@ -114,7 +131,7 @@ const STD_IDS = new Set(Object.values(STD_FIELDS).flat().map((x) => x.id));
 export const cardFields = (t: Fields): Field[] => {
   const own = (t.fields ?? []) as Field[];
   if (t.std) return own;
-  const std = (STD_FIELDS[t.for as 'lot' | 'tool'] ?? []).map((x) => ((t.hide ?? []).includes(x.id) ? { ...x, off: true } : x));
+  const std = (STD_FIELDS[t.for as Thing] ?? []).map((x) => ((t.hide ?? []).includes(x.id) ? { ...x, off: true } : x));
   return [...std.filter((x) => x.id !== 'note'), ...own, ...std.filter((x) => x.id === 'note')];
 };
 export const step = (t: string, s: Section[]): Step => ({ id: sid(), t, s });
@@ -267,7 +284,7 @@ export const checkFields = (name: string, fields: Field[]): Problem[] =>
  *   row.<місце>.<секція>.<рядок> порядок рядка таблиці, null — вилучений
  *   rep.<замір>                  порядок заміру в журналі
  *   ref.<місце>.<секція>.<uuid>  порядок матеріалу чи обладнання, якого стосується секція
- *   link.<uuid>                  прив'язаний матеріал або обладнання ('lot' | 'tool')
+ *   link.<uuid>                  прив'язаний запис ('draw' | 'lot' | 'tool' | 'item')
  *   pre.<поле>                   true — заповнене наперед ще не перевірено
  *   parts                        склад виробу, зафіксований під час заповнення
  * Місце: 0, c<uuid складника, матеріалу чи обладнання>, r<замір>, через двокрапку w<рядок>.
@@ -375,7 +392,7 @@ export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
     if (gap && !pick) continue;
     const at = [st.t, rep && `замір ${rep}`, title, sub].filter(Boolean).join(', ');
     if (pick) {
-      if (!pick.length && s.f.some((f) => f.req)) out.push({ text: `${at}: виберіть ${s.who === LOT ? 'матеріал' : 'обладнання'}`, index });
+      if (!pick.length && s.f.some((f) => f.req)) out.push({ text: `${at}: виберіть ${{ draw: 'креслення', lot: 'матеріал', tool: 'обладнання' }[whoThing(s.who)!]}`, index });
       continue;
     }
     const need = (sc: string, f: Field, where: string) => {
@@ -419,12 +436,13 @@ export interface CodeRule {
   /** true — лічба одна на всі позначки й роки. */
   through: boolean;
 }
-export type Coded = 'item' | 'proto' | 'lot' | 'tool';
+export type Coded = 'item' | 'proto' | Thing;
 export const CODE_PARTS = { text: 'Свій текст', mark: 'Позначка', year: 'Рік', month: 'Місяць', count: 'Лічильник' };
 const rule = (...parts: CodeRule['parts']): CodeRule => ({ parts, sep: '-', digits: 4, through: false });
 export const CODES: Record<Coded, CodeRule> = {
   item: rule({ k: 'mark' }, { k: 'count' }),
   proto: rule({ k: 'text', v: 'ПР' }, { k: 'year' }, { k: 'count' }),
+  draw: rule({ k: 'text', v: 'КР' }, { k: 'count' }),
   lot: rule({ k: 'text', v: 'М' }, { k: 'count' }),
   tool: rule({ k: 'text', v: 'ОБ' }, { k: 'count' }),
 };
