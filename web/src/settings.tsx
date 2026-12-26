@@ -49,7 +49,7 @@ function People() {
   );
 }
 
-const CODED: [Coded, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['draw', 'Креслення'], ['lot', 'Матеріали'], ['tool', 'Обладнання']];
+const CODED: [Coded, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['lot', 'Матеріали'], ['tool', 'Обладнання'], ['draw', 'Креслення']];
 function Codes() {
   const [k, setK] = useState<Coded>('item');
   const saved = codeRule(k);

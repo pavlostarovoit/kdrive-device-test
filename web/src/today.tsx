@@ -155,6 +155,7 @@ function nameOf(r: Rec, field: string): string {
     }
   }
   if (field.startsWith('link.')) return `Прив'язка: ${titleOf(find(field.slice(5)) ?? ({ f: {} } as Rec))}`;
+  if (field.startsWith('tie.')) return 'Прив\'язка поля';
   if (field.startsWith('part.')) return 'Складник';
   if (field.startsWith('sign.')) return 'Підпис';
   return NAMES[field] ?? 'Службове поле';

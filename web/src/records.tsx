@@ -7,7 +7,7 @@ import {
   typeName, types, usedIn, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
-import { cardFields, filled, isNumber, isThing, num, OWN, prefill, THINGS, type Thing, type Coded, type Entity, type Fields } from './model.ts';
+import { cardFields, filled, isNumber, isThing, num, OWN, prefill, THINGS, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { One } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
@@ -202,7 +202,7 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   return (
     <>
       <div class={inner ? 'x-inner' : 'a-hd'}>
-        <div class="a-tt">{inner ? <h2>{def.title}</h2> : <h1>{def.title}</h1>}<div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.cols} /></button>}<Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn></div></div>
+        <div class="a-tt">{inner ? <h2>{def.title}</h2> : <h1>{def.title}</h1>}<div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}<Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn></div></div>
         <div class="a-flt">
           <input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
           {def.drops?.filter((d) => d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
@@ -485,6 +485,9 @@ const host = (u: string) => {
     return u;
   }
 };
+/** Що прив'язують на сторінці запису. */
+const TIES: Record<Thing, Kind[]> = { draw: KINDS, lot: ['draw'], tool: ['tool', 'draw'] };
+
 export function ThingPage({ e, id }: { e: Thing; id: string }) {
   const v = useStore();
   const r = get(e, id);
@@ -495,7 +498,7 @@ export function ThingPage({ e, id }: { e: Thing; id: string }) {
   const st = thingState(r);
   // Прив'язку креслення видно з обох боків, хоч би де її додали.
   const own = e === 'draw' ? links(r.f).map((x) => find(x)).filter((x): x is Rec => !!x && !x.deleted) : [];
-  const other = [...new Set([...own, ...used.filter((x) => x.e !== 'proto' && (e === 'draw' || x.e !== 'draw'))])];
+  const other = [...new Set([...own, ...used.filter((x) => x.e !== 'proto' && (e === 'draw' || (x.e !== 'draw' && x.e !== 'tool')))])];
   return (
     <>
       <Head title={titleOf(r)} sub={r.f.name || THING[e].one} photos={r.f.photos} below={<>{st?.why && <p>{st.why}</p>}{a.notice}</>}>
@@ -514,7 +517,7 @@ export function ThingPage({ e, id }: { e: Thing; id: string }) {
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={a.edit && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
-          {e !== 'draw' && <LinkBox kinds={['draw']} f={r.f} id={id} set={() => {}} fixed />}
+          {e !== 'draw' && <LinkBox kinds={TIES[e]} f={r.f} id={id} set={() => {}} fixed />}
           <Sec title={e === 'draw' ? 'До чого прив\'язано' : 'Вироби й шаблони'}><div class="a-box">{other.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!other.length && <Empty>Ще не прив'язано</Empty>}</div></Sec>
           <History r={r} v={v} />
         </div>
@@ -568,7 +571,7 @@ export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSe
         </div></Sec></div>
         <div class="a-g">
         {e === 'draw' && <Sec title="Файли"><Files value={f.files ?? []} onChange={(x) => set('files', x)} /></Sec>}
-        <LinkBox kinds={e === 'draw' ? ['item', 'draw', 'lot', 'tool'] : ['draw']} f={f} id={id} set={set} canNew={form.auto && e !== 'draw'} />
+        <LinkBox kinds={TIES[e]} f={f} id={id} set={set} canNew={form.auto && e !== 'draw'} />
         {(shown(f, 'url') || shown(f, 'photos')) && <Sec title={!shown(f, 'photos') ? 'Посилання' : shown(f, 'url') ? 'Посилання й фото' : 'Фото'}><div class="a-box a-pad">
           {shown(f, 'url') && <Text name={k.url} type="url" mode="url" value={f.url ?? ''} onInput={(x) => set('url', x.trim())} note={badUrl && 'Посилання має починатися з https:// або http://'} bad />}
           {f.url && !badUrl && <a class="a-lk" href={f.url} target="_blank" rel="noopener noreferrer">{e === 'draw' ? 'Відкрити посилання' : 'Відкрити сторінку товару'}</a>}

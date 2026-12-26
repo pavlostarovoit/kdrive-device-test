@@ -111,7 +111,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
           <div class="a-lg"><button type="button" class="a-home" title="Сьогодні" aria-label="На сторінку «Сьогодні»" onClick={() => go('/today')}><Logo /></button>
             <label class="a-tg" title="Згорнути або розгорнути меню"><input type="checkbox" aria-label="Згорнути меню" checked={getLocal('fold', false)} onChange={(e) => void setLocal('fold', e.currentTarget.checked)} /><Icon d={ICONS.fold} /></label></div>
           {nav('today')}<hr class="a-hr a-h2" />{nav('items')}
-          <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'draws', 'lots', 'tools'].map(nav)}</div>
+          <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools', 'draws'].map(nav)}</div>
           <hr class="a-hr a-h2" />{nav('cmp')}<hr class="a-hr" />
           {hasPin() && <><button type="button" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /><span>Заблокувати</span></button><hr class="a-hr a-h2" /></>}
           <button type="button" class="a-me" title={`${name}, налаштування`} aria-current={section === 'settings' ? 'page' : undefined} onClick={() => go('/settings')}><i class="a-av" aria-hidden="true">{initials(name)}</i><span class="a-who">{name}<small>Налаштування</small></span></button>
@@ -141,7 +141,7 @@ const More = ({ onLock }: { onLock: () => void }) => (
   <>
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
     <div class="a-box">
-      {['draws', 'lots', 'tools', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
+      {['lots', 'tools', 'draws', 'cmp'].map((k) => <button type="button" class="a-row" key={k} onClick={() => go(`/${k}`)}><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>)}
       <button type="button" class="a-row" onClick={() => go('/settings/tpls')}><span class="a-rt"><strong>Шаблони</strong></span></button>
       <button type="button" class="a-row" onClick={() => go('/settings')}><span class="a-rt"><strong>Налаштування</strong><span>{me()?.f.name}</span></span></button>
       {hasPin() && <button type="button" class="a-row" onClick={onLock}><span class="a-rt"><strong>Заблокувати</strong></span></button>}

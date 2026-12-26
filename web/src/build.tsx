@@ -1,14 +1,14 @@
 /** Шаблони протоколів: сторінка шаблону й конструктор із переглядом праворуч. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { get, live, save as put0, useStore, type Rec } from './store.ts';
-import { card, links, SUBJECT, subjectKind, THING, typeName, types, workName, works } from './domain.ts';
+import { find, get, live, save as put0, useStore, type Rec } from './store.ts';
+import { card, links, SUBJECT, subjectKind, THING, titleOf, typeName, types, workName, works } from './domain.ts';
 import {
-  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, isThing, THINGS, WHO, type Thing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
+  blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, isThing, THINGS, KINDS, type Kind, WHO, whoThing, type Thing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
-import { Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
+import { CardText, Thumb, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, useForm, go } from './ui.tsx';
 import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
-import { SectionFill, Steps } from './fill.tsx';
+import { RecPick, SectionFill, Steps } from './fill.tsx';
 import { Sheet } from './sheet.tsx';
 
 const STY: Partial<Record<FieldKind, [string, string[]]>> = {
@@ -72,11 +72,26 @@ function Options({ value, onInput }: { value: string; onInput: (v: string) => vo
   );
 }
 
+const NO = { e: 'item', f: { name: 'ще не отримано' } } as unknown as Rec;
+
+/** Записи, які секція матиме в кожному новому протоколі. */
+function Presets({ s, f, edit }: { s: Section; f: Fields; edit: (fn: (y: Section) => void) => void }) {
+  const kind = whoThing(s.who)!;
+  const own = s.pre ?? [];
+  return (
+    <div class="n-f"><span>Записи наперед (необов'язково)</span>
+      {own.map((id) => { const r = find(id); return <div class="x-pick" key={id}>{r && <Thumb c={card(r)} />}{r ? <CardText c={card(r)} /> : <span class="a-rt"><span>Запис ще не отримано</span></span>}<Link label={`Прибрати ${titleOf(r ?? NO)}`} onClick={() => edit((y) => { y.pre = own.filter((x) => x !== id); })}>Прибрати</Link></div>; })}
+      <RecPick key={own.length} label={`${s.t}: запис наперед`} kind={kind} f={{ ...f, body: undefined }} skip={own} value="" onPick={(id) => edit((y) => { y.pre = [...own, id]; })} />
+      <label class="b-ck"><input type="checkbox" checked={!s.lock} onChange={() => edit((y) => { y.lock = !y.lock; })} /><span>Дозволити вибирати й змінювати записи в протоколі</span></label>
+    </div>
+  );
+}
+
 const COLUMN: Section = { id: 'column', k: 't', t: '', sty: 0, o: '', who: '', f: [] };
 
 /** Поле в списку: рядок із назвою, після натискання — налаштування. У секції протоколу поле може бути й таблицею, фото чи рішенням. */
-function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, onDel, types = FIELD_TYPES }: {
-  s: Section; x: Field; first: boolean; last: boolean; open: boolean; onOpen: () => void; types?: string[];
+function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, onDel, types = FIELD_TYPES, links_ = {} }: {
+  s: Section; x: Field; first: boolean; last: boolean; open: boolean; onOpen: () => void; types?: string[]; /** Поля шаблону: з його прив'язок вибирають насамперед. */ links_?: Fields;
   edit: (fn: (y: Field) => void, key?: string) => void; onMove: (n: number) => void; onCopy: () => void; onDel: () => void;
 }) {
   const [col, setCol] = useState('');
@@ -88,18 +103,20 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
   // Запис не має попереднього протоколу, з якого можна взяти значення.
   const can = prefills(s, x).filter((i) => s.id !== OWN.id || i < 2);
   const groups = TYPE_GROUPS.map(([label, ids]) => [label, ids.filter((v) => (v in KIND ? s.k === 'm' || (s.id === OWN.id && v === 'n') : +v < types.length)).map((v) => ({ v, name: v in KIND ? KIND[v as FieldKind] : types[+v] }))] as const).filter(([, a]) => a.length);
+  // «Вибір» один; чи визначає він стан виробу, вирішує окрема позначка.
+  const type = x.k === 'd' ? '2' : x.k ?? String(x.ty);
+  const choice = type === '2';
   const sty = x.k && STY[x.k];
   const cols = x.f ?? [];
   const unit = isNum && x.u ? `, ${x.u}` : '';
-  const sum = [`${x.k ? KIND[x.k] : types[x.ty]}${unit}`, x.k === 't' && cols.map((c) => c.n).join(', '), (x.k === 'd' || (!x.k && x.ty === 2)) && [...list(x.o), ...(x.any && !x.k ? ['своя відповідь'] : [])].join(', '), !x.req && x.k !== 'r' && 'необов\'язкове', ['', x.v && x.k !== 'r' ? `заповнено: ${x.v}` : 'заповнено з шаблону', 'з попереднього', 'теперішній час'][pre]].filter(Boolean).join(', ');
+  const sum = [`${x.k ? KIND[x.k] : types[x.ty]}${unit}`, x.k === 't' && cols.map((c) => c.n).join(', '), choice && [...list(x.o), ...(x.any ? ['інше'] : [])].join(', '), x.k === 'd' && 'визначає стан', !x.req && x.k !== 'r' && 'необов\'язкове', ['', x.v && x.k !== 'r' ? `заповнено: ${x.v}` : 'заповнено з шаблону', 'з попереднього', 'теперішній час'][pre], x.tie && `прив'язка: ${x.tie.id ? titleOf(find(x.tie.id) ?? NO) : x.tie.k ? THING[x.tie.k].one.toLowerCase() : 'будь-який запис'}`].filter(Boolean).join(', ');
   const pick = (v: string) => edit((z) => {
-    if (v === (z.k ?? String(z.ty))) return;
+    if (v === type) return;
     z.v = '';
     if (v in KIND) {
       z.k = v as FieldKind;
       z.sty = v === 'p' ? 1 : 0;
       z.req = v !== 'p' && v !== 'n';
-      if (v === 'd') z.o ||= 'Придатний, Брак';
       if (v === 'r' && /^Поле \d+$/.test(z.n)) z.n = '';
       if (v === 't' && !z.f?.length) z.f = [field('Стовпець 1')];
     } else {
@@ -115,11 +132,12 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
       {open && (
         <div class="b-fe">
           <Text name={s === COLUMN ? 'Назва стовпця' : x.k === 'r' ? 'Заголовок (необов\'язково)' : 'Назва поля'} value={x.n} onInput={put('n')} />
-          <div class="n-f"><span>Тип поля</span><div class="b-ty">{groups.map(([label, a]) => <div key={label}><span>{label}</span><Chips label={`Тип поля: ${label}`} value={x.k ?? String(x.ty)} opts={a} onPick={pick} /></div>)}</div></div>
+          <div class="n-f"><span>Тип поля</span><div class="b-ty">{groups.map(([label, a]) => <div key={label}><span>{label}</span><Chips label={`Тип поля: ${label}`} value={type} opts={a} onPick={pick} /></div>)}</div></div>
           {sty && <div class="n-f"><span>{sty[0]}</span><Chips label={sty[0]} value={String(x.sty ?? 0)} opts={opts(sty[1])} onPick={(v) => edit((y) => { y.sty = +v; })} /></div>}
           {isNum && <div class="b-fs"><Text name="Одиниця" value={x.u} onInput={put('u')} />{!(goal && x.sty === 1) && <><Text name={goal ? 'Ціль' : 'Не менше'} mode="decimal" value={x.lo} onInput={put('lo')} /><Text name={goal ? 'Допуск ±' : 'Не більше'} mode="decimal" value={x.hi} onInput={put('hi')} /></>}</div>}
-          {(x.k === 'd' || (!x.k && x.ty === 2)) && <Options key={x.k ?? 'c'} value={x.o} onInput={put('o')} />}
-          {!x.k && x.ty === 2 && <label class="b-ck"><input type="checkbox" checked={!!x.any} onChange={() => edit((y) => { y.any = !y.any; })} /><span>Дозволити свою відповідь, якщо жоден варіант не підходить</span></label>}
+          {choice && <Options key="c" value={x.o} onInput={put('o')} />}
+          {choice && <label class="b-ck"><input type="checkbox" checked={!!x.any} onChange={() => edit((y) => { y.any = !y.any; })} /><span>Показувати «Інше» для своєї відповіді</span></label>}
+          {choice && s.k === 'm' && <label class="b-ck"><input type="checkbox" checked={x.k === 'd'} onChange={() => edit((y) => { if (y.k) { delete y.k; y.ty = 2; } else { y.k = 'd'; y.p = 0; y.v = ''; if (!list(y.o).length) y.o = 'Придатний\nБрак\n'; } })} /><span>Відповідь визначає стан виробу або складника</span></label>}
           {x.k === 'r' && <Text area name="Текст, який побачать у протоколі" value={x.v} onInput={put('v')} />}
           {!x.k && x.ty === 7 && <Text name="Тривалість, хв:с (можна змінити в протоколі)" value={x.dur ?? ''} onInput={put('dur')} />}
           {x.k === 't' && (
@@ -141,6 +159,15 @@ function FieldEditor({ s, x, first, last, open, onOpen, edit, onMove, onCopy, on
             </div>
           )}
           {x.k !== 'r' && <label class="b-ck"><input type="checkbox" checked={x.req} onChange={() => edit((y) => { y.req = !x.req; })} /><span>Обов'язкове</span></label>}
+          {s.k === 'm' && (
+            <div class="n-f"><span>Прив'язка до запису</span>
+              <Chips label="Прив'язка до запису" value={x.tie ? x.tie.k || 'any' : ''} opts={[{ v: '', name: 'Немає' }, ...KINDS.map((k) => ({ v: k, name: THING[k].one })), { v: 'any', name: 'Будь-який запис' }]}
+                onPick={(k) => edit((y) => { if (k) y.tie = { k: k === 'any' ? '' : k as Kind, ask: y.tie?.ask ?? true }; else delete y.tie; })} />
+              {x.tie && <><span class="b-sub">Запис наперед (необов'язково)</span>
+                <RecPick key={x.tie.k} label="Запис наперед" kind={x.tie.k} f={links_} value={x.tie.id ?? ''} onPick={(id) => edit((y) => { y.tie = { ...y.tie!, id: id || undefined }; })} />
+                <label class="b-ck"><input type="checkbox" checked={!!x.tie.ask} onChange={() => edit((y) => { y.tie = { ...y.tie!, ask: !y.tie!.ask }; })} /><span>Дозволити вибирати або змінювати запис у протоколі</span></label></>}
+            </div>
+          )}
           <div class="b-r">
             <Link onClick={onCopy}>Копіювати {word}</Link>
             <Ib name={`Вище: ${word}`} off={first} onClick={() => onMove(-1)}>↑</Ib><Ib name={`Нижче: ${word}`} off={last} onClick={() => onMove(1)}>↓</Ib><Ib name={`Видалити ${word}`} onClick={onDel}>✕</Ib>
@@ -276,7 +303,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         <ForPick form={form} />
         <Text name="Назва" value={f.name ?? ''} onInput={(v) => set('name', v)} />
         <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(v) => set('kind', v)} /><NewWork onAdd={(v) => set('kind', v)} /></div>
-        <div class="n-f"><span>Про що протокол</span><Chips label="Про що протокол" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, ...Object.values(WHO).map((v) => ({ v, name: typeName(v) }))]} onPick={(v) => set('type', v)} /></div>
+        <div class="n-f"><span>Про що протокол</span><Chips label="Про що протокол" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, ...THINGS.map((e) => ({ v: WHO[e], name: THING[e].one }))]} onPick={(v) => set('type', v)} /></div>
       </section>
       <LinkBox items f={f} set={set} note="Новий протокол за цим шаблоном одразу матиме ці прив'язки." />
       {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює кроки й поля. Попередні повертає «Скасувати зміну».</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => { edit((x) => { x.steps = structuredClone(mixed(t.f.body as Body).steps); }); toStep(0); setTab(2); }}>{t.f.name}</Btn>)}</div></section>}
@@ -302,11 +329,12 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
             <div class="b-r b-hd"><input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }, s.id); }} />
               <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Видалити секцію" onClick={() => inStep((y) => y.splice(j, 1))}>✕</Ib></div>
             <div class="n-f"><span>Чого стосується</span>
-              <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...Object.values(WHO).filter((t) => t !== f.type).map((t) => ({ v: t, name: typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; })} />
+              <Chips label="Чого стосується" value={s.who === f.type ? '' : s.who} opts={[{ v: '', name: SUBJECT[subjectKind(f.type)].whole }, ...near.map((t) => ({ v: t, name: typeName(t) })), ...KINDS.map((e) => WHO[e]).filter((t) => t !== f.type).map((t) => ({ v: t, name: t === WHO.item ? 'Вибраний виріб' : typeName(t) }))]} onPick={(v) => inStep((y) => { y[j].who = v; delete y[j].pre; delete y[j].lock; })} />
               {!!f.type && isItem && open !== `who${s.id}` && near.length < typeOpts.length - 1 && <Link onClick={() => setOpen(`who${s.id}`)}>Інший складник</Link>}
-              {s.who && s.who === f.type ? null : isPicked(s) ? <small>{typeName(s.who)} вибирають під час заповнення, можна кілька. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
+              {s.who && s.who === f.type ? null : isPicked(s) ? <small>Записів може бути кілька, секція повториться для кожного. Результат буде видно на сторінці кожного.</small> : s.who && <small>Секція повториться для кожного такого складника. Результат буде видно на його сторінці.</small>}</div>
+            {isPicked(s) && s.who !== f.type && <Presets s={s} f={f} edit={(fn) => inStep((y) => fn(y[j]))} />}
             {s.f.length > 0 && <div class="b-fl">{s.f.map((x, n) => (
-              <FieldEditor key={x.id} s={s} x={x} first={!n} last={n === s.f.length - 1} open={open === x.id} onOpen={() => setOpen(open === x.id ? '' : x.id)}
+              <FieldEditor key={x.id} s={s} x={x} links_={{ ...f, body: undefined }} first={!n} last={n === s.f.length - 1} open={open === x.id} onOpen={() => setOpen(open === x.id ? '' : x.id)}
                 edit={(fn, k) => inStep((y) => fn(y[j].f[n]), k)} onMove={(d) => inStep((y) => move(y[j].f, n, d))} onDel={() => inStep((y) => y[j].f.splice(n, 1))}
                 onCopy={() => { const c = copyField(x); inStep((y) => y[j].f.splice(n + 1, 0, c)); setOpen(c.id); }} />
             ))}</div>}

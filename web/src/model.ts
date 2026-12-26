@@ -8,7 +8,10 @@ export const ORG = '00000000-0000-4000-8000-000000000001';
 
 /** Записи з власним шаблоном полів, які прив'язують до виробів і протоколів. */
 export type Thing = 'draw' | 'lot' | 'tool';
-export const THINGS: Thing[] = ['draw', 'lot', 'tool'];
+export const THINGS: Thing[] = ['lot', 'tool', 'draw'];
+/** Записи, до яких прив'язують поля й секції. */
+export type Kind = Thing | 'item';
+export const KINDS: Kind[] = ['item', ...THINGS];
 export const isThing = (e: unknown): e is Thing => THINGS.includes(e as Thing);
 
 /** Файл креслення: PDF, зображення або файл САПР. */
@@ -33,20 +36,30 @@ export interface Photo {
 export type SecKind = 'm' | 'f' | 't' | 'g' | 'p' | 'd' | 'n' | 'r';
 /** Поля, які займають окрему частину секції. */
 export type FieldKind = 'n' | 'r' | 'g' | 't' | 'p' | 'd';
-export const KIND: Record<FieldKind, string> = { n: 'Текстова область', r: 'Довідковий текст', g: 'Ціль і факт', t: 'Таблиця', p: 'Фото', d: 'Рішення' };
+export const KIND: Record<FieldKind, string> = { n: 'Текстова область', r: 'Довідковий текст', g: 'Ціль і факт', t: 'Таблиця', p: 'Фото', d: 'Вибір' };
 export const FIELD_TYPES = ['Число', 'Текстове поле', 'Вибір', 'Так чи ні', 'Дата й час', 'Матеріал', 'Обладнання', 'Таймер', 'Секундомір', 'Виріб', 'Дата', 'Час', 'Креслення'];
 /** Поля дати й часу можуть заповнитися самі. */
 export const isMoment = (f: Field): boolean => !f.k && [4, 10, 11].includes(f.ty);
 /** Порядок типів у конструкторі: номер у FIELD_TYPES або вид складного поля. */
 export const TYPE_GROUPS: [string, string[]][] = [
-  ['Текст', ['1', 'n', 'r']], ['Час', ['10', '11', '4', '7', '8']], ['Вибір', ['2', '3', 'd']], ['Вимірювання', ['0', 'g', 't']], ['Записи й фото', ['12', '5', '6', '9', 'p']],
+  ['Текст', ['1', 'n', 'r']], ['Час', ['10', '11', '4', '7', '8']], ['Вибір', ['2', '3']], ['Вимірювання', ['0', 'g', 't']], ['Записи й фото', ['9', '5', '6', '12', 'p']],
 ];
 /** На який запис посилається поле. */
-export const refKind = (f: Field): Thing | 'item' | null => (f.k ? null : ({ 5: 'lot', 6: 'tool', 9: 'item', 12: 'draw' } as Record<number, Thing | 'item'>)[f.ty] ?? null);
+export const refKind = (f: Field): Kind | null => (f.k ? null : ({ 5: 'lot', 6: 'tool', 9: 'item', 12: 'draw' } as Record<number, Kind>)[f.ty] ?? null);
 export const isRef = (f: Field): boolean => refKind(f) !== null;
 /** Поле зберігає тривалість у секундах. */
 export const isSpan = (f: Field): boolean => !f.k && (f.ty === 7 || f.ty === 8);
 export const PREFILL = ['Порожнє', 'З шаблону', 'З попереднього протоколу', 'Теперішній час'];
+
+/** Прив'язка поля до запису. */
+export interface Tie {
+  /** Вид запису; порожньо — будь-який. */
+  k: Kind | '';
+  /** Запис, вибраний у шаблоні. */
+  id?: string;
+  /** Під час заповнення запис можна вибрати або змінити. */
+  ask?: boolean;
+}
 
 export interface Field {
   id: string;
@@ -70,7 +83,8 @@ export interface Field {
   dur?: string;
   /** «Вибір» приймає й власну відповідь. */
   any?: boolean;
-  /** Складне поле; без нього вид визначає `ty`. */
+  tie?: Tie;
+  /** Складне поле; без нього вид визначає `ty`. 'd' — вибір, що визначає стан виробу. */
   k?: FieldKind;
   /** Варіант вигляду складного поля. */
   sty?: number;
@@ -85,18 +99,26 @@ export interface Section {
   sty: number;
   /** Варіанти рішення через кому. */
   o: string;
-  /** Чого стосується секція: тип складника, DRAW, LOT чи TOOL; порожньо — виріб загалом. */
+  /** Чого стосується секція: тип складника або вид запису з WHO; порожньо — виріб загалом. */
   who: string;
+  /** Записи, вибрані в шаблоні для секції з WHO. */
+  pre?: string[];
+  /** Під час заповнення вибрані в шаблоні записи не змінюють. */
+  lock?: boolean;
   f: Field[];
+  /** Для частини, утвореної з одного поля: його прив'язка, id і своя відповідь у виборі. */
+  tie?: Tie;
+  tid?: string;
+  any?: boolean;
   /** Частину, утворену з одного поля, треба заповнити. */
   req?: boolean;
 }
-/** Секція про креслення, матеріал або обладнання: конкретні записи вибирають у протоколі. */
+/** Секція про вибраний запис: конкретні записи вибирають у протоколі. */
 export const LOT = '@lot';
 export const TOOL = '@tool';
 export const DRAW = '@draw';
-export const WHO: Record<Thing, string> = { draw: DRAW, lot: LOT, tool: TOOL };
-export const whoThing = (who = ''): Thing | null => THINGS.find((e) => WHO[e] === who) ?? null;
+export const WHO: Record<Kind, string> = { item: '@item', draw: DRAW, lot: LOT, tool: TOOL };
+export const whoThing = (who = ''): Kind | null => KINDS.find((e) => WHO[e] === who) ?? null;
 export const isPicked = (s: Section): boolean => whoThing(s.who) !== null;
 export interface Step {
   id: string;
@@ -194,11 +216,13 @@ export function split(s: Section): { v: Section; sub: string }[] {
   for (const x of s.f) {
     const k = x.k ?? 'f';
     const last = out.at(-1)?.v;
+    // Поле з прив'язкою стоїть окремою частиною: так видно, до чого вона належить.
+    const own = x.tie ? { tie: x.tie, tid: x.id } : {};
     if (k === 'f' || k === 'g') {
       const sty = k === 'f' ? s.sty : x.sty ?? 0;
-      if (last?.k === k && last.sty === sty) last.f.push(x);
-      else out.push({ v: { id: s.id, k, t: s.t, sty, o: '', who: s.who, f: [x] }, sub: '' });
-    } else out.push({ v: { id: x.id, k, t: x.n, sty: x.sty ?? 0, o: k === 'r' ? x.v : x.o, who: s.who, f: x.f ?? [], req: x.req }, sub: s.f.length === 1 && x.n === s.t ? '' : x.n });
+      if (last?.k === k && last.sty === sty && !last.tie && !x.tie) last.f.push(x);
+      else out.push({ v: { id: s.id, k, t: s.t, sty, o: '', who: s.who, f: [x], ...own }, sub: '' });
+    } else out.push({ v: { id: x.id, k, t: x.n, sty: x.sty ?? 0, o: k === 'r' ? x.v : x.o, who: s.who, f: x.f ?? [], req: x.req, any: x.any, ...own }, sub: s.f.length === 1 && x.n === s.t ? '' : x.n });
   }
   return out;
 }
@@ -231,6 +255,7 @@ export function checkTemplate(name: string, b: Body): Problem[] {
       const v = `${where}, ${s.t.trim() || `секція ${j + 1}`}`;
       if (!s.t.trim()) at(`${v}: немає назви`);
       if (!s.f.length) at(`${v}: немає полів`);
+      if (isPicked(s) && s.lock && !s.pre?.length) at(`${v}: виберіть запис або дозвольте вибір у протоколі`);
       const names = (fs: Field[], w: string, one: string, open?: string) => {
         const seen = new Set<string>();
         fs.forEach((f, n) => {
@@ -258,6 +283,7 @@ export function checkTemplate(name: string, b: Body): Problem[] {
       names(s.f, v, 'поле');
       for (const f of s.f) {
         const w = `${v}, ${f.n.trim()}`;
+        if (f.tie && !f.tie.ask && !f.tie.id) at(`${v}, ${f.n.trim() || 'поле'}: виберіть запис або дозвольте вибір у протоколі`, f.id);
         if (f.k === 'r' && !f.v.trim()) at(`${v}, довідковий текст ${f.n.trim()}: немає тексту`, f.id);
         if (f.k === 'd' && list(f.o).length < 2) at(`${w}: потрібні щонайменше два варіанти`, f.id);
         else if (f.k === 't') {
@@ -284,6 +310,7 @@ export const checkFields = (name: string, fields: Field[]): Problem[] =>
  *   row.<місце>.<секція>.<рядок> порядок рядка таблиці, null — вилучений
  *   rep.<замір>                  порядок заміру в журналі
  *   ref.<місце>.<секція>.<uuid>  порядок матеріалу чи обладнання, якого стосується секція
+ *   tie.<місце>.<поле>           запис, до якого прив'язано поле; порожньо — прив'язку з шаблону прибрано
  *   link.<uuid>                  прив'язаний запис ('draw' | 'lot' | 'tool' | 'item')
  *   pre.<поле>                   true — заповнене наперед ще не перевірено
  *   parts                        склад виробу, зафіксований під час заповнення
@@ -295,7 +322,22 @@ const ordered = (f: Fields, prefix: string): string[] =>
   Object.keys(f).filter((k) => k.startsWith(prefix) && f[k] != null).sort((a, b) => f[a] - f[b] || (a < b ? -1 : 1)).map((k) => k.slice(prefix.length));
 
 export const rows = (f: Fields, scope: string, s: Section): string[] => [...(s.sty === 1 ? ['1', '2', '3'] : []), ...ordered(f, `row.${scope}.${s.id}.`)];
-export const refs = (f: Fields, scope: string, s: Section): string[] => ordered(f, `ref.${scope}.${s.id}.`);
+/** Спершу записи з шаблону, яких не прибрали, далі вибрані в протоколі. */
+export const refs = (f: Fields, scope: string, s: Section): string[] => {
+  const at = `ref.${scope}.${s.id}.`;
+  return [...(s.pre ?? []).filter((id) => f[at + id] === undefined), ...ordered(f, at)];
+};
+export const tieKey = (scope: string, s: Section): string => `tie.${scope}.${s.tid}`;
+export const tieOf = (f: Fields, scope: string, s: Section): string => (s.tie ? f[tieKey(scope, s)] ?? s.tie.id ?? '' : '');
+/** Записи, до яких протокол або шаблон прив'язує поля й секції. */
+export function bound(f: Fields): string[] {
+  const out = Object.keys(f).filter((k) => k.startsWith('tie.') && f[k]).map((k) => f[k] as string);
+  if (f.body) for (const st of mixed(f.body as Body).steps) for (const s of st.s) {
+    if (isPicked(s)) out.push(...(s.pre ?? []).filter((id) => f[`ref.0.${s.id}.${id}`] === undefined));
+    for (const x of s.f) if (x.tie?.id && f[`tie.0.${x.id}`] === undefined) out.push(x.tie.id);
+  }
+  return [...new Set(out)];
+}
 export const reps = (f: Fields): string[] => ordered(f, 'rep.');
 export const rowScope = (scope: string, row: string): string => `${scope}:w${row}`;
 export const partOf = (scope: string): string => /(?:^|:)c([0-9a-f-]{36})/.exec(scope)?.[1] ?? '';
@@ -392,7 +434,7 @@ export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
     if (gap && !pick) continue;
     const at = [st.t, rep && `замір ${rep}`, title, sub].filter(Boolean).join(', ');
     if (pick) {
-      if (!pick.length && s.f.some((f) => f.req)) out.push({ text: `${at}: виберіть ${{ draw: 'креслення', lot: 'матеріал', tool: 'обладнання' }[whoThing(s.who)!]}`, index });
+      if (!pick.length && s.f.some((f) => f.req)) out.push({ text: `${at}: виберіть ${{ item: 'виріб', draw: 'креслення', lot: 'матеріал', tool: 'обладнання' }[whoThing(s.who)!]}`, index });
       continue;
     }
     const need = (sc: string, f: Field, where: string) => {
@@ -425,6 +467,8 @@ export function decision(v: Fields, all: Place[], part = ''): string {
   const d = all.filter((p) => p.section.k === 'd' && !p.gap && (p.part ?? '') === part).map((p) => v[key(p.scope, p.section, 'd')]).filter(filled);
   return d.at(-1) ?? '';
 }
+/** Власна відповідь не з переліку сама не робить виріб придатним. */
+export const known = (all: Place[], text: string): boolean => all.some((p) => p.section.k === 'd' && list(p.section.o).includes(text));
 export const toneOf = (text: string): '' | 'ok' | 'warn' | 'bad' => (!text ? '' : /брак|непридат|не придат/i.test(text) ? 'bad' : /доопрац|умовн/i.test(text) ? 'warn' : 'ok');
 
 // ---- номери

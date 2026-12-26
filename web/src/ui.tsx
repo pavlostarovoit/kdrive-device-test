@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { addFile, addPhoto, CanvasBlocked, MAX_FILE, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
-import { card, drawsTo, links, matches, THING, usesOf, type Card, type State } from './domain.ts';
-import type { Attached, Entity, Fields, Photo, Thing } from './model.ts';
+import { card, linkedFrom, links, matches, THING, usesOf, type Card, type State } from './domain.ts';
+import { THINGS, type Attached, type Entity, type Fields, type Photo, type Thing } from './model.ts';
 
 // ---- адреси сторінок
 
@@ -29,7 +29,7 @@ export const ICONS = {
   more: 'M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z',
   cmp: 'M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z',
   draws: 'M3,3V21H21L3,3M5,7.83L16.17,19H5V7.83M7,12.66V17H11.34L7,12.66Z',
-  cols: 'M4,4H20V20H4V4M6,6V18H9V6H6M11,6V18H13V6H11M15,6V18H18V6H15Z',
+  gear: 'M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z',
   lots: 'M20 21H4V10H6V19H18V10H20V21M3 3H21V9H3V3M9.5 11H14.5C14.78 11 15 11.22 15 11.5V13H9V11.5C9 11.22 9.22 11 9.5 11M5 5V7H19V5H5Z',
   tools: 'M1.39,18.36L3.16,16.6L4.58,18L5.64,16.95L4.22,15.54L5.64,14.12L8.11,16.6L9.17,15.54L6.7,13.06L8.11,11.65L9.53,13.06L10.59,12L9.17,10.59L10.59,9.17L13.06,11.65L14.12,10.59L11.65,8.11L13.06,6.7L14.47,8.11L15.54,7.05L14.12,5.64L15.54,4.22L18,6.7L19.07,5.64L16.6,3.16L18.36,1.39L22.61,5.64L5.64,22.61L1.39,18.36Z',
   dots: 'M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z',
@@ -171,21 +171,20 @@ export function Picker({ from, onPick, empty = 'Нічого не знайден
   );
 }
 
-const NAME = { item: 'Виріб', draw: 'Креслення', lot: 'Матеріал', tool: 'Обладнання' };
 const listed = (x: string[]): string => x.map((n) => n.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' або $1');
 /** Прив'язані записи: однаково у виробі, протоколі, шаблоні й на сторінці креслення. */
-export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, kinds = items ? ['draw', 'lot', 'tool', 'item'] : ['draw', 'lot', 'tool'] }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean; kinds?: (Thing | 'item')[]; /** Запис, для якого показати й креслення, прив'язані з їхнього боку. */ id?: string }) {
+export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, kinds = items ? [...THINGS, 'item'] : THINGS }: { f: Fields; set: (k: string, v: any) => void; fixed?: boolean; note?: string; canNew?: boolean; /** Можна прив'язувати й вироби. */ items?: boolean; kinds?: (Thing | 'item')[]; /** Запис, для якого показати й записи, прив'язані з їхнього боку. */ id?: string }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Thing | 'item'>(kinds[0]);
   const only = kinds.length === 1;
   const own = (fixed ? usesOf(f) : links(f)).filter((id) => !only || (find(id)?.e ?? f[`link.${id}`]) === kinds[0]);
-  const far = self ? drawsTo(self).filter((r) => !own.includes(r.id)) : [];
+  const far = self ? linkedFrom(self).filter((r) => !own.includes(r.id)) : [];
   return (
-    <Sec title={only ? 'Креслення' : kinds.includes('item') ? 'Прив\'язані записи' : 'Креслення, матеріали й обладнання'} action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: ${listed(kinds.map((k) => NAME[k]))}`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
+    <Sec title={only ? 'Креслення' : kinds.includes('item') ? 'Прив\'язані записи' : kinds.length === 2 ? 'Обладнання й креслення' : 'Матеріали, обладнання й креслення'} action={!fixed && <Link label={`${open ? 'Готово' : '+ Прив\'язати'}: ${listed(kinds.map((k) => THING[k].one))}`} onClick={() => setOpen(!open)}>{open ? 'Готово' : '+ Прив\'язати'}</Link>}>
       <div class="a-box">
         {open && !fixed && (
           <div class="a-pad x-line">
-            {!only && <Chips label="Що прив'язати" opts={kinds.map((v) => ({ v, name: NAME[v] }))} value={kind} onPick={(v) => setKind(v as Thing)} />}
+            {!only && <Chips label="Що прив'язати" opts={kinds.map((v) => ({ v, name: THING[v].one }))} value={kind} onPick={(v) => setKind(v as Thing)} />}
             <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item && r.id !== self && !far.includes(r))} onPick={(r) => set(`link.${r.id}`, kind)} empty={kind === 'item' ? 'Виробів для вибору немає.' : THING[kind].none} />
             {canNew && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>+ {THING[kind].add}</Link>}
           </div>
@@ -196,7 +195,7 @@ export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, kin
           return r ? <RecRow key={id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} action={drop} extra={r.deleted && <span data-bad="bad">Запис видалено</span>} />
             : <div class="a-row" key={id}><span class="a-rt"><span>Запис ще не отримано з іншого пристрою</span></span>{drop}</div>;
         })}
-        {far.map((r) => <RecRow key={r.id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} extra={!fixed && <span>Прив'язано на сторінці креслення</span>} />)}
+        {far.map((r) => <RecRow key={r.id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} extra={!fixed && <span>Прив'язано на сторінці цього запису</span>} />)}
         {!own.length && !far.length && <Empty>Ще нічого не прив'язано</Empty>}
       </div>
       {note && <p>{note}</p>}

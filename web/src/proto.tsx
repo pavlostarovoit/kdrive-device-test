@@ -47,7 +47,7 @@ export async function startRevision(p: Rec): Promise<void> {
   const open = all('proto').find((x) => x.f.prev === p.id && x.f.draft);
   if (open) return go(pathOf(open, '/edit'));
   const id = crypto.randomUUID();
-  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => v != null && !/^(sign\.|pre\.|state$|draft$|back$|parts$|archived$|cancel$)/.test(k)));
+  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|pre\.|state$|draft$|back$|parts$|archived$|cancel$)/.test(k)));
   await save('proto', id, { ...keep, draft: true, at: Date.now(), ed: (p.f.ed ?? 1) + 1, prev: p.id });
   go(`/protos/${id}/edit`);
 }

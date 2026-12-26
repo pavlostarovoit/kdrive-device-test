@@ -1,7 +1,7 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
 import { all, every, find, get, live, type Rec } from './store.ts';
 import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, isThing, THINGS, WHO, whoThing, type Thing,
+  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tieOf, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
 } from './model.ts';
 
@@ -54,7 +54,7 @@ export const picked = (f: Fields): string[] => [...new Set(Object.keys(f).filter
   return k.startsWith('ref.') && f[k] && (!rep || f[`rep.${rep}`]);
 }).map((k) => k.split('.')[3]))];
 /** Усі матеріали й обладнання протоколу: прив'язані та вибрані для секцій. */
-export const usesOf = (f: Fields): string[] => [...new Set([...links(f), ...picked(f)])];
+export const usesOf = (f: Fields): string[] => [...new Set([...links(f), ...picked(f), ...bound(f)])];
 export interface Part {
   slot: string;
   type: string;
@@ -82,7 +82,8 @@ export const bodyOf = (p: Rec | { f: Fields }): Body | null => (p.f.body as Body
 /** Про що буває протокол. */
 export type Subject = 'item' | Thing;
 /** Назви видів записів у потрібних формах. */
-export const THING: Record<Thing, { one: string; many: string; count: string; add: string; save: string; which: string; none: string; go: string; url: string }> = {
+export const THING: Record<Kind, { one: string; many: string; count: string; add: string; save: string; which: string; none: string; go: string; url: string }> = {
+  item: { one: 'Виріб', many: 'Вироби', count: 'Виробів', add: 'Новий виріб', save: 'Створити виріб', which: 'якого виробу', none: 'Виробів для вибору немає.', go: 'Інших виробів ще немає.', url: 'Посилання' },
   draw: { one: 'Креслення', many: 'Креслення', count: 'Креслень', add: 'Нове креслення', save: 'Додати креслення', which: 'якого креслення', none: 'Креслень для вибору немає.', go: 'Креслень ще немає. Додайте їх у розділі «Креслення».', url: 'Посилання' },
   lot: { one: 'Матеріал', many: 'Матеріали', count: 'Матеріалів', add: 'Новий матеріал', save: 'Додати матеріал', which: 'якого матеріалу', none: 'Матеріалів для вибору немає.', go: 'Матеріалів ще немає. Додайте їх у розділі «Матеріали».', url: 'Посилання на товар' },
   tool: { one: 'Обладнання', many: 'Обладнання', count: 'Обладнання', add: 'Нове обладнання', save: 'Додати обладнання', which: 'якого обладнання', none: 'Обладнання для вибору немає.', go: 'Обладнання ще немає. Додайте його в розділі «Обладнання».', url: 'Посилання на товар' },
@@ -126,14 +127,21 @@ export const protosWith = (item: string): Rec[] =>
 
 const dead = (p: Rec) => ['replaced', 'cancelled'].includes(p.f.state);
 
+/** Рішення протоколу й колір стану, який воно дає. */
+export function judge(f: Fields, part = ''): { d: string; tone: Tone } {
+  const all = protoPlaces(f);
+  const d = decision(f, all, part);
+  const tone = toneOf(d);
+  return { d, tone: tone === 'ok' && !known(all, d) ? '' : tone };
+}
 /** Рішення протоколів про запис, останнє перше. */
-const verdictsOf = (r: Rec) => [...protosOf(r.id).filter((p) => !dead(p) && !p.f.draft).map((p) => ({ p, d: verdict(p.f) })), ...protosWith(r.id).filter((p) => !p.f.draft).map((p) => ({ p, d: verdict(p.f, r.id) }))]
+const verdictsOf = (r: Rec) => [...protosOf(r.id).filter((p) => !dead(p) && !p.f.draft).map((p) => ({ p, ...judge(p.f) })), ...protosWith(r.id).filter((p) => !p.f.draft).map((p) => ({ p, ...judge(p.f, r.id) }))]
   .filter((x) => x.d).sort((a, b) => (b.p.f.at ?? 0) - (a.p.f.at ?? 0));
 const say = (p: Rec) => `за протоколом ${protoName(p)}`;
 /** Матеріал і обладнання мають стан лише тоді, коли про них є рішення. */
 export function thingState(r: Rec): State | null {
   const last = verdictsOf(r)[0];
-  return last ? { text: last.d, tone: toneOf(last.d), why: `Стан визначено ${say(last.p)}.` } : null;
+  return last ? { text: last.d, tone: last.tone, why: `Стан визначено ${say(last.p)}.` } : null;
 }
 
 /** Стан виробу не вводять: його визначають протоколи. */
@@ -142,7 +150,7 @@ export function itemState(r: Rec): State {
   if (r.f.draft) return { text: 'Чернетка', tone: '', why: '' };
   const own = protosOf(r.id).filter((p) => !dead(p));
   const last = verdictsOf(r)[0];
-  if (last && toneOf(last.d) !== 'ok') return { text: last.d, tone: toneOf(last.d), why: `Стан визначено ${say(last.p)}.` };
+  if (last && last.tone !== 'ok') return { text: last.d, tone: last.tone, why: `Стан визначено ${say(last.p)}.` };
   const open = own.find((p) => p.f.draft);
   if (open) return { text: 'У роботі', tone: '', why: `Протокол ${protoName(open)} ще не заповнено.` };
   const wait = own.find((p) => ['filled', 'checked'].includes(p.f.state));
@@ -211,6 +219,8 @@ export const matches = (c: Card, q: string): boolean => {
 
 /** Креслення, на сторінці яких прив'язано цей запис. */
 export const drawsTo = (id: string): Rec[] => all('draw').filter((d) => d.f[`link.${id}`]);
+/** Креслення й обладнання, на сторінці яких прив'язано цей запис. */
+export const linkedFrom = (id: string): Rec[] => [...all('tool').filter((d) => d.f[`link.${id}`]), ...drawsTo(id)];
 /** Креслення, прив'язані до запису з будь-якого боку. */
 export const drawsOf = (r: Rec): Rec[] => [...new Set([...links(r.f).map((id) => get('draw', id)).filter((x): x is Rec => !!x && !x.deleted), ...drawsTo(r.id)])];
 /** Позначення креслень і ревізії виробу; до версії 0.10 їх вводили у виробі текстом. */
@@ -219,7 +229,7 @@ export const revision = (r: Rec): string => join(r.f.rev, ...drawsOf(r).map((d) 
 
 /** Записи, у яких прив'язано це креслення, матеріал або обладнання. */
 export const usedIn = (id: string): Rec[] =>
-  [...all('item'), ...THINGS.flatMap((e) => all(e)), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.e === 'proto' && r.f.item === id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
+  [...all('item'), ...THINGS.flatMap((e) => all(e)), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.f.body && bound(r.f).includes(id)) || (r.e === 'proto' && r.f.item === id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
 
 export const duplicates = (): Rec[] => {
   const out: Rec[] = [];
@@ -256,6 +266,9 @@ export function show(s: Section, f: Field, v: unknown): string {
   return String(v);
 }
 
+/** Варіанти вибору; власна відповідь стоїть останньою. */
+const chosen = (all: string[], v: string) => [...all, ...(v && !all.includes(v) ? [v] : [])].map((name) => ({ name, on: name === v }));
+
 export interface DocSec {
   id: string;
   title: string;
@@ -263,6 +276,8 @@ export interface DocSec {
   /** Складник, матеріал або обладнання, якого стосується розділ. */
   part: string;
   who: string;
+  /** Запис, до якого прив'язано поле. */
+  tie: string;
   /** Записи, вибрані в полях розділу. */
   refs: { id: string; field: string }[];
   /** Частини однієї секції мають той самий ключ; `sub` — назва поля, з якого утворено частину. */
@@ -292,7 +307,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
     const at = s.k === 't' ? rows(f, scope, s).map((r) => rowScope(scope, r)) : [scope];
     const refs = at.flatMap((sc) => s.f.filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: x.n }))).filter((x) => x.id);
     const base = {
-      id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, index: p.index, part: part ?? '', who: s.who, refs, cols: 1, gap,
+      id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, index: p.index, part: part ?? '', who: s.who, tie: gap ? '' : tieOf(f, scope, s), refs, cols: 1, gap,
       title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), gap && typeName(s.who), p.title].filter(Boolean).join(': '),
     };
     if (gap && !blank) return base;
@@ -316,7 +331,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
       };
     }
     if (s.k === 'p') return { ...base, cols: [1, 2, 4][s.sty] ?? 2, photos: (f[key(scope, s, 'ph')] as Photo[]) ?? [] };
-    if (s.k === 'd') return { ...base, opts: list(s.o).map((name) => ({ name, on: f[key(scope, s, 'd')] === name })) };
+    if (s.k === 'd') return { ...base, opts: chosen(list(s.o), String(f[key(scope, s, 'd')] ?? '')) };
     if (s.k === 'r') return { ...base, note: s.o };
     if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
     return { ...base, cells: s.f.map((x) => ({ name: x.n, value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
@@ -336,7 +351,7 @@ export function mentions(r: Rec): Mention[] {
   const from = [...new Set([...(r.e === 'item' ? protosWith(r.id) : []), ...usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p))])];
   return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
     const all = sections(p.f);
-    return { p, secs: all.filter((s) => s.part === r.id && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`)))] };
+    return { p, secs: all.filter((s) => (s.part === r.id || s.tie === r.id) && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => [...s.refs.filter((x) => x.id === r.id).map((x) => `${s.title}, ${x.field}`), ...(s.tie === r.id && s.note !== undefined ? [`${s.title}, ${s.sub || 'довідковий текст'}`] : [])]))] };
   });
 }
 
