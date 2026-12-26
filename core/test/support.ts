@@ -75,7 +75,8 @@ export class Cloud {
 }
 
 let vault: ReturnType<typeof createVault> | undefined;
-export const PASSWORD = 'довгий пароль для тестів';
+/** Паролі й дані тестів створюються під час запуску; у репозиторії їх немає. */
+export const PASSWORD = crypto.randomUUID();
 export const testVault = () => (vault ??= createVault(PASSWORD, { kdf: 'pbkdf2-sha256' }));
 
 let counter = 0;

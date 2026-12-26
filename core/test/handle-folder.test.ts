@@ -114,7 +114,7 @@ describe('адаптер папки', () => {
   test('зависла папка не блокує застосунок', async () => {
     const provider = new Provider();
     const n = await device(provider, undefined, { timeoutMs: 20 });
-    await n.db.write('protocol', ID, { a: 1 });
+    await n.db.write('item', ID, { a: 1 });
     provider.hang = true;
     const report = await n.direct.sync();
     expect(report.readErrors[0]!.error).toMatchObject({ code: 'timeout' });
@@ -144,16 +144,16 @@ describe('синхронізація за підозрюваної поведі�
     for (let i = 0; i < 12; i++) {
       Object.assign(provider, { blind: i % 4 === 3 ? 0 : 5 * i, partial: i % 3 });
       const n = i % 2 ? a : b;
-      await n.db.write('protocol', ID, { [`f${i}`]: i });
-      if (i % 5 === 0) await n.db.addBlob(utf8(`фото ${i}`));
+      await n.db.write('item', ID, { [`f${i}`]: i });
+      if (i % 5 === 0) await n.db.addBlob(Uint8Array.of(i));
       const report = await n.direct.sync();
       expect([report.writeError, report.rejected, report.imported.flatMap((r) => r.problems)]).toEqual([undefined, [], []]);
     }
     provider.blind = 0;
     expect([...provider.files.keys()].some((p) => p.includes(' (1)'))).toBe(true);
     for (const n of [a, b, a]) await n.direct.sync();
-    expect(await visible(a.db, ['protocol'])).toEqual(await visible(b.db, ['protocol']));
-    expect(Object.keys((await a.db.get('protocol', ID))!.fields)).toHaveLength(12);
+    expect(await visible(a.db, ['item'])).toEqual(await visible(b.db, ['item']));
+    expect(Object.keys((await a.db.get('item', ID))!.fields)).toHaveLength(12);
     for (const n of [a, b]) expect(only(await peerStatus(n.db))).toMatchObject({ missingPackets: [], missingChanges: [] });
     expect((await a.direct.sync()).written).toEqual([]);
   });
@@ -161,12 +161,12 @@ describe('синхронізація за підозрюваної поведі�
   test('зв’язок обірвано під час запису: зміна лишається в черзі й записується згодом', async () => {
     const provider = new Provider();
     const [a, b] = [await device(provider), await device(provider)];
-    await a.db.write('protocol', ID, { a: 1 });
+    await a.db.write('item', ID, { a: 1 });
     provider.failWrites = 1;
     expect((await a.direct.sync()).writeError).toMatchObject({ name: 'NetworkError' });
     expect(only((await b.direct.sync()).rejected).code).toBe('damaged');
     expect((await a.direct.sync()).writeError).toBeUndefined();
     await b.direct.sync();
-    expect((await b.db.get('protocol', ID))!.fields.a!.value).toBe(1);
+    expect((await b.db.get('item', ID))!.fields.a!.value).toBe(1);
   });
 });

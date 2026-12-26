@@ -10,13 +10,13 @@ const timed = async (work) => { const t = performance.now(); const value = await
 
 export const steps = {
   /** Папка на диску, яку сторінка отримала через перетягування. */
-  async adopt(handle) {
+  async adopt(handle, password) {
     const target = new core.HandleFolder(handle);
-    const { vault, keys } = await core.createVault('пароль для папки');
+    const { vault, keys } = await core.createVault(password);
     await core.placeVault(target, vault);
     const db = await core.Replica.open('disk', keys);
     await core.rememberFolder(db, handle);
-    await db.write('protocol', ID, { a: 'диск' });
+    await db.write('item', ID, { a: 1 });
     await db.addBlob(new Uint8Array([1, 2, 3]));
     const report = await new core.DirectSync(db, target).sync();
     db.close();
@@ -31,7 +31,7 @@ export const steps = {
   /** Синхронізація із запам'ятованою папкою. */
   async disk(value) {
     const db = await core.Replica.open('disk');
-    if (value) await db.write('protocol', ID, { a: value });
+    if (value) await db.write('item', ID, { a: value });
     const sync = new core.DirectSync(db, new core.HandleFolder(await core.recallFolder(db)));
     const [report, ms] = await timed(() => sync.sync());
     const missing = report.writeError || report.readErrors.length ? 0 : await sync.requeueMissing();
@@ -43,10 +43,10 @@ export const steps = {
   },
   /** Нове сховище на сторінці. */
   async create() {
-    const [{ vault, keys }, kdfMs] = await timed(() => core.createVault('пароль для браузера'));
+    const [{ vault, keys }, kdfMs] = await timed(() => core.createVault(crypto.randomUUID()));
     await core.placeVault(await folder(), vault);
     const db = await core.Replica.open(DB, keys);
-    await db.write('protocol', ID, { a: 'сторінка' });
+    await db.write('item', ID, { a: 1 });
     const { name } = await db.addBlob(new Uint8Array([1, 2, 3]));
     const report = await new core.DirectSync(db, await folder()).sync();
     if (report.writeError) throw report.writeError;
@@ -56,33 +56,33 @@ export const steps = {
   /** Та сама база без пароля: ключі збережено як неекспортовані. */
   async reopen(value) {
     const db = await core.Replica.open(DB);
-    if (value) await db.write('protocol', ID, { a: value });
+    if (value) await db.write('item', ID, { a: value });
     const report = await new core.DirectSync(db, await folder()).sync();
     if (report.writeError) throw report.writeError;
-    const view = await db.get('protocol', ID);
+    const view = await db.get('item', ID);
     const { changes } = await core.deliverySummary(db);
     db.close();
     return { device: db.device, a: view.fields.a.value, changes, written: report.written.length, extractable: db.keys.encryption.extractable };
   },
   /** Час роботи з великим журналом. */
   async load(protocols, fields) {
-    const { keys } = await core.createVault('пароль для браузера', { kdf: 'pbkdf2-sha256' });
+    const { keys } = await core.createVault(crypto.randomUUID(), { kdf: 'pbkdf2-sha256' });
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('load', { create: true });
     const target = new core.HandleFolder(root);
     const [a, b] = [await core.Replica.open('load-a', keys), await core.Replica.open('load-b', keys)];
     const [, writeMs] = await timed(async () => {
       for (let i = 0; i < protocols; i++) {
         const values = {};
-        for (let f = 0; f < fields; f++) values[`values.параметр-${f}`] = { value: Math.round(Math.random() * 1e5) / 100, unit: 'мм' };
-        await a.write('protocol', crypto.randomUUID(), values);
+        for (let f = 0; f < fields; f++) values[`f${f}`] = Math.random();
+        await a.write('item', crypto.randomUUID(), values);
       }
     });
     const [, pushMs] = await timed(() => new core.DirectSync(a, target).sync());
     const snapshot = await target.read(`знімки/${a.device}.chg`);
     const [report, pullMs] = await timed(() => core.importFile(b, 'x', snapshot));
-    const [list, listMs] = await timed(() => b.list('protocol'));
+    const [list, listMs] = await timed(() => b.list('item'));
     if (report.added !== protocols * fields || list.length !== protocols) throw new Error('load mismatch');
-    await b.write('protocol', list[0].id, { 'values.параметр-0': 1 });
+    await b.write('item', list[0].id, { f0: 1 });
     const [, repeatMs] = await timed(() => new core.DirectSync(b, target).sync());
     a.close(); b.close();
     return { changes: report.added, snapshotMB: +(snapshot.length / 1e6).toFixed(2), writeMs, pushMs, importMs: pullMs, listMs, nextSyncMs: repeatMs };

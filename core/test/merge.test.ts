@@ -73,71 +73,71 @@ test('проміжки номерів збігаються з моделлю н�
 describe('конфлікти на пристроях', () => {
   test('різні поля зливаються без конфлікту; одне поле — конфлікт з обома значеннями (перевірка 8)', async () => {
     const [a, b] = (await sharedNodes(2)) as [Node, Node];
-    await a.db.write('product', ID, { code: 'Л-1', mass: 10 });
+    await a.db.write('item', ID, { y: 1, x: 10 });
     await a.direct.sync();
     await b.direct.sync();
-    await a.db.write('product', ID, { mass: 11, note: 'від A' });
-    await b.db.write('product', ID, { mass: 12, status: 'готово' });
+    await a.db.write('item', ID, { x: 11, p: 1 });
+    await b.db.write('item', ID, { x: 12, q: 2 });
     for (const n of [a, b, a]) await n.direct.sync();
     for (const { db } of [a, b]) {
-      const view = (await db.get('product', ID))!;
-      expect(view.fields.mass).toMatchObject({ value: 12, conflict: true });
-      expect(view.fields.mass!.heads.map((h: Change) => h.value)).toEqual([12, 11]);
-      expect([view.fields.note!.value, view.fields.status!.value]).toEqual(['від A', 'готово']);
-      expect(only((await db.conflicts()).fields).field).toBe('mass');
-      expect((await db.history('product', ID, 'mass')).map((h: Change) => h.value)).toEqual([12, 11, 10]);
+      const view = (await db.get('item', ID))!;
+      expect(view.fields.x).toMatchObject({ value: 12, conflict: true });
+      expect(view.fields.x!.heads.map((h: Change) => h.value)).toEqual([12, 11]);
+      expect([view.fields.p!.value, view.fields.q!.value]).toEqual([1, 2]);
+      expect(only((await db.conflicts()).fields).field).toBe('x');
+      expect((await db.history('item', ID, 'x')).map((h: Change) => h.value)).toEqual([12, 11, 10]);
     }
     // Випадкова правка конфлікт не приховує; явне рішення поширюється на всі пристрої.
-    await expect(a.db.write('product', ID, { mass: 13 })).rejects.toEqual(expect.objectContaining({ code: 'conflict' }));
-    const { version } = (await a.db.get('product', ID))!.fields.mass!;
-    await a.db.write('product', ID, { mass: 11 }, { basedOn: { mass: version } });
+    await expect(a.db.write('item', ID, { x: 13 })).rejects.toEqual(expect.objectContaining({ code: 'conflict' }));
+    const { version } = (await a.db.get('item', ID))!.fields.x!;
+    await a.db.write('item', ID, { x: 11 }, { basedOn: { x: version } });
     await a.direct.sync();
     await b.direct.sync();
-    expect((await b.db.get('product', ID))!.fields.mass).toMatchObject({ value: 11, conflict: false });
-    expect(await visible(b.db, ['product'])).toEqual(await visible(a.db, ['product']));
+    expect((await b.db.get('item', ID))!.fields.x).toMatchObject({ value: 11, conflict: false });
+    expect(await visible(b.db, ['item'])).toEqual(await visible(a.db, ['item']));
   });
 
   test('послідовні зміни та однакові значення конфліктом не є', async () => {
     const [a, b] = await sharedNodes(2);
-    await a!.db.write('product', ID, { mass: 10 });
-    await b!.db.write('product', ID, { mass: 10 });
+    await a!.db.write('item', ID, { x: 10 });
+    await b!.db.write('item', ID, { x: 10 });
     for (const n of [a!, b!, a!]) await n.direct.sync();
-    expect((await a!.db.get('product', ID))!.fields.mass).toMatchObject({ value: 10, conflict: false });
-    await a!.db.write('product', ID, { mass: 11 });
+    expect((await a!.db.get('item', ID))!.fields.x).toMatchObject({ value: 10, conflict: false });
+    await a!.db.write('item', ID, { x: 11 });
     await a!.direct.sync();
     await b!.direct.sync();
-    expect((await b!.db.get('product', ID))!.fields.mass).toMatchObject({ value: 11, conflict: false });
+    expect((await b!.db.get('item', ID))!.fields.x).toMatchObject({ value: 11, conflict: false });
   });
 
   test('чужа зміна, що надійшла під час редагування форми, не перезаписується непомітно', async () => {
     const [a, b] = await sharedNodes(2);
-    await a!.db.write('product', ID, { mass: 10 });
+    await a!.db.write('item', ID, { x: 10 });
     await a!.direct.sync();
     await b!.direct.sync();
-    const opened = viewField((await a!.db.get('product', ID))!.fields.mass!.heads).version;
-    await b!.db.write('product', ID, { mass: 12 });
+    const opened = viewField((await a!.db.get('item', ID))!.fields.x!.heads).version;
+    await b!.db.write('item', ID, { x: 12 });
     await b!.direct.sync();
     await a!.direct.sync();
-    await a!.db.write('product', ID, { mass: 11 }, { basedOn: { mass: opened } });
-    expect((await a!.db.get('product', ID))!.fields.mass).toMatchObject({ value: 11, conflict: true });
+    await a!.db.write('item', ID, { x: 11 }, { basedOn: { x: opened } });
+    expect((await a!.db.get('item', ID))!.fields.x).toMatchObject({ value: 11, conflict: true });
   });
 
   test('вилучення проти незалежної правки позначається; відновлення повертає дані', async () => {
     const [a, b] = await sharedNodes(2);
-    await a!.db.write('product', ID, { mass: 10 });
+    await a!.db.write('item', ID, { x: 10 });
     await a!.direct.sync();
     await b!.direct.sync();
-    await b!.db.write('product', ID, { mass: 12 }); // правка раніша за вилучення, але A про неї не знає
-    await a!.db.remove('product', ID);
-    expect(await a!.db.list('product')).toEqual([]);
-    expect((await a!.db.get('product', ID))!.deletionConflict).toBe(false);
+    await b!.db.write('item', ID, { x: 12 }); // правка раніша за вилучення, але A про неї не знає
+    await a!.db.remove('item', ID);
+    expect(await a!.db.list('item')).toEqual([]);
+    expect((await a!.db.get('item', ID))!.deletionConflict).toBe(false);
     for (const n of [a!, b!, a!]) await n.direct.sync();
     for (const n of [a!, b!]) expect(only((await n.db.conflicts()).deletions).id).toBe(ID);
-    await expect(b!.db.write('product', ID, { mass: 1 })).rejects.toThrow(CoreError);
-    await b!.db.restore('product', ID);
+    await expect(b!.db.write('item', ID, { x: 1 })).rejects.toThrow(CoreError);
+    await b!.db.restore('item', ID);
     await b!.direct.sync();
     await a!.direct.sync();
-    expect(only(await a!.db.list('product')).fields.mass!.value).toBe(12);
+    expect(only(await a!.db.list('item')).fields.x!.value).toBe(12);
     expect((await a!.db.conflicts()).deletions).toEqual([]);
   });
 
@@ -145,9 +145,9 @@ describe('конфлікти на пристроях', () => {
     const [a] = await sharedNodes(1);
     const bad: { [field: string]: Json }[] = [{ ok: 1, bad: NaN }, { ['__proto__']: 2 }, { _deleted: true }, { 'a b': 1 }];
     for (const fields of bad) {
-      await expect(a!.db.write('product', ID, fields)).rejects.toThrow();
+      await expect(a!.db.write('item', ID, fields)).rejects.toThrow();
     }
-    expect(await a!.db.get('product', ID)).toBeNull();
-    expect(await a!.db.write('product', ID, { ok: 1 })).toMatchObject([{ seq: 1 }]);
+    expect(await a!.db.get('item', ID)).toBeNull();
+    expect(await a!.db.write('item', ID, { ok: 1 })).toMatchObject([{ seq: 1 }]);
   });
 });

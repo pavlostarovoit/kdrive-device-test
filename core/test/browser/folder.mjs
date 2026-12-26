@@ -10,6 +10,7 @@ import { cleanup, withPage } from './harness.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'Protocols-'));
 const output = mkdtempSync(join(tmpdir(), 'out-'));
+const password = crypto.randomUUID();
 const press = (...keys) => execFileSync('python3', [join(import.meta.dirname, 'press.py'), ...keys]);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const window = { headless: false, args: ['--window-size=1000,800', '--window-position=0,0'] };
@@ -41,12 +42,12 @@ try {
     for (const type of ['dragEnter', 'dragOver', 'drop']) await devtools.send('Input.dispatchDragEvent', { type, x: 300, y: 300, data });
     assert.equal(await allow(page, async () => (await window.folder).requestPermission({ mode: 'readwrite' })), 'granted');
 
-    const created = await page.evaluate(async () => (await import('/scenario.js')).steps.adopt(await window.folder));
+    const created = await page.evaluate(async (p) => (await import('/scenario.js')).steps.adopt(await window.folder, p), password);
     assert.equal(created.writeError, undefined);
     const onDisk = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((p) => statSync(join(folder, p)).isFile());
     assert.deepEqual(onDisk.sort(), [...created.written, 'vault.json'].sort()); // тимчасових файлів не лишилося
-    execFileSync('python3', [join(import.meta.dirname, '../../tools/read_vault.py'), folder, output], { input: 'пароль для папки\n' });
-    assert.equal(JSON.parse(readFileSync(join(output, 'state.json')))[0].fields.a, 'диск');
+    execFileSync('python3', [join(import.meta.dirname, '../../tools/read_vault.py'), folder, output], { input: `${password}\n` });
+    assert.equal(JSON.parse(readFileSync(join(output, 'state.json')))[0].fields.a, 1);
     console.log(`${version}: сховище створено в папці на диску, Python його читає`);
 
     assert.deepEqual(await inWorker('disk', 'service worker').then(({ ms, ...r }) => r), { missing: 0, written: 2, imported: 0, rejected: [], errors: [] });

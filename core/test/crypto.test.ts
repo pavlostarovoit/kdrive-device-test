@@ -6,7 +6,8 @@ import { changePassword, createVault, parseRecoveryKey, parseVault, placeVault, 
 import { flip, MemoryFolder, PASSWORD, testVault } from './support.ts';
 
 const code = (c: string) => expect.objectContaining({ code: c });
-const content = { kind: 'journal' as const, text: 'Протокол №1\n', tail: fromHex('00ff10') };
+const SECRET = crypto.randomUUID();
+const content = { kind: 'journal' as const, text: `${SECRET}\n`, tail: fromHex('00ff10') };
 
 describe('vault', () => {
   test('пароль і ключ відновлення відкривають той самий ключ даних', async () => {
@@ -26,8 +27,9 @@ describe('vault', () => {
   });
 
   test('різне кодування «й» та «ї» не змінює пароля', async () => {
-    const { vault } = await createVault('Їжак і йогурт'.normalize('NFC'), { kdf: 'pbkdf2-sha256' });
-    await unlockVault(vault, { password: 'Їжак і йогурт'.normalize('NFD') });
+    const composed = `йї${crypto.randomUUID()}`;
+    const { vault } = await createVault(composed.normalize('NFC'), { kdf: 'pbkdf2-sha256' });
+    await unlockVault(vault, { password: composed.normalize('NFD') });
   });
 
   test('неправильні секрети відхиляються', async () => {
@@ -35,14 +37,15 @@ describe('vault', () => {
     await expect(unlockVault(vault, { password: `${PASSWORD}!` })).rejects.toEqual(code('wrong-secret'));
     const typo = (recoveryKey[0] === 'A' ? 'B' : 'A') + recoveryKey.slice(1);
     expect(() => parseRecoveryKey(typo)).toThrow(code('bad-recovery-key'));
-    await expect(createVault('короткий')).rejects.toEqual(code('weak-password'));
+    await expect(createVault('x'.repeat(11))).rejects.toEqual(code('weak-password'));
   });
 
   test('зміна пароля не потребує перешифрування; старий пароль більше не діє', async () => {
     const { vault, keys, recoveryKey } = await testVault();
     const file = await seal(keys, content);
-    const next = await changePassword(vault, { recoveryKey }, 'зовсім інший пароль');
-    expect(await open(await unlockVault(next, { password: 'зовсім інший пароль' }), file)).toEqual(content);
+    const other = crypto.randomUUID();
+    const next = await changePassword(vault, { recoveryKey }, other);
+    expect(await open(await unlockVault(next, { password: other }), file)).toEqual(content);
     expect(await open(await unlockVault(next, { recoveryKey }), file)).toEqual(content);
     await expect(unlockVault(next, { password: PASSWORD })).rejects.toEqual(code('wrong-secret'));
   });
@@ -102,9 +105,8 @@ describe('container', () => {
 
   test('файл не містить відкритого тексту', async () => {
     const { keys } = await testVault();
-    const hex = toHex(await seal(keys, { ...content, tail: utf8('секретне фото') }));
-    expect(hex).not.toContain(toHex(utf8('Протокол')));
-    expect(hex).not.toContain(toHex(utf8('секретне')));
+    const hex = toHex(await seal(keys, { ...content, tail: utf8(SECRET) }));
+    expect(hex).not.toContain(toHex(utf8(SECRET)));
   });
 });
 

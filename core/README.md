@@ -5,6 +5,8 @@
 - Формат файлів і процедура розшифрування: [docs/FORMAT.md](docs/FORMAT.md)
 - Читання даних без застосунку: `python3 tools/read_vault.py ПАПКА РЕЗУЛЬТАТ`
 
+Умовних і реальних даних у репозиторії немає: тести створюють їх під час запуску.
+
 ## Команди
 
 ```
@@ -23,7 +25,7 @@ await placeVault(folder, vault);
 // інший пристрій: const keys = await unlockVault((await readVault(folder))!, { password });
 
 const db = await Replica.open('protocols', keys); // наступні запуски: Replica.open('protocols') без пароля
-await db.write('protocol', id, { 'values.довжина': { value: 120.5, unit: 'мм' } });
+await db.write('protocol', id, { 'поле': значення });
 const view = await db.get('protocol', id);        // view.fields[поле].value, .conflict, .heads, .version
 
 // Прямий доступ: ноутбук, Android
