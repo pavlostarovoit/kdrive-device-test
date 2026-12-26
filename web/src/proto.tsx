@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { all, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
 import { card, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
-import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs } from './model.ts';
+import { THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
 import { back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
@@ -141,7 +141,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   const item = subjectOf(f);
   const last = at === pages.length - 1;
   const steps = mixed(body).steps.filter((_, i) => pageOf(i) === at);
-  const pre = steps.flatMap((s) => s.s.flatMap((x) => x.f.flatMap(inputs))).filter((x) => f[`pre.${x.id}`] === true);
+  const pre = steps.flatMap((s) => s.s.flatMap((x) => split(x).flatMap((y) => y.v.f).flatMap(inputs).map((y) => (y.n && !y.no ? y : { ...y, n: [x.t, called(y)].filter(Boolean).join(', ') })))).filter((x) => f[`pre.${x.id}`] === true);
   const finish = async () => {
     if (left.length || !item) {
       setShow(true);

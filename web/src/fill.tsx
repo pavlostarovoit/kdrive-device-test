@@ -188,7 +188,7 @@ export function One({ s, f, scope, v, bare, day, say }: { s: Section; f: Field; 
   }, [k]);
   const isNum = isNumber(s, f);
   const label = [f.n, isNum && f.u].filter(Boolean).join(', ');
-  const name = f.n ? label : [s.t, label].filter(Boolean).join(', ');
+  const name = f.n && !f.no ? label : [s.t, f.no, label].filter(Boolean).join(', ');
   const bad = isNum && filled(x) && Number.isNaN(num(x));
   const off = outside(s, f, v.f, scope);
   const lim = limits(s, f, v.f, scope);
@@ -203,7 +203,7 @@ export function One({ s, f, scope, v, bare, day, say }: { s: Section; f: Field; 
             : <RecPick label={name} kind={refKind(f)!} f={v.f} value={x ?? ''} onPick={put} />;
   return (
     <div class="n-f" data-own={day ? 'yes' : undefined} data-wide={!bare && isRef(f) ? 'yes' : undefined}>
-      {say != null ? say && <span class="x-l">{say}</span> : label && <span class="x-l">{label}{!f.req && f.n && <Optional />}</span>}
+      {say != null ? say && <span class="x-l">{say}</span> : (label || (f.no && !f.req)) && <span class="x-l">{label}{!f.req && (f.n || f.no) && <Optional />}</span>}
       {input}
       {bad ? <small class="n-e">Введіть число</small> : lim && !(s.k === 'g' && s.sty === 1) && <small class={off ? 'n-e' : ''}>{off ? 'Поза допуском: ' : s.k === 'g' ? 'Ціль ' : 'Допустимо '}{lim}</small>}
       {isSpan(f) && Number.isNaN(span(x)) && <small class="n-e">Введіть час, наприклад 5:00 або 1:05:00</small>}
@@ -220,8 +220,8 @@ export function Inputs(p: { s: Section; f: Field; scope: string; v: Vals; bare?:
   const label = [f.n, isNumber(s, f) && f.u].filter(Boolean).join(', ');
   const named = f.ins!.some((x) => x.n.trim());
   return (
-    <div class="n-f x-ins" role="group" aria-label={label || s.t} data-wide={!p.bare && isRef(f) ? 'yes' : undefined}>
-      {label && <span class="x-l">{label}{!f.req && f.n && <Optional />}</span>}
+    <div class="n-f x-ins" role="group" aria-label={label || [s.t, f.no].filter(Boolean).join(', ')} data-wide={!p.bare && isRef(f) ? 'yes' : undefined}>
+      {(label || (f.no && !f.req)) && <span class="x-l">{label}{!f.req && (f.n || f.no) && <Optional />}</span>}
       <div data-n={f.k || isRef(f) || f.ty === 2 || f.ty === 4 ? 'wide' : f.ty === 0 ? 'num' : undefined}>{all.map((x, i) => <One key={x.id} {...p} f={x} say={named ? inName(f.ins![i], i) : ''} />)}</div>
     </div>
   );
@@ -269,10 +269,10 @@ function Tries({ s, f, scope, v }: { s: Section; f: Field; scope: string; v: Val
 
 /** Поле без назви підписано назвою секції, тож і «необов'язково» стоїть біля неї. */
 const SecOptional = ({ own }: { own: Place[] }) => {
-  const { section: s, sub, part } = own[0] ?? {};
-  if (!s || sub || own.filter((p) => p.part === part).length > 1 || s.k === 'r') return null;
+  const { section: s, sub, no, part } = own[0] ?? {};
+  if (!s || sub || no || own.filter((p) => p.part === part).length > 1 || s.k === 'r') return null;
   const [f] = s.f;
-  return (s.k === 'f' ? s.f.length === 1 && !f.n && !f.req : s.k !== 'g' && !s.req) ? <Optional /> : null;
+  return (s.k === 'f' ? s.f.length === 1 && !f.n && !f.no && !f.req : s.k !== 'g' && !s.req) ? <Optional /> : null;
 };
 
 /** Секція про вибрані записи: вони стоять разом біля спільних полів або, якщо так задано, кожен біля своїх. */
@@ -309,15 +309,15 @@ function RefPick({ p, own, v }: { p: Place; own: Place[]; v: Vals }) {
 
 /** Одна частина секції: прості поля, таблиця, фото, рішення чи текст. */
 function Part({ p, v }: { p: Place; v: Vals }) {
-  const { section: s, scope, sub } = p;
+  const { section: s, scope, sub, no } = p;
   if (!s.tie) return <Input p={p} v={v} />;
-  return <div class="x-tied"><div class="x-tf"><Input p={p} v={v} /></div><TieRow s={s} scope={scope} v={v} name={sub || s.f[0]?.n || s.t} /></div>;
+  return <div class="x-tied"><div class="x-tf"><Input p={p} v={v} /></div><TieRow s={s} scope={scope} v={v} name={sub || s.f[0]?.n || [s.t, no || s.f[0]?.no].filter(Boolean).join(', ')} /></div>;
 }
 function Input({ p, v }: { p: Place; v: Vals }) {
-  const { section: s, scope, sub } = p;
+  const { section: s, scope, sub, no } = p;
   const k = (x: string) => key(scope, s, x);
-  const name = sub || s.t;
-  const label = sub && <span class="x-l x-sub">{sub}{!s.req && <Optional />}</span>;
+  const name = sub || [s.t, no].filter(Boolean).join(', ');
+  const label = (sub || (no && !s.req)) && <span class="x-l x-sub">{sub}{!s.req && <Optional />}</span>;
   if (s.k === 't') {
     return (
       <div class="x-part">

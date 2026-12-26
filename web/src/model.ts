@@ -84,6 +84,8 @@ export interface In {
 export interface Field {
   id: string;
   n: string;
+  /** Місце в секції, наприклад «поле 2»: так називають поле без назви там, де його інакше не впізнати. */
+  no?: string;
   /** Індекс у FIELD_TYPES. */
   ty: number;
   u: string;
@@ -245,11 +247,19 @@ export function mixed(b: Body): Body {
 }
 /** Єдине поле секції без власної назви: його підписує назва секції. */
 const nameless = (s: Section): boolean => s.f.length === 1 && s.f[0].k !== 'g' && (!s.f[0].n.trim() || s.f[0].n.trim() === s.t.trim());
+/** Назва для повідомлень і порівняння; у поля без назви — його місце в секції. */
+export interface Split { v: Section; sub: string; /** Місце поля без назви. */ no: string }
+export const called = (f: Field): string => [f.no, f.n].filter(Boolean).join(', ');
+/** Поля з назвами для карток записів: без назви значення там не пояснити. */
+export const titled = (a: Field[]): Field[] => a.map((x, i) => (x.n.trim() ? x : { ...x, n: `Поле ${i + 1}` }));
 /** Частини секції в порядку показу: сусідні прості поля разом, кожне складне окремо. */
-export function split(s: Section): { v: Section; sub: string }[] {
-  const out: { v: Section; sub: string }[] = [];
+export function split(s: Section): Split[] {
+  const out: Split[] = [];
   const solo = nameless(s);
-  for (const x of s.f) {
+  s.f.forEach((y, i) => {
+    const no = solo || y.n.trim() || y.k === 'r' ? '' : `поле ${i + 1}`;
+    // У таблиці «Ціль і факт» назва поля підписує рядок, тому порожньою не буває.
+    const x = !no ? y : y.k === 'g' ? { ...y, n: `Поле ${i + 1}` } : { ...y, n: '', no };
     const k = x.k === 'n' && x.ins?.length ? 'f' : x.k ?? 'f';
     const last = out.at(-1)?.v;
     // Поле з прив'язкою стоїть окремою частиною: так видно, до чого вона належить.
@@ -257,9 +267,9 @@ export function split(s: Section): { v: Section; sub: string }[] {
     if (k === 'f' || k === 'g') {
       const sty = k === 'f' ? s.sty : x.sty ?? 0;
       if (last?.k === k && last.sty === sty && !last.tie && !x.tie) last.f.push(x);
-      else out.push({ v: { id: s.id, k, t: s.t, sty, o: '', who: s.who, f: [solo ? { ...x, n: '' } : x], ...own }, sub: '' });
-    } else out.push({ v: { id: x.id, k, t: x.n || s.t, sty: x.sty ?? 0, o: k === 'r' ? x.v : x.o, who: s.who, f: x.f ?? [], req: x.req, any: x.any, ...own }, sub: solo ? '' : x.n });
-  }
+      else out.push({ v: { id: s.id, k, t: s.t, sty, o: '', who: s.who, f: [solo ? { ...x, n: '' } : x], ...own }, sub: '', no: '' });
+    } else out.push({ v: { id: x.id, k, t: x.n || s.t, sty: x.sty ?? 0, o: k === 'r' ? x.v : x.o, who: s.who, f: (x.f ?? []).map((c, n) => (c.n.trim() ? c : { ...c, n: `Стовпець ${n + 1}` })), req: x.req, any: x.any, ...own }, sub: solo ? '' : x.n, no });
+  });
   return out;
 }
 /** Сусідні частини однієї секції разом; секція з вибраними записами теж одна. */
@@ -294,19 +304,19 @@ export function checkTemplate(name: string, b: Body): Problem[] {
       if (!s.t.trim()) at(`${v}: немає назви`);
       if (!s.f.length) at(`${v}: немає полів`);
       if (isPicked(s) && s.lock && !s.pre?.length) at(`${v}: виберіть запис або дозвольте вибір у протоколі`);
+      // Назви необов'язкові, але однакових бути не може.
       const names = (fs: Field[], w: string, one: string, open?: string) => {
         const seen = new Set<string>();
-        fs.forEach((f, n) => {
+        fs.forEach((f) => {
           const a = f.n.trim();
-          if (!a && (f.k === 'r' || (s.k === 'm' && !open && nameless(s)))) return;
-          if (!a) at(`${w}: ${one} ${n + 1} без назви`, open ?? f.id);
-          else if (seen.has(a)) at(`${w}: ${one} «${a}» повторюється`, open ?? f.id);
+          if (!a) return;
+          if (seen.has(a)) at(`${w}: ${one} «${a}» повторюється`, open ?? f.id);
           seen.add(a);
         });
       };
       const check = (f: Field, w: string, open: string) => {
         const [lo, hi, isNum] = [num(f.lo), num(f.hi), isNumber(s, f)];
-        if (!f.k && f.ty === 2 && list(f.o).length < 2) at(`${w}: потрібні щонайменше два варіанти`, open);
+        if (!f.k && f.ty === 2 && !list(f.o).length) at(`${w}: потрібен щонайменше один варіант`, open);
         if (isNum && (Number.isNaN(lo) || Number.isNaN(hi))) at(`${w}: межа має бути числом`, open);
         else if (f.k === 'g' && !f.sty && (lo == null || hi == null || hi < 0)) at(`${w}: потрібні ціль і допуск`, open);
         else if (f.k !== 'g' && isNum && lo != null && hi != null && lo > hi) at(`${w}: найменше більше за найбільше`, open);
@@ -322,15 +332,15 @@ export function checkTemplate(name: string, b: Body): Problem[] {
         }
       };
       names(s.f, v, 'поле');
-      for (const f of s.f) {
-        const w = `${v}, ${f.n.trim()}`;
-        if (f.tie && !f.tie.ask && !tieIds(f.tie).length) at(`${v}, ${f.n.trim() || 'поле'}: виберіть запис або дозвольте вибір у протоколі`, f.id);
+      for (const [i, f] of s.f.entries()) {
+        const w = `${v}, ${f.n.trim() || `поле ${i + 1}`}`;
+        if (f.tie && !f.tie.ask && !tieIds(f.tie).length) at(`${w}: виберіть запис або дозвольте вибір у протоколі`, f.id);
         if (f.k === 'r' && !f.v.trim()) at(`${v}, довідковий текст ${f.n.trim()}: немає тексту`, f.id);
-        if (f.k === 'd' && list(f.o).length < 2) at(`${w}: потрібні щонайменше два варіанти`, f.id);
+        if (f.k === 'd' && !list(f.o).length) at(`${w}: потрібен щонайменше один варіант`, f.id);
         else if (f.k === 't') {
           if (!f.f?.length) at(`${w}: немає стовпців`, f.id);
           names(f.f ?? [], w, 'стовпець', f.id);
-          for (const c of f.f ?? []) check(c, `${w}, ${c.n.trim()}`, f.id);
+          for (const [n, c] of (f.f ?? []).entries()) check(c, `${w}, ${c.n.trim() || `стовпець ${n + 1}`}`, f.id);
         } else if (!f.k || f.k === 'g') check(f, w, f.id);
       }
     });
@@ -411,6 +421,8 @@ export interface Place {
   /** Назва секції та, якщо частина має власну, назва поля. */
   title: string;
   sub: string;
+  /** Місце поля без назви, якщо частину утворено з нього. */
+  no?: string;
   step: Step;
   index: number;
   section: Section;
@@ -432,7 +444,7 @@ export function places(b: Body, f: Fields, type: string, parts: { id: string; ty
   const out: Place[] = [];
   b = mixed(b);
   const put = (st: Step, index: number, s: Section, scope: string, rep?: number, more: Partial<Place> = {}) => {
-    for (const { v, sub } of split(s)) out.push({ gid: `${scope}.${s.id}`, title: s.t, sub, step: st, index, section: v, scope, rep, ...more });
+    for (const { v, sub, no } of split(s)) out.push({ gid: `${scope}.${s.id}`, title: s.t, sub, no, step: st, index, section: v, scope, rep, ...more });
   };
   const add = (st: Step, index: number, base: string, rep?: number) => {
     for (const s of st.s) {
@@ -501,19 +513,19 @@ export interface Missing {
 export function missing(b: Body, v: Fields, all: Place[]): Missing[] {
   const out: Missing[] = [];
   if (b.look === 2 && b.steps.length > 1 && !reps(v).length) out.push({ text: 'Немає жодного заміру', index: 1 });
-  for (const { step: st, index, section: s, scope, rep, gap, part, pick, title, sub } of all) {
+  for (const { step: st, index, section: s, scope, rep, gap, part, pick, title, sub, no } of all) {
     if (gap && !pick) continue;
-    const at = [st.t, rep && `замір ${rep}`, title, sub].filter(Boolean).join(', ');
+    const at = [st.t, rep && `замір ${rep}`, title, sub || no].filter(Boolean).join(', ');
     if (pick) {
       if (!pick.length && s.f.some((f) => f.req)) out.push({ text: `${at}: виберіть ${{ item: 'виріб', draw: 'креслення', lot: 'матеріал', tool: 'обладнання' }[whoThing(s.who)!]}`, index });
       continue;
     }
     const need = (sc: string, f: Field, where: string) => {
       const x = v[key(sc, s, f.id)];
-      if (f.req && !filled(x)) out.push({ text: `${where}${f.n && `: ${f.n}`}`, index, part });
-      else if (isNumber(s, f) && Number.isNaN(num(x))) out.push({ text: `${where}: ${f.n || 'значення'} має бути числом`, index, part });
-      else if (!f.k && f.ty === 4 && filled(x) && !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(String(x))) out.push({ text: `${where}: ${f.n && `${f.n}, `}вкажіть і дату, і час`, index, part });
-      else if (isSpan(f) && Number.isNaN(span(x))) out.push({ text: `${where}: ${f.n || 'значення'} має бути часом, наприклад 5:00`, index, part });
+      if (f.req && !filled(x)) out.push({ text: `${where}${called(f) && `: ${called(f)}`}`, index, part });
+      else if (isNumber(s, f) && Number.isNaN(num(x))) out.push({ text: `${where}: ${called(f) || 'значення'} має бути числом`, index, part });
+      else if (!f.k && f.ty === 4 && filled(x) && !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(String(x))) out.push({ text: `${where}: ${called(f) && `${called(f)}, `}вкажіть і дату, і час`, index, part });
+      else if (isSpan(f) && Number.isNaN(span(x))) out.push({ text: `${where}: ${called(f) || 'значення'} має бути часом, наприклад 5:00`, index, part });
       if (s.k === 'g' && s.sty === 1 && f.req && !filled(v[key(sc, s, `${f.id}_t`)])) out.push({ text: `${where}: ${f.n}, ціль`, index, part });
     };
     if (s.k === 't') {

@@ -8,7 +8,7 @@ import {
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
-import { cardFields, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
+import { cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
@@ -89,7 +89,7 @@ const STATE = col('state', 'Стан');
 /** Поля всіх шаблонів цього виду записів; поле з тим самим ключем показано один раз. */
 const fieldCols = (e: Kind): Col[] => {
   const seen = new Map<string, Col>();
-  const tpls = recTpls(e).map((t) => ({ name: t.f.name as string, fields: cardFields(t.f).filter((x) => !x.off) }));
+  const tpls = recTpls(e).map((t) => ({ name: t.f.name as string, fields: titled(cardFields(t.f)).filter((x) => !x.off) }));
   for (const t of tpls) {
     for (const x of t.fields) {
       if (seen.has(x.id)) continue;
@@ -509,7 +509,7 @@ const shown = (f: Fields, k: 'url' | 'photos'): boolean => filled(f[k]) || !((f.
 /** Поля запису за шаблоном. `tpl` — шаблон, який саме редагують. */
 export const ThingFields = ({ f, set, tpl, bare }: { /** Без назви: у виробу її немає. */ bare?: boolean; f: Fields; set: (k: string, v: any) => void; tpl?: Fields }) => (
   <>{!bare && <Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />}
-    {(tpl ? cardFields(tpl).filter((x) => !x.off) : ownFields(f)).map((x) => <Inputs key={x.id} s={OWN} f={x} scope="0" v={{ f, set }} bare day />)}</>
+    {(tpl ? titled(cardFields(tpl)).filter((x) => !x.off) : ownFields(f)).map((x) => <Inputs key={x.id} s={OWN} f={x} scope="0" v={{ f, set }} bare day />)}</>
 );
 /** Початкові значення полів шаблону. */
 export const ownStart = (t: Rec | null): Fields =>

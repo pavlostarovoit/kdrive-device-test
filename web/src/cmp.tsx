@@ -15,10 +15,11 @@ interface Line {
 /** Рядки з одного розділу. Назва рядка однакова в усіх виробів, тому номер складника в неї не входить. */
 function lines(s: DocSec): { name: string; text: string; bad: boolean }[] {
   if (s.gap) return [];
-  if (s.cells) return s.cells.map((c) => ({ name: c.name, text: c.value, bad: c.bad }));
+  const sub = s.sub || s.no;
+  if (s.cells) return s.cells.map((c) => ({ name: c.called, text: c.value, bad: c.bad }));
   if (s.table?.head[2] === 'Факт') return s.table.rows.map((r) => ({ name: r[0].text, text: r[2].text, bad: r[2].bad }));
-  if (s.table) return [{ name: s.sub ? `${s.sub}, рядків` : 'Рядків у таблиці', text: String(s.table.rows.length), bad: false }];
-  if (s.opts) return [{ name: s.sub || 'Рішення', text: s.opts.find((o) => o.on)?.name ?? '', bad: false }];
+  if (s.table) return [{ name: sub ? `${sub}, рядків` : 'Рядків у таблиці', text: String(s.table.rows.length), bad: false }];
+  if (s.opts) return [{ name: sub || 'Рішення', text: s.opts.find((o) => o.on)?.name ?? '', bad: false }];
   return [];
 }
 
