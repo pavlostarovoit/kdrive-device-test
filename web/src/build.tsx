@@ -425,7 +425,7 @@ export function TemplatePage({ id }: { id: string }) {
       {what ? (
         <div class="a-two"><div class="a-g">
           <Sec title="Записи за цим шаблоном"><Kv rows={[[THING[what].count, String(live(what).filter((x) => x.f.tpl === id).length)]]} /></Sec>
-          <Sec title="Поля"><Kv rows={[['Номер', 'є завжди'], [what === 'item' ? 'Тип' : 'Назва', 'є завжди'], ...mine.map((x): [string, string] => [x.n, [x.k ? KIND[x.k] : isNumber(OWN, x) && x.u ? `Число, ${x.u}` : OWN_TYPES[x.ty], x.req && 'обов\'язкове'].filter(Boolean).join(', ')]),
+          <Sec title="Поля"><Kv rows={[['Номер', 'є завжди'], [what === 'item' ? 'Тип' : 'Назва', 'є завжди'], ...mine.map((x): [string, string] => [x.n, [x.k ? KIND[x.k] : isNumber(OWN, x) && x.u ? `Цифрове поле, ${x.u}` : OWN_TYPES[x.ty], x.req && 'обов\'язкове'].filter(Boolean).join(', ')]),
             ...([['url', 'Посилання'], ['photos', 'Фото']] as const).filter(([k]) => !(r.f.hide ?? []).includes(k) && !(what === 'item' && k === 'url')).map(([, n]): [string, string] => [n, 'необов\'язкове'])]} /></Sec>
         </div><div class="a-g"><History r={r} v={v} /></div></div>
       ) : <div class="a-two"><div class="a-g">
