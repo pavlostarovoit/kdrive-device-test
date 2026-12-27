@@ -1,5 +1,5 @@
-const CACHE = 'protocols-app-a6ba0058f755';
-const FILES = ["./assets/ibm-plex-sans-cyrillic-ext-wght-normal-Bc1GZrgp.woff2","./assets/ibm-plex-sans-cyrillic-wght-normal-CdRquMN0.woff2","./assets/ibm-plex-sans-extra-wght-normal-Tm2cwQ9G.woff2","./assets/ibm-plex-sans-greek-wght-normal-Dm4IP67-.woff2","./assets/ibm-plex-sans-latin-ext-wght-normal-CRWLVMOw.woff2","./assets/ibm-plex-sans-latin-wght-normal-BBpXhvAb.woff2","./assets/ibm-plex-sans-vietnamese-wght-normal-D83HznOj.woff2","./assets/index-D7s6AC_i.js","./assets/index-DsjvIyrN.css","./changes.json","./favicon.svg","./icon-180.png","./icon-192.png","./icon-512.png","./","./manifest.webmanifest"];
+const CACHE = 'protocols-app-7e928b70f5b0';
+const FILES = ["./assets/ibm-plex-sans-cyrillic-ext-wght-normal-Bc1GZrgp.woff2","./assets/ibm-plex-sans-cyrillic-wght-normal-CdRquMN0.woff2","./assets/ibm-plex-sans-extra-wght-normal-Tm2cwQ9G.woff2","./assets/ibm-plex-sans-greek-wght-normal-Dm4IP67-.woff2","./assets/ibm-plex-sans-latin-ext-wght-normal-CRWLVMOw.woff2","./assets/ibm-plex-sans-latin-wght-normal-BBpXhvAb.woff2","./assets/ibm-plex-sans-vietnamese-wght-normal-D83HznOj.woff2","./assets/index-AlnljImw.js","./assets/index-DsjvIyrN.css","./changes.json","./favicon.svg","./icon-180.png","./icon-192.png","./icon-512.png","./","./manifest.webmanifest"];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
@@ -12,8 +12,17 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('message', (e) => {
   if (e.data === 'update') self.skipWaiting();
 });
+// «Поділитися» на Android надсилає файл сюди. Він чекає в окремому сховищі, доки його забере застосунок (incoming.ts).
+const receive = async (request) => {
+  const files = (await request.formData()).getAll('files').filter((f) => typeof f !== 'string');
+  await caches.delete('lims-inbox');
+  const box = await caches.open('lims-inbox');
+  await Promise.all(files.map((f, i) => box.put(`./inbox/${i}`, new Response(f, { headers: { 'x-name': encodeURIComponent(f.name) } }))));
+  return Response.redirect('./?open#/today/sync', 303);
+};
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'POST' && url.href === new URL('./share', location.href).href) return e.respondWith(receive(e.request));
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   const page = e.request.mode === 'navigate';
   e.respondWith(caches.open(CACHE).then((c) => c.match(page ? './' : e.request, { ignoreSearch: page })).then((r) => r ?? fetch(e.request)));

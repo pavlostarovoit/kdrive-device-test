@@ -20,6 +20,8 @@ import { Conflict, Today, useInbox } from './today.tsx';
 import { markSeen, News, unseen } from './news.tsx';
 import { Settings } from './settings.tsx';
 import { Locked, Logo, Start } from './start.tsx';
+import { useIncoming } from './incoming.ts';
+import { Unlocked } from './lock.ts';
 
 const parse = () => {
   const [path, q] = location.hash.replace(/^#/, '').split('?');
@@ -194,13 +196,17 @@ function App() {
     document.addEventListener('visibilitychange', l);
     return () => document.removeEventListener('visibilitychange', l);
   }, []);
+  const files = useIncoming();
+  useEffect(() => {
+    if (files && state === 'open' && !locked) go('/today/sync');
+  }, [files, state, locked]);
   if (state === 'wait') return null;
   if (state === 'fail') return <div class="a"><div class="x-start"><div class="x-card"><h1>База не відкрилася</h1><p>Браузер не дав доступу до сховища. Закрийте приватний режим і відкрийте застосунок знову.</p></div></div></div>;
   if (state === 'start') return <div class="a"><Start onDone={enter} /></div>;
   if (state === 'locked') return <><div class="a"><Locked onDone={enter} /></div><Alarm locked /></>;
   return (
     <>
-      <div hidden={locked}><Shell onLock={() => setLocked(true)} onExit={enter} /></div>
+      <Unlocked.Provider value={!locked}><div hidden={locked}><Shell onLock={() => setLocked(true)} onExit={enter} /></div></Unlocked.Provider>
       {locked && <div class="a"><Locked onDone={() => setLocked(false)} /></div>}
       <Alarm locked={locked} />
     </>

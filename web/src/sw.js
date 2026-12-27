@@ -12,8 +12,17 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('message', (e) => {
   if (e.data === 'update') self.skipWaiting();
 });
+// «Поділитися» на Android надсилає файл сюди. Він чекає в окремому сховищі, доки його забере застосунок (incoming.ts).
+const receive = async (request) => {
+  const files = (await request.formData()).getAll('files').filter((f) => typeof f !== 'string');
+  await caches.delete('lims-inbox');
+  const box = await caches.open('lims-inbox');
+  await Promise.all(files.map((f, i) => box.put(`./inbox/${i}`, new Response(f, { headers: { 'x-name': encodeURIComponent(f.name) } }))));
+  return Response.redirect('./?open#/today/sync', 303);
+};
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'POST' && url.href === new URL('./share', location.href).href) return e.respondWith(receive(e.request));
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   const page = e.request.mode === 'navigate';
   e.respondWith(caches.open(CACHE).then((c) => c.match(page ? './' : e.request, { ignoreSearch: page })).then((r) => r ?? fetch(e.request)));

@@ -5,6 +5,8 @@ import { getLocal, loadFile, makeFile, markSaved, peers, setLocal, syncState, us
 import { plural, when } from './domain.ts';
 import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
 import { Btn, Empty, Link, Sec } from './ui.tsx';
+import { takeFiles, useIncoming } from './incoming.ts';
+import { useUnlocked } from './lock.ts';
 
 export const readFile = async (f: File): Promise<Bytes> => new Uint8Array(await f.arrayBuffer());
 export function explain(e: unknown): string {
@@ -123,10 +125,17 @@ export function FileIn() {
     setBad(errors.length > 0);
     say([...new Set(errors), added || photos ? `Додано ${plural(added, 'зміну', 'зміни', 'змін')}${photos ? ` і ${photos} фото` : ''}.` : dup ? 'Нових змін у файлі немає.' : ''].filter(Boolean).join(' '));
   };
+  // Файл, з яким систему попросили відкрити LIMS, додається сам, але не під екраном PIN-коду.
+  const n = useIncoming();
+  const unlocked = useUnlocked();
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (n && unlocked) void load(takeFiles()).then(() => status.current?.scrollIntoView({ block: 'center' }));
+  }, [n, unlocked]);
   return (
     <>
       <div class="a-cs"><label class="a-b a-b2 a-file"><input type="file" multiple data-role="import" onChange={(e) => { const t = e.currentTarget; void load([...(t.files ?? [])]).then(() => (t.value = '')); }} />Додати файл з іншого пристрою</label></div>
-      {msg && <p role="status" class={bad ? 'n-e' : ''}>{msg}</p>}
+      {msg && <p ref={status} role="status" class={bad ? 'n-e' : ''}>{msg}</p>}
     </>
   );
 }

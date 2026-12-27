@@ -1,4 +1,5 @@
 /** Перший запуск: нова база або база з файлу; екран входу після «Вийти». */
+import { takeFiles, useIncoming } from './incoming.ts';
 import { Erase } from './erase.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -58,6 +59,13 @@ export function Start({ onDone }: { onDone: () => void }) {
       say(explain(e));
     }
   };
+  // Застосунок відкрили самим файлом: лишається ввести пароль.
+  const came = useIncoming();
+  useEffect(() => {
+    if (!came || (mode !== '' && mode !== 'file')) return;
+    setMode('file');
+    void choose(takeFiles().at(-1));
+  }, [came, mode]);
   const open = async () => {
     setBusy(true);
     say('');
