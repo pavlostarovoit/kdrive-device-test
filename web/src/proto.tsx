@@ -1,6 +1,6 @@
 import { Clock } from './clockface.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { all, codeRule, every, find, freeNumber, get, live, me, save, useStore, type Rec } from './store.ts';
+import { all, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
 import { card, deepParts, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
@@ -8,6 +8,7 @@ import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, 
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Records, Sheet, signs } from './sheet.tsx';
+import { upgrade } from './upgrade.ts';
 
 // ---- створення
 
@@ -94,6 +95,31 @@ export function changeData(was: Fields, next: Fields, t: Rec | null): Fields {
     show(item);
   }
   return { ...out, ...next };
+}
+
+/** Шаблон чернетки, якщо відтоді він має новішу редакцію. */
+export function newerTpl(f: Fields): Rec | null {
+  const t = f.draft && f.body ? get('tpl', f.tpl ?? '') : null;
+  return t && !t.deleted && !t.f.draft && t.f.body && (t.f.rev ?? 1) > (f.tplRev ?? 1) ? t : null;
+}
+
+/** Пропозиція перейти на нову редакцію шаблону. Сама редакція не міняється: людина бачить, які відповіді сховаються. */
+function NewRevision({ form, f, id, always }: { form: Form; f: Fields; id: string; always: boolean }) {
+  const t = newerTpl(f);
+  const [busy, setBusy] = useState(false);
+  if (!t || (!always && getLocal(`keep.${id}`, 0) === t.f.rev)) return null;
+  const { put, lost } = upgrade(f, fromTemplate(t, f.item));
+  const runs = runsOf(id).length > 0;
+  const go = async () => {
+    setBusy(true);
+    await form.finish({ draft: true, ...put });
+    setBusy(false);
+  };
+  return (
+    <div class="n-note"><p>Шаблон змінено: зараз редакція {t.f.rev}, а протокол заповнюють за редакцією {f.tplRev ?? 1}. {lost.length ? `Сховаються відповіді, для яких у новій редакції немає місця: ${lost.join(', ')}. Решта залишиться.` : 'Усі введені відповіді залишаться.'}</p>
+      {runs && <p>Спершу зупиніть таймер або секундомір у протоколі.</p>}
+      <div class="a-cs"><Btn second off={busy || runs} onClick={() => void go()}>Оновити до редакції {t.f.rev}</Btn>{!always && <Link onClick={() => void setLocal(`keep.${id}`, t.f.rev)}>Лишити редакцію {f.tplRev ?? 1}</Link>}</div></div>
+  );
 }
 
 /** Відкладені відповіді: за яким шаблоном або про який виріб. */
@@ -194,7 +220,7 @@ function Setup({ form: base, id, again }: { form: Form; id: string; again?: Agai
               <div class="a-box"><div class="a-pk x-flat" role="group" aria-label="Шаблони">{same && !tpls.some((t) => t.id === was!.tpl) && (
                 <button type="button" class="a-row" aria-pressed={stays} onClick={() => set('tpl', was!.tpl)}><span class="a-rt"><strong>{was!.tplName}</strong><span>Редакція {was!.tplRev}, за якою протокол уже заповнюють</span></span></button>
               )}{tpls.map((t) => (
-                <button type="button" class="a-row" key={t.id} aria-pressed={chosen?.id === t.id} onClick={() => set('tpl', t.id)}><span class="a-rt"><strong>{t.f.name}</strong><span>{(t.f.body as Body).steps.map((s) => s.t).join(', ')}</span><span>{card(t).l2}{t.f.type ? `, ${typeName(t.f.type)}` : ''}</span></span></button>
+                <button type="button" class="a-row" key={t.id} aria-pressed={chosen?.id === t.id} onClick={() => set('tpl', t.id)}><span class="a-rt"><strong>{t.f.name}</strong><span>{(t.f.body as Body).steps.map((s) => s.t).join(', ')}</span><span>{t.id === was?.tpl && t.f.rev !== was!.tplRev ? `у протоколі ред. ${was!.tplRev ?? 1}, зараз ${card(t).l2}` : card(t).l2}{t.f.type ? `, ${typeName(t.f.type)}` : ''}</span></span></button>
               ))}</div></div>
             ) : <><p>{say.noTpl}</p><Link onClick={() => go('/settings/tpls')}>Перейти до шаблонів</Link></>}
             {kept.length > 0 && <p>Є сховані відповіді: {kept.map((r) => (r.e === 'tpl' ? `шаблон «${r.f.name}»` : titleOf(r))).join(', ')}. Виберіть цей запис знову, і вони повернуться.</p>}
@@ -238,7 +264,9 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   const one = body.look === 1;
   const log = body.look === 2 && body.steps.length > 1;
   const pages = one ? ['Усі дані'] : log ? [body.steps[0].t, 'Заміри'] : body.steps.map((s) => s.t);
-  const [at, setAt] = useState(Math.min(viewed.get(r.id), pages.length - 1));
+  const [opened, setAt] = useState(viewed.get(r.id));
+  // У новій редакції шаблону кроків може бути менше.
+  const at = Math.min(opened, pages.length - 1);
   const [show, setShow] = useState(false);
   const [own, setOwn] = useState<Fields>({});
   const pageOf = (i: number) => (one ? 0 : log ? Math.min(i, 1) : i);
@@ -275,6 +303,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
           <div class="a-cs a-ac"><Chip s={protoState(r)} /><Btn second onClick={() => void form.flush().then(() => go(pathOf(r)))}>Переглянути</Btn><Menu label="Інші дії" items={act.menu.filter((m) => m.del)} /></div></div>
         {act.notice}
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
+        <NewRevision form={form} f={f} id={r.id} always={at < 0} />
         <Steps zero names={['Дані', ...(one || pages.length > 1 ? pages : [pages[0] || 'Заповнення'])]} at={at + 1} done={[!!item && !!f.num?.trim() && !Object.keys(own).length, ...pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))]} onPick={(i) => pick(i - 1)} />
       </div>
       {/* На телефоні бічного меню немає, тому час закріплено вгорі. */}
@@ -282,7 +311,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
       {at < 0 ? <Setup form={form} id={r.id} again={{ was: f, own, setOwn, next: pages[0] || 'Заповнення', onNext: () => pick(0), onQuit: quit, status }} /> : <>
       {!item && <Sec title="Про що протокол"><div class="a-box a-pad"><p>Без цього протокол не можна позначити заповненим.</p><Picker label="Записи" from={[...live('item'), ...THINGS.flatMap((e) => live(e))]} onPick={(x) => set('item', x.id)} /></div></Sec>}
       {pre.length > 0 && <div class="n-note"><p>Частину полів заповнено наперед: {pre.map((x) => x.n).join(', ')}.</p><div class="a-cs"><Btn second onClick={() => pre.forEach((x) => set(`pre.${x.id}`, false))}>Усе правильно</Btn></div></div>}
-      <div class="a-g x-fill">
+      <div class="a-g x-fill" key={f.tplRev}>
         {grouped(here).map((ps, i, all) => {
           const p = ps[0];
           return (
@@ -374,7 +403,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           <div class="a-g">
             <Sec title={SUBJECT[(item?.e ?? 'item') as Subject].one}><div class="a-box">{item ? <RecRow r={item} onClick={() => go(pathOf(item))} /> : <Empty>Не вибрано</Empty>}{protoParts(f).map((p) => get('item', p.id)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>
             <LinkBox items f={f} set={() => {}} fixed />
-            <Sec title="Шаблон"><div class="a-box"><button type="button" class="a-row" disabled={!get('tpl', f.tpl ?? '')} onClick={() => go(`/tpls/${f.tpl}`)}><span class="a-rt"><strong>{f.tplName ?? 'Не вибрано'}</strong>{f.tplRev && <span>Редакція {f.tplRev}. Пізніші зміни шаблону протоколу не торкаються.</span>}</span></button></div></Sec>
+            <Sec title="Шаблон"><div class="a-box"><button type="button" class="a-row" disabled={!get('tpl', f.tpl ?? '')} onClick={() => go(`/tpls/${f.tpl}`)}><span class="a-rt"><strong>{f.tplName ?? 'Не вибрано'}</strong>{f.tplRev && <span>Редакція {f.tplRev}. {newerTpl(f) ? `Уже є редакція ${newerTpl(f)!.f.rev}: оновити можна під час заповнення.` : f.draft ? 'Це остання редакція.' : 'Пізніші зміни шаблону протоколу не торкаються.'}</span>}</span></button></div></Sec>
           </div>
         </div>
       )}
