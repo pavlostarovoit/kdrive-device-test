@@ -4,11 +4,12 @@ import { all, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, 
 import { card, deepParts, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
-import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, Ask, type Form } from './ui.tsx';
+import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Records, Sheet, signs } from './sheet.tsx';
 import { upgrade } from './upgrade.ts';
+import { External } from './external.tsx';
 
 // ---- створення
 
@@ -226,6 +227,7 @@ function Setup({ form: base, id, again }: { form: Form; id: string; again?: Agai
             {kept.length > 0 && <p>Є сховані відповіді: {kept.map((r) => (r.e === 'tpl' ? `шаблон «${r.f.name}»` : titleOf(r))).join(', ')}. Виберіть цей запис знову, і вони повернуться.</p>}
           </Sec>
           <LinkBox items f={f} set={set} note={was ? undefined : "Прив'язане в шаблоні додасться саме."} />
+          <External f={f} set={set} />
         </div>
       </div>
       {again ? (
@@ -238,6 +240,19 @@ function Setup({ form: base, id, again }: { form: Form; id: string; again?: Agai
     </>
   );
 }
+
+// ---- підписи
+
+/** Наступний підпис за станом протоколу. */
+export const SIGN: Record<string, string> = { filled: 'Позначити перевіреним', checked: 'Затвердити' };
+export async function signNext(r: Rec): Promise<void> {
+  if (r.f.state === 'filled') return save('proto', r.id, { state: 'checked', 'sign.checked': signer() });
+  const old = get('proto', r.f.prev ?? '');
+  await save('proto', r.id, { state: 'approved', 'sign.approved': signer() });
+  if (old && old.f.state !== 'cancelled') await save('proto', old.id, { state: 'replaced' });
+}
+/** Заповнений або перевірений протокол знову стає чернеткою. */
+export const reopen = (r: Rec, why: string): Promise<void> => save('proto', r.id, { state: 'draft', draft: true, back: why, parts: null, 'sign.filled': null, 'sign.checked': null, 'sign.approved': null });
 
 // ---- заповнення
 
@@ -255,6 +270,9 @@ const viewed = {
   get: (id: string) => Number(sessionStorage.getItem(`step.${id}`) ?? 0),
   set: (id: string, i: number) => sessionStorage.setItem(`step.${id}`, String(i)),
 };
+
+/** Редагування починається з кроку 0, продовження — з останнього відкритого. */
+export const startAt = (id: string): void => viewed.set(id, -1);
 
 function Fill({ form, r }: { form: Form; r: Rec }) {
   // Поля, щойно записані кроком «Почати заповнення», уже є в базі, але форма могла їх ще не прочитати.
@@ -300,7 +318,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
     <>
       <div class="a-hd">
         <div class="a-tt"><div><h1>{protoName(r)}</h1><p>{[f.name, workName(f.kind), item && titleOf(item)].filter(Boolean).join(', ')}</p></div>
-          <div class="a-cs a-ac"><Chip s={protoState(r)} /><Btn second onClick={() => void form.flush().then(() => go(pathOf(r)))}>Переглянути</Btn><Menu label="Інші дії" items={act.menu.filter((m) => m.del)} /></div></div>
+          <div class="a-cs a-ac"><Chip s={protoState(r)} /><Btn second onClick={() => void form.flush().then(() => go(pathOf(r)))}>Переглянути</Btn><Menu label="Інші дії" items={act.menu.filter((m) => m.name !== 'Редагувати')} /></div></div>
         {act.notice}
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
         <NewRevision form={form} f={f} id={r.id} always={at < 0} />
@@ -322,7 +340,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
           );
         })}
         {log && at === 1 && <Btn second onClick={() => set(`rep.${sid()}`, Date.now())}>+ Новий замір</Btn>}
-        {last && <LinkBox items f={f} set={set} />}
+        {last && <><LinkBox items f={f} set={set} /><External f={f} set={set} /></>}
       </div>
       {show && at >= 0 && (left.length > 0 || !item || !f.num?.trim()) && (
         <div class="n-note" role="alert"><p>Щоб позначити протокол заповненим, додайте:</p>
@@ -349,7 +367,6 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   const r = get('proto', id);
   const hit = query.get('part') ?? '';
   const [view, setView] = useState(hit ? 1 : 0);
-  const [ret, setRet] = useState(false);
   const a = useActions(r, true);
   if (!r) return <Missing />;
   const f = r.f;
@@ -361,11 +378,6 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   const old = get('proto', f.prev ?? '');
   const newer = every('proto').find((x) => x.f.prev === id && !x.deleted);
   const live1 = !r.deleted && !f.archived;
-  const next = async () => {
-    if (state === 'filled') return save('proto', id, { state: 'checked', 'sign.checked': signer() });
-    await save('proto', id, { state: 'approved', 'sign.approved': signer() });
-    if (old && old.f.state !== 'cancelled') await save('proto', old.id, { state: 'replaced' });
-  };
   const verdicts = f.body ? [['', verdict(f)] as const, ...[...new Set(places.flatMap((p) => p.with ?? [p.part]).filter(Boolean))].map((p) => [p!, verdict(f, p)] as const)].filter(([, d]) => d) : [];
   const step = PATH.findIndex(([k]) => k === state);
   return (
@@ -376,15 +388,13 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           {a.notice}
           {f.cancel && <div class="n-note"><p>Скасовано: {f.cancel}</p></div>}
           {f.back && f.draft && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
-          {ret && <Ask text="Протокол повернеться до заповнення, підписи буде знято." why="Що виправити" yes="Повернути" no="Не змінювати" onNo={() => setRet(false)} onYes={(why) => { setRet(false); void save('proto', id, { state: 'draft', draft: true, back: why, parts: null, 'sign.filled': null, 'sign.checked': null, 'sign.approved': null }); }} />}
           <nav class="a-tb" aria-label="Перегляд протоколу">{VIEWS.map((n, i) => <button type="button" key={n} aria-current={view === i} onClick={() => setView(i)}><span>{n}</span></button>)}</nav>
         </>
       }>
         <Chip s={protoState(r)} />
         {live1 && state === 'draft' && <Btn onClick={() => go(pathOf(r, '/edit'))}>Продовжити заповнення</Btn>}
-        {live1 && state === 'draft' && f.body && <Btn second onClick={() => { viewed.set(id, -1); go(pathOf(r, '/edit')); }}>Змінити дані</Btn>}
-        {live1 && (state === 'filled' || state === 'checked') && !ret && <><Btn onClick={() => void next()}>{state === 'filled' ? 'Позначити перевіреним' : 'Затвердити'}</Btn><Btn second onClick={() => setRet(true)}>Повернути</Btn></>}
-        {live1 && state === 'approved' && a.edit && <Btn second onClick={a.edit}>Нова редакція</Btn>}
+        {live1 && SIGN[state] && <Btn onClick={() => void signNext(r)}>{SIGN[state]}</Btn>}
+        {a.edit && (state !== 'draft' || f.body) && <Btn second onClick={a.edit}>Редагувати</Btn>}
         {view === 2 && <Btn second onClick={() => print()}>Друк або PDF</Btn>}
         {!r.deleted && <CopyLink r={r} />}
         <Menu label="Інші дії" items={a.menu} />
@@ -403,6 +413,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           <div class="a-g">
             <Sec title={SUBJECT[(item?.e ?? 'item') as Subject].one}><div class="a-box">{item ? <RecRow r={item} onClick={() => go(pathOf(item))} /> : <Empty>Не вибрано</Empty>}{protoParts(f).map((p) => get('item', p.id)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>
             <LinkBox items f={f} set={() => {}} fixed />
+            <External f={f} />
             <Sec title="Шаблон"><div class="a-box"><button type="button" class="a-row" disabled={!get('tpl', f.tpl ?? '')} onClick={() => go(`/tpls/${f.tpl}`)}><span class="a-rt"><strong>{f.tplName ?? 'Не вибрано'}</strong>{f.tplRev && <span>Редакція {f.tplRev}. {newerTpl(f) ? `Уже є редакція ${newerTpl(f)!.f.rev}: оновити можна під час заповнення.` : f.draft ? 'Це остання редакція.' : 'Пізніші зміни шаблону протоколу не торкаються.'}</span>}</span></button></div></Sec>
           </div>
         </div>

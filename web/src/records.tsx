@@ -13,51 +13,81 @@ import {
 import { cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { CopyLink, Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
-import { newProto, startRevision } from './proto.tsx';
+import { newProto, reopen, SIGN, signNext, startAt, startRevision } from './proto.tsx';
 
 // ---- дії, спільні для всіх записів
 
 const NAMES: Partial<Record<Entity, string>> = { item: 'Виріб', proto: 'Протокол', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння', person: 'Людину', type: 'Тип', work: 'Тип робіт' };
 
 export interface Actions {
-  menu: { name: string; go: () => void; del?: boolean }[];
+  menu: MenuItem[];
   /** Підтвердження або стан запису: в архіві, видалено. */
   notice: preact.ComponentChildren;
   edit: (() => void) | null;
 }
 
-/** Редагувати, архівувати, видалити, повернути: однаково в таблиці й на сторінці запису. */
+/** Копія шаблону: нова чернетка з тими самими полями. */
+async function copyTpl(r: Rec): Promise<void> {
+  const to = newPath('tpl');
+  await save('tpl', to.split('/')[2], { ...Object.fromEntries(Object.entries(r.f).filter(([, x]) => x != null)), name: `${r.f.name}, копія`, rev: 1, draft: true, at: Date.now() });
+  go(to);
+}
+
+/** Усі дії із записом: те саме меню в таблиці й на сторінці запису. На самій сторінці немає лише «Переглянути». */
 export function useActions(r: Rec | null, page = false): Actions {
-  const [ask, setAsk] = useState(false);
+  const [ask, setAsk] = useState<'' | 'del' | 'edit' | 'back'>('');
   if (!r) return { menu: [], notice: null, edit: null };
+  const proto = r.e === 'proto';
   const state = r.f.state ?? 'draft';
-  const signed = r.e === 'proto' && !r.f.draft;
-  const locked = r.e === 'proto' && ['replaced', 'cancelled'].includes(state);
+  const signed = proto && !r.f.draft;
+  const locked = proto && ['replaced', 'cancelled'].includes(state);
+  // Ці підписи ще можна зняти; затверджений протокол міняють лише новою редакцією.
+  const review = signed && (state === 'filled' || state === 'checked');
   const name = titleOf(r);
-  const edit = r.deleted || r.f.archived || locked ? null : () => (r.e === 'proto' && !r.f.draft ? void startRevision(r) : go(pathOf(r, '/edit')));
+  const live1 = !r.deleted && !r.f.archived;
+  const next = signed ? all('proto').find((x) => x.f.prev === r.id && x.f.draft) : undefined;
+  const edit = !live1 || locked ? null : () => {
+    if (next) return go(pathOf(next, '/edit'));
+    if (signed) return setAsk('edit');
+    if (proto && r.f.body) startAt(r.id);
+    go(pathOf(r, '/edit'));
+  };
   const menu: Actions['menu'] = [];
   if (r.deleted) menu.push({ name: 'Відновити', go: () => void restore(r) });
   else {
-    if (!page && r.e === 'proto' && r.f.body) menu.push({ name: 'Переглянути', go: () => go(pathOf(r)) });
-    if (!page && edit) menu.push({ name: r.e === 'proto' && !r.f.draft ? 'Нова редакція' : 'Редагувати', go: edit });
+    if (!page && proto && r.f.body) menu.push({ name: 'Переглянути', go: () => go(pathOf(r)) });
+    if (live1 && review) menu.push({ name: SIGN[state], go: () => void signNext(r) });
+    if (edit) menu.push({ name: 'Редагувати', go: edit });
+    if (live1 && review) menu.push({ name: 'Повернути на доопрацювання', go: () => setAsk('back') });
+    if (r.e === 'tpl') menu.push({ name: 'Створити копію', go: () => void copyTpl(r) });
+    if (hasPage(r)) menu.push({ name: 'Скопіювати посилання', go: () => copyLink(r) });
     if (r.f.archived) menu.push({ name: 'Повернути з архіву', go: () => void save(r.e, r.id, { archived: false }) });
     else if (!r.f.draft && !isStd(r.id)) menu.push({ name: 'Архівувати', go: () => void save(r.e, r.id, { archived: true }) });
-    if (!(signed && state === 'cancelled') && !isStd(r.id)) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk(true), del: true });
+    if (!(signed && state === 'cancelled') && !isStd(r.id)) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk('del'), del: true });
   }
   const used = r.e === 'item' ? protosOf(r.id).length : isThing(r.e) ? usedIn(r.id).length : 0;
-  const notice = ask ? (
+  const no = () => setAsk('');
+  const notice = ask === 'del' ? (
     <Ask
       text={signed ? `Скасувати протокол ${name}? Підписаний протокол не видаляють: він лишиться в списку зі станом «Скасовано» й причиною.` : `${r.f.draft ? 'Видалити чернетку' : 'Видалити'} ${name}? ${used ? `Запис використано в інших: ${used}. Вони лишаться. ` : ''}Відновити можна через фільтр «Видалені».`}
       yes={signed ? 'Скасувати протокол' : 'Видалити'} no="Не змінювати" why={signed ? 'Причина скасування' : undefined}
       onYes={(why) => {
-        setAsk(false);
+        no();
         void (signed ? save(r.e, r.id, { state: 'cancelled', cancel: why }) : remove(r));
         if (page && !signed) go(`/${pathOf(r).split('/')[1]}`);
       }}
-      onNo={() => setAsk(false)}
+      onNo={no}
     />
+  ) : ask === 'edit' && review ? (
+    <Ask text={`Редагувати протокол ${name}? Він повернеться до заповнення, підписи буде знято. Відповіді залишаться.`} yes="Редагувати" no="Не змінювати" onNo={no}
+      onYes={() => { no(); startAt(r.id); void reopen(r, '').then(() => go(pathOf(r, '/edit'))); }} />
+  ) : ask === 'edit' && state === 'approved' ? (
+    <Ask text={`Протокол ${name} затверджено, тому правки підуть у його нову редакцію з тим самим номером. Ця редакція діятиме, доки нову не затвердять.`} yes="Редагувати в новій редакції" no="Не змінювати" onNo={no}
+      onYes={() => { no(); void startRevision(r); }} />
+  ) : ask === 'back' && review ? (
+    <Ask text="Протокол повернеться до заповнення, підписи буде знято." why="Що виправити" yes="Повернути" no="Не змінювати" onNo={no} onYes={(why) => { no(); void reopen(r, why); }} />
   ) : page && r.deleted ? (
     <div class="n-note"><p>{NAMES[r.e]} видалено.</p><div class="a-cs"><Btn second onClick={() => void restore(r)}>Відновити</Btn></div></div>
   ) : page && r.f.archived ? (
@@ -249,7 +279,7 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
 
 // ---- історія
 
-const FIELD: Record<string, string> = { num: 'Номер', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', date: 'Дата', author: 'Розробив(-ла)', files: 'Файли', photos: 'Фото', name: 'Назва', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', sort: 'Вид', serial: 'Заводський №', url: 'Посилання', fields: 'Поля', tpl: 'Шаблон', kind: 'Тип робіт', state: 'Стан', archived: 'Архів', body: 'Кроки й поля', item: 'Виріб' };
+const FIELD: Record<string, string> = { num: 'Номер', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', date: 'Дата', author: 'Розробив(-ла)', files: 'Файли', urls: 'Зовнішні посилання', photos: 'Фото', name: 'Назва', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', sort: 'Вид', serial: 'Заводський №', url: 'Посилання', fields: 'Поля', tpl: 'Шаблон', kind: 'Тип робіт', state: 'Стан', archived: 'Архів', body: 'Кроки й поля', item: 'Виріб' };
 export function History({ r, v }: { r: Rec; v: number }) {
   const [rows, set] = useState<[string, string][]>([]);
   useEffect(() => {

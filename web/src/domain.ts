@@ -4,6 +4,7 @@ import { wall } from './time.ts';
 import {
   OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
   type Body, type Field, type Fields, type Photo, type Place, type Section,
+  canSplit, inName,
 } from './model.ts';
 
 export type Tone = '' | 'ok' | 'warn' | 'bad';
@@ -288,12 +289,15 @@ export function show(s: Section, f: Field, v: unknown): string {
   return String(v);
 }
 
+const refOf = (f: Field, v: unknown): string | undefined => (isRef(f) && filled(v) ? String(v) : undefined);
 /** Варіанти вибору; власна відповідь стоїть останньою. */
 const chosen = (all: string[], v: string) => [...all, ...(v && !all.includes(v) ? [v] : [])].map((name) => ({ name, on: name === v }));
 
 export interface DocSec {
   id: string;
   title: string;
+  /** Назва секції без запису, якого вона стосується. */
+  head?: string;
   index: number;
   /** Складник, матеріал або обладнання, якого стосується розділ. */
   part: string;
@@ -312,8 +316,8 @@ export interface DocSec {
   /** Місце поля без назви. */
   no: string;
   cols: number;
-  cells?: { name: string; /** Назва або місце поля без назви. */ called: string; value: string; note: string; bad: boolean; path: string }[];
-  table?: { head: string[]; rows: { text: string; bad: boolean }[][] };
+  cells?: { name: string; /** Назва або місце поля без назви. */ called: string; value: string; note: string; bad: boolean; path: string; /** Запис, вибраний у полі. */ ref?: string; /** Поле з кількома вводами: його назва й підпис цього вводу. */ of?: { id: string; name: string; input: string } }[];
+  table?: { head: string[]; rows: { text: string; bad: boolean; ref?: string }[][] };
   /** Таблиця «ціль і факт»: рядок заповнено, коли є факт. */
   goal?: boolean;
   photos?: Photo[];
@@ -338,15 +342,17 @@ export function sections(f: Fields, blank = false): DocSec[] {
     const refs = at.flatMap((sc) => s.f.flatMap(inputs).filter((x) => isRef(x)).map((x) => ({ id: String(f[key(sc, s, x.id)] ?? ''), field: called(x) }))).filter((x) => x.id);
     const base = {
       id: `${p.gid}.${n}`, gid: p.gid, sub: p.sub, no: p.no ?? '', index: p.index, part: part ?? '', who: s.who, with: p.with ?? [], ties: gap ? [] : tiesOf(f, scope, s), tied: !gap && filled([f[tieKey(scope, s)]].flat()[0]), refs, cols: 1, gap,
+      head: [rep && `Замір ${rep}`, p.title].filter(Boolean).join(': '),
       title: [rep && `Замір ${rep}`, part && `${typeName(s.who)} ${who ? titleOf(who) : ''}`.trim(), p.with && `${typeName(s.who)} ${p.with.map((id) => find(id)).map((r) => (r ? titleOf(r) : 'ще не отримано')).join(', ')}`, gap && typeName(s.who), p.title].filter(Boolean).join(': '),
     };
     if (gap && !blank) return base;
+    const ofField = (x: Field, i: number) => (x.ins && x.ins.length > 1 && canSplit(x) ? { id: x.id, name: x.n, input: inName(x.ins[i], i) } : undefined);
     if (s.k === 't') {
       return {
         ...base,
         table: {
           head: s.f.map((x) => `${x.n}${isNumber(s, x) && x.u ? `, ${x.u}` : ''}`),
-          rows: rows(f, scope, s).map((r) => s.f.map((x) => ({ text: show(s, { ...x, u: '' }, f[key(rowScope(scope, r), s, x.id)]), bad: outside(s, x, f, rowScope(scope, r)) }))),
+          rows: rows(f, scope, s).map((r) => s.f.map((x) => ({ ref: refOf(x, f[key(rowScope(scope, r), s, x.id)]), text: show(s, { ...x, u: '' }, f[key(rowScope(scope, r), s, x.id)]), bad: outside(s, x, f, rowScope(scope, r)) }))),
         },
       };
     }
@@ -365,7 +371,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
     if (s.k === 'd') return { ...base, opts: chosen(list(s.o), String(f[key(scope, s, 'd')] ?? '')) };
     if (s.k === 'r') return { ...base, note: s.o };
     if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
-    return { ...base, cells: s.f.flatMap((x) => withTries(f, scope, x)).map((x) => ({ name: x.n, called: called(x), value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id) })) };
+    return { ...base, cells: s.f.flatMap((y) => withTries(f, scope, y).map((x, i) => ({ x, of: ofField(y, i) }))).map(({ x, of }) => ({ of, name: x.n, called: called(x), value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id), ref: refOf(x, f[key(scope, s, x.id)]) })) };
   });
 }
 

@@ -17,6 +17,8 @@ export const back = (or = '/today'): void => {
   else go(or);
 };
 const HOME: Partial<Record<Entity, string>> = { item: 'items', proto: 'protos', draw: 'draws', lot: 'lots', tool: 'tools', tpl: 'tpls', cmp: 'cmp' };
+/** Чи має запис власну сторінку. */
+export const hasPage = (r: { e: Entity }): boolean => !!HOME[r.e];
 export const pathOf = (r: { e: Entity; id: string }, tail = ''): string => `/${HOME[r.e]}/${r.id}${tail}`;
 /** Повна адреса запису. У ній лише випадковий код: дані видно тільки тому, хто має базу. */
 export const linkOf = (r: { e: Entity; id: string }): string => `${location.origin}${location.pathname}#${pathOf(r)}`;
@@ -42,7 +44,7 @@ export const ICONS = {
 /** Вид запису має ту саму іконку, що й розділ у меню. */
 export const REC_ICON: Record<Thing | 'item', string> = { item: ICONS.items, lot: ICONS.lots, tool: ICONS.tools, draw: ICONS.draws };
 const MENU_ICON: Record<string, string> = {
-  'Створити копію': ACT.copy, 'Відновити': ACT.back, 'Повернути з архіву': ACT.back, 'Архівувати': ACT.archive, 'Видалити': ACT.del, 'Переглянути': ICONS.protos, 'Нова редакція': ACT.next, 'Скасувати протокол': ACT.cancel, 'Закрити': ACT.close,
+  'Створити копію': ACT.copy, 'Відновити': ACT.back, 'Повернути з архіву': ACT.back, 'Архівувати': ACT.archive, 'Видалити': ACT.del, 'Переглянути': ICONS.protos, 'Скопіювати посилання': ACT.link, 'Повернути на доопрацювання': ACT.back, 'Позначити перевіреним': ACT.ok, 'Затвердити': ACT.ok, 'Скасувати протокол': ACT.cancel, 'Закрити': ACT.close,
 };
 export const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
@@ -129,9 +131,12 @@ export const RecRow = ({ r, onClick, action, extra }: { r: Rec; onClick?: () => 
   return onClick ? <button type="button" class="a-row" onClick={onClick}>{inner}</button> : <div class="a-row">{inner}</div>;
 };
 
+/** Дія меню; повернений текст меню покаже біля себе. */
+export interface MenuItem { name: string; go: () => void | Promise<string>; del?: boolean }
 /** Меню «⋯»; закривається натисканням будь-де або Esc. */
-export function Menu({ label, items, plain }: { label: string; items: { name: string; go: () => void; del?: boolean }[]; plain?: boolean }) {
+export function Menu({ label, items, plain }: { label: string; items: MenuItem[]; plain?: boolean }) {
   const [open, set] = useState(false);
+  const [msg, say] = useSaid();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -147,9 +152,9 @@ export function Menu({ label, items, plain }: { label: string; items: { name: st
   }, [open]);
   if (!items.length) return null;
   return (
-    <div class="a-mn" ref={box}>
+    <div class="a-mn" ref={box}><span role="status" class="x-said">{msg}</span>
       <button type="button" class={plain ? 'a-dt' : 'a-b a-b2'} aria-label={label} title="Дії" aria-expanded={open} onClick={() => set(!open)}><Icon d={ICONS.dots} size={24} /></button>
-      {open && <div class="a-ml">{items.map((i) => <button type="button" key={i.name} class={i.del ? 'a-del' : ''} onClick={() => { set(false); i.go(); }}><Icon d={MENU_ICON[i.name] ?? ACT.edit} size={18} />{i.name}</button>)}</div>}
+      {open && <div class="a-ml">{items.map((i) => <button type="button" key={i.name} class={i.del ? 'a-del' : ''} onClick={() => { set(false); void i.go()?.then(say); }}><Icon d={MENU_ICON[i.name] ?? ACT.edit} size={18} />{i.name}</button>)}</div>}
     </div>
   );
 }
@@ -464,29 +469,35 @@ export function Photos({ value, onChange, main }: { value: Photo[]; onChange: (v
 }
 
 /** Заголовок сторінки запису з фото, які відкриваються в галереї. */
-/** Кнопка сторінки запису: копіює його адресу. */
-export function CopyLink({ r }: { r: { e: Entity; id: string } }) {
+/** Копіює адресу запису й повертає, що сказати людині. */
+export async function copyLink(r: { e: Entity; id: string }): Promise<string> {
+  try {
+    await navigator.clipboard.writeText(linkOf(r));
+    return 'Скопійовано';
+  } catch {
+    // Браузер міг закрити буфер для сторінки: пробуємо давніший спосіб.
+    const t = Object.assign(document.createElement('textarea'), { value: linkOf(r) });
+    document.body.append(t);
+    t.select();
+    const done = document.execCommand('copy');
+    t.remove();
+    return done ? 'Скопійовано' : 'Браузер не дав скопіювати';
+  }
+}
+/** Коротка відповідь біля кнопки, яка сама зникає. */
+function useSaid(): [string, (x: string) => void] {
   const [msg, say] = useState('');
   useEffect(() => {
     if (!msg) return;
     const t = setTimeout(() => say(''), 2500);
     return () => clearTimeout(t);
   }, [msg]);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(linkOf(r));
-      return say('Скопійовано');
-    } catch {
-      // Браузер міг закрити буфер для сторінки: пробуємо давніший спосіб.
-      const t = Object.assign(document.createElement('textarea'), { value: linkOf(r) });
-      document.body.append(t);
-      t.select();
-      const done = document.execCommand('copy');
-      t.remove();
-      say(done ? 'Скопійовано' : 'Браузер не дав скопіювати');
-    }
-  };
-  return <span class="x-copy"><span role="status" class="x-said">{msg}</span><button type="button" class="a-b a-b2 x-cols-b" aria-label="Скопіювати посилання" title="Скопіювати посилання" onClick={() => void copy()}><Icon d={ACT.link} size={20} /></button></span>;
+  return [msg, say];
+}
+/** Кнопка сторінки запису: копіює його адресу. */
+export function CopyLink({ r }: { r: { e: Entity; id: string } }) {
+  const [msg, say] = useSaid();
+  return <span class="x-copy"><span role="status" class="x-said">{msg}</span><button type="button" class="a-b a-b2 x-cols-b" aria-label="Скопіювати посилання" title="Скопіювати посилання" onClick={() => void copyLink(r).then(say)}><Icon d={ACT.link} size={20} /></button></span>;
 }
 
 export function Head({ title, sub, photos = [], children, below }: { title: string; sub: ComponentChildren; photos?: Photo[]; children?: ComponentChildren; below?: ComponentChildren }) {

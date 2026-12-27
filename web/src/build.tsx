@@ -1,13 +1,13 @@
 /** Шаблони протоколів: сторінка шаблону й конструктор із переглядом праворуч. */
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { find, get, live, save as put0, useStore, type Rec } from './store.ts';
+import { find, get, live, useStore, type Rec } from './store.ts';
 import { card, links, SUBJECT, subjectKind, THING, titleOf, typeName, typeOpts as allTypes, workName, works } from './domain.ts';
 import {
   blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, tieIds, AGAIN, isSpan, canSplit, inName, type In, type Again, isKind, THINGS, KINDS, type Kind, WHO, whoThing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
-import { CopyLink, Ask, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, ICONS, REC_ICON, Link, LinkBox, Menu, newPath, pathOf, Sec, Text, Optional, useForm, go } from './ui.tsx';
+import { CopyLink, Ask, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, ICONS, REC_ICON, Link, LinkBox, Menu, pathOf, Sec, Text, Optional, useForm, go } from './ui.tsx';
 import { useDrag, type Drag } from './drag.ts';
 import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
 import { Chosen, RecPick, SectionFill, Steps } from './fill.tsx';
@@ -552,18 +552,13 @@ export function TemplatePage({ id }: { id: string }) {
   const r = get('tpl', id);
   const a = useActions(r, true);
   if (!r) return <Missing />;
-  const copy = async () => {
-    const to = newPath('tpl');
-    await put0('tpl', to.split('/')[2], { ...Object.fromEntries(Object.entries(r.f).filter(([, x]) => x != null)), name: `${r.f.name}, копія`, rev: 1, draft: true, at: Date.now() });
-    go(to);
-  };
   const what = r.f.for as Kind | '' | undefined;
   const mine = what ? cardFields(r.f).filter((x) => !x.off) : [];
   const b = r.f.body ? mixed(r.f.body as Body) : null;
   return (
     <>
       <Head title={card(r).title} sub={what ? `${THING[what].add}${what === 'item' ? `, ${r.f.type ? typeName(r.f.type) : 'усі типи'}` : ''}. Редакція ${r.f.rev ?? 1}` : `${workName(r.f.kind)}, ${r.f.type ? typeName(r.f.type) : 'усі типи виробів'}. Редакція ${r.f.rev ?? 1}`} below={a.notice}>
-        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={[{ name: 'Створити копію', go: () => void copy() }, ...a.menu]} />
+        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
       </Head>
       {what ? (
         <div class="a-two"><div class="a-g">
