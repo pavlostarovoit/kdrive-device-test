@@ -9,6 +9,7 @@ import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx'
 import { SectionFill, Steps } from './fill.tsx';
 import { Records, Sheet, signs } from './sheet.tsx';
 import { upgrade } from './upgrade.ts';
+import { snapshot } from './used.tsx';
 import { External } from './external.tsx';
 
 // ---- створення
@@ -53,7 +54,7 @@ export async function startRevision(p: Rec): Promise<void> {
   const open = all('proto').find((x) => x.f.prev === p.id && x.f.draft);
   if (open) return go(pathOf(open, '/edit'));
   const id = crypto.randomUUID();
-  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|pre\.|was\.|state$|draft$|back$|parts$|archived$|cancel$)/.test(k)));
+  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|pre\.|was\.|state$|draft$|back$|parts$|seen$|archived$|cancel$)/.test(k)));
   await save('proto', id, { ...keep, draft: true, at: Date.now(), ed: (p.f.ed ?? 1) + 1, prev: p.id });
   go(`/protos/${id}/edit`);
 }
@@ -252,7 +253,7 @@ export async function signNext(r: Rec): Promise<void> {
   if (old && old.f.state !== 'cancelled') await save('proto', old.id, { state: 'replaced' });
 }
 /** Заповнений або перевірений протокол знову стає чернеткою. */
-export const reopen = (r: Rec, why: string): Promise<void> => save('proto', r.id, { state: 'draft', draft: true, back: why, parts: null, 'sign.filled': null, 'sign.checked': null, 'sign.approved': null });
+export const reopen = (r: Rec, why: string): Promise<void> => save('proto', r.id, { state: 'draft', draft: true, back: why, parts: null, seen: null, 'sign.filled': null, 'sign.checked': null, 'sign.approved': null });
 
 // ---- заповнення
 
@@ -308,7 +309,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
       setTimeout(() => document.querySelector('.x-miss')?.scrollIntoView({ block: 'center' }), 50);
       return;
     }
-    const ok = await form.finish({ state: 'filled', back: '', parts: protoParts(f), 'sign.filled': signer(), 'sign.checked': null, 'sign.approved': null });
+    const ok = await form.finish({ state: 'filled', back: '', parts: protoParts(f), seen: snapshot(f), 'sign.filled': signer(), 'sign.checked': null, 'sign.approved': null });
     if (ok) go(pathOf(r));
   };
   const act = useActions(r, true);

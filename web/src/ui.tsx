@@ -22,6 +22,11 @@ export const hasPage = (r: { e: Entity }): boolean => !!HOME[r.e];
 export const pathOf = (r: { e: Entity; id: string }, tail = ''): string => `/${HOME[r.e]}/${r.id}${tail}`;
 /** Повна адреса запису. У ній лише випадковий код: дані видно тільки тому, хто має базу. */
 export const linkOf = (r: { e: Entity; id: string }): string => `${location.origin}${location.pathname}#${pathOf(r)}`;
+/** Посилання на запис. «?a4» потрібне для PDF: без нього браузер вважав би адресу місцем у самому PDF. */
+export const To = ({ id, children }: { id?: string; children: ComponentChildren }) => {
+  const r = id ? find(id) : null;
+  return r ? <a href={linkOf(r).replace('#', '?a4#')} onClick={(e) => { e.preventDefault(); go(pathOf(r)); }}>{children}</a> : <>{children}</>;
+};
 export const newPath = (e: Entity, query = ''): string => `/${HOME[e]}/${crypto.randomUUID()}/edit${query}`;
 
 // ---- дрібні частини

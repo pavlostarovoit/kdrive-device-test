@@ -1,22 +1,18 @@
 /** Протокол лише для читання: записи на екрані й документ A4 для друку. */
 import { org, type Rec } from './store.ts';
-import { day, drawing, filledOnly, revision, usesOf, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { day, drawing, filledOnly, revision, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
 import { Fragment, type ComponentChildren } from 'preact';
 import { grouped, type Body, type Fields } from './model.ts';
 import { PhotoButton } from './gallery.tsx';
-import { Empty, Full, go, linkOf, pathOf } from './ui.tsx';
+import { Empty, Full, linkOf, To } from './ui.tsx';
+import { UsedCards, UsedSheet } from './used.tsx';
 import { ExtList, extOf } from './external.tsx';
 
 const SIGNS = [['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']] as const;
 export const signs = (f: Fields): { name: string; who: string; at: string; id: string }[] =>
   SIGNS.map(([k, name]) => ({ name, who: f[`sign.${k}`]?.name ?? '', at: f[`sign.${k}`] ? when(f[`sign.${k}`].at) : '', id: f[`sign.${k}`]?.by ?? '' }));
 
-/** Посилання на запис. «?a4» потрібне для PDF: без нього браузер вважав би адресу місцем у самому PDF. */
-const To = ({ id, children }: { id?: string; children: ComponentChildren }) => {
-  const r = id ? find(id) : null;
-  return r ? <a href={linkOf(r).replace('#', '?a4#')} onClick={(e) => { e.preventDefault(); go(pathOf(r)); }}>{children}</a> : <>{children}</>;
-};
 const Ties = ({ ids }: { ids: string[] }) => <>{ids.length > 1 ? 'Прив\'язано до записів' : 'Прив\'язано до запису'}: {ids.map((id, i) => <Fragment key={id}>{i > 0 && '; '}<To id={id}>{tieName(id)}</To></Fragment>)}</>;
 
 const Table = ({ s }: { s: DocSec }) => (
@@ -34,9 +30,9 @@ const tieName = (id: string): string => {
 /** `hit` — складник, креслення, матеріал або обладнання, з чиєї сторінки перейшли: його розділи виділено. */
 export function Records({ f, hit }: { f: Fields; hit?: string }) {
   const all = grouped(filledOnly(sections(f)));
-  if (!all.length) return <Empty>Ще нічого не заповнено</Empty>;
   return (
     <div class="v">
+      {!all.length && <Empty>Ще нічого не заповнено</Empty>}
       {all.map((g) => (
         <section class="v-c" key={g[0].id} data-hit={hit && g.some((s) => s.part === hit || s.with.includes(hit) || s.ties.includes(hit) || s.refs.some((x) => x.id === hit)) ? 'yes' : undefined}>
           <div class="v-h"><h2>{g[0].title}</h2></div>
@@ -52,6 +48,7 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
           </Fragment>)}
         </section>
       ))}
+      <UsedCards f={f} />
     </div>
   );
 }
@@ -96,16 +93,6 @@ function Block({ g, no, blank }: { g: DocSec[]; no: string; blank?: boolean }) {
 }
 
 /** Аркуш A4. `blank` — бланк шаблону без номера й підписів. */
-/** Порядок записів у переліку, як у його заголовку. */
-const KINDS = ['draw', 'lot', 'tool', 'item'];
-/** Заголовок таблиці прив'язаних записів за тим, що в ній є. */
-function usesTitle(uses: Rec[]): string {
-  const has = (e: string) => uses.some((u) => u.e === e);
-  const names = [has('draw') && 'креслення', has('lot') && 'матеріали', has('tool') && 'обладнання', has('item') && 'вироби'].filter((x): x is string => !!x);
-  const text = names.join(', ').replace(/, ([^,]*)$/, ' й $1');
-  return text[0].toUpperCase() + text.slice(1);
-}
-
 export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: boolean; title: string }) {
   const b = f.body as Body | undefined;
   const item = subjectOf(f);
@@ -125,15 +112,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
   ];
   // Номер протоколу на аркуші веде до нього в застосунку, також із PDF.
   const name = r ? <a href={linkOf(r).replace('#', '?a4#')} onClick={(e) => e.preventDefault()}>{protoName(r)}</a> : null;
-  const uses = usesOf(f).map(find).filter((x): x is Rec => !!x)
-    .sort((x, y) => KINDS.indexOf(x.e) - KINDS.indexOf(y.e) || String(x.f.num ?? '').localeCompare(String(y.f.num ?? ''), 'uk', { numeric: true }));
   const ext = extOf(f).length;
-  // Стовпець, у якому немає жодного значення, не показуємо.
-  const cols = [
-    { name: 'Номер', get: (u: Rec): string => u.f.num || titleOf(u) },
-    { name: uses.every((u) => u.e === 'item') ? 'Тип' : uses.some((u) => u.e === 'item') ? 'Назва або тип' : 'Назва', get: (u: Rec): string => (u.e === 'item' ? typeName(u.f.type) : u.f.name) ?? '' },
-    ...([['lot', 'batch', 'Партія'], ['tool', 'serial', 'Заводський №'], ['draw', 'rev', 'Ревізія']] as const).map(([e, k, name]) => ({ name, get: (u: Rec): string => (u.e === e && u.f[k]) || '' })),
-  ].filter((c) => uses.some((u) => c.get(u)));
   return (
     <article class="d" data-blank={blank ? 'yes' : undefined} data-d={b?.tight ? 'yes' : undefined}>
       <header class="d-t">
@@ -150,7 +129,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
           <div class="d-q">{st.secs.map((g, j) => <Block key={g[0].id} g={g} no={steps.length > 1 ? `${i + 1}.${j + 1}` : `${j + 1}`} blank={blank} />)}</div>
         </section>
       ))}
-      {uses.length > 0 && <section class="d-s"><h2>{usesTitle(uses)}</h2><div class="d-x"><table><thead><tr>{cols.map((c) => <th key={c.name}>{c.name}</th>)}</tr></thead><tbody>{uses.map((u) => <tr key={u.id}>{cols.map((c, i) => <td key={c.name}>{i ? c.get(u) : <To id={u.id}>{c.get(u)}</To>}</td>)}</tr>)}</tbody></table></div></section>}
+      <UsedSheet f={f} blank={blank} />
       {ext > 0 && <section class="d-s"><h2>Зовнішні документи</h2><ExtList f={f} /></section>}
       {b?.sign && <section class="d-s d-g"><h2>Підписи</h2><div class="d-b">{signs(f).map((s) => <div key={s.name} data-w="4"><span>{s.name}</span><strong>{s.who || ' '}</strong><span>{s.at || ' '}</span></div>)}</div></section>}
       <footer class="d-e"><span>{name ?? title}</span><span>Редакція шаблону {f.tplRev ?? f.rev ?? 1}</span></footer>
