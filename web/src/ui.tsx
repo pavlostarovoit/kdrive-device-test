@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { addFile, addPhoto, CanvasBlocked, MAX_FILE, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
-import { card, linkedFrom, links, deepParts, parentOf, partsOf, protosOf, protosWith, titleOf, typeName, matches, THING, usesOf, type Card, type State } from './domain.ts';
+import { card, linkedFrom, links, deepParts, parentsOf, partsOf, protosOf, protosWith, titleOf, typeName, matches, THING, usesOf, type Card, type State } from './domain.ts';
 import { THINGS, type Attached, type Entity, type Fields, type Photo, type Thing } from './model.ts';
 
 // ---- адреси сторінок
@@ -208,15 +208,12 @@ export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tre
   const parts = tree ? partsOf(f) : [];
   const [slot, setSlot] = useState('');
   const name = f.num || f.name || 'цей запис';
-  const up = tree && self ? parentOf(self) : null;
+  const up = tree && self ? parentsOf(self) : [];
   const all = (fixed ? usesOf(f) : links(f)).filter((id) => !only || (find(id)?.e ?? f[`link.${id}`]) === kinds[0] && !parts.some((p) => p.item === id));
   const own = tree && !fixed ? all.filter((id) => f[`link.${id}`] !== tree) : all;
   const beside = tree && !fixed ? all.filter((id) => f[`link.${id}`] === tree) : [];
   /** Чому виріб не може входити в цей. */
-  const stuck = (r: Rec): string => {
-    const at = parentOf(r.id);
-    return at && at.id !== self ? `Уже входить у ${titleOf(at)}` : deepParts(r.f).some((p) => p.id === self) ? `Навпаки: ${name} уже входить у ${titleOf(r)}` : '';
-  };
+  const stuck = (r: Rec): string => (deepParts(r.f).some((p) => p.id === self) ? `Навпаки: ${name} уже входить у ${titleOf(r)}` : '');
   const inside = (r: Rec) => {
     const free = parts.find((p) => p.slot === slot) ?? parts.find((p) => !p.item && p.type === r.f.type);
     set(`part.${free?.slot ?? crypto.randomUUID()}`, { t: free?.type || (r.f.type ?? ''), i: r.id });
@@ -247,8 +244,8 @@ export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tre
           const r = find(id);
           return r && <Inside key={id} r={r} into={name} why={stuck(r)} onToggle={() => { set(`link.${id}`, null); inside(r); }} onDrop={() => set(`link.${id}`, null)} />;
         })}
-        {fixed && up && <><h3 class="x-gh">{name} входить у</h3><RecRow r={up} onClick={() => go(pathOf(up))} /></>}
-        {fixed && (parts.length > 0 || up) && own.length + far.length > 0 && <h3 class="x-gh">Інші прив'язки</h3>}
+        {fixed && up.length > 0 && <><h3 class="x-gh">{name} входить у</h3>{up.map((r) => <RecRow key={r.id} r={r} onClick={() => go(pathOf(r))} />)}</>}
+        {fixed && (parts.length > 0 || up.length > 0) && own.length + far.length > 0 && <h3 class="x-gh">Інші прив'язки</h3>}
         {own.map((id) => {
           const r = find(id);
           const drop = !fixed && <Link label="Прибрати прив'язку" onClick={() => set(`link.${id}`, null)}>Прибрати</Link>;
@@ -256,7 +253,7 @@ export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tre
             : <div class="a-row" key={id}><span class="a-rt"><span>Запис ще не отримано з іншого пристрою</span></span>{drop}</div>;
         })}
         {far.map((r) => <RecRow key={r.id} r={r} onClick={fixed ? () => go(pathOf(r)) : undefined} extra={!fixed && <span>Прив'язано на сторінці цього запису</span>} />)}
-        {!own.length && !far.length && !parts.length && !beside.length && !up && <Empty>Ще нічого не прив'язано</Empty>}
+        {!own.length && !far.length && !parts.length && !beside.length && !up.length && <Empty>Ще нічого не прив'язано</Empty>}
       </div>
       {note && <p>{note}</p>}
     </Sec>
