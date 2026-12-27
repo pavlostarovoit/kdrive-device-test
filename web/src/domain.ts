@@ -406,8 +406,10 @@ export function filledOnly(all: DocSec[]): DocSec[] {
 /** Де протоколи про щось інше говорять саме про цей запис. */
 export interface Mention {
   p: Rec;
-  /** Розділи про нього. */
+  /** Заповнені розділи про нього. */
   secs: DocSec[];
+  /** Розділи про нього є, але їх ще не заповнено. */
+  empty: boolean;
   /** Поля, у яких його вибрано. */
   fields: string[];
 }
@@ -416,7 +418,9 @@ export function mentions(r: Rec): Mention[] {
   const from = [...new Set([...(r.e === 'item' ? protosWith(r.id) : []), ...usedIn(r.id).filter((p) => p.e === 'proto' && p.f.item !== r.id && !dead(p))])];
   return from.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)).map((p) => {
     const all = sections(p.f);
-    return { p, secs: all.filter((s) => (s.part === r.id || s.with.includes(r.id) || s.ties.includes(r.id)) && !s.gap && s.note === undefined), fields: [...new Set(all.flatMap((s) => [...s.refs.filter((x) => x.id === r.id).map((x) => [s.title, x.field].filter(Boolean).join(', ')), ...(s.ties.includes(r.id) && s.note !== undefined ? [`${s.title}, ${s.sub || 'довідковий текст'}`] : [])]))] };
+    const mine = (s: DocSec) => (s.part === r.id || s.with.includes(r.id) || s.ties.includes(r.id)) && !s.gap && s.note === undefined;
+    const secs = filledOnly(all).filter((s) => mine(s) && (s.cells || s.table || s.photos || s.text || s.opts));
+    return { p, secs, empty: !secs.length && all.some(mine), fields: [...new Set(all.flatMap((s) => [...s.refs.filter((x) => x.id === r.id).map((x) => [s.title, x.field].filter(Boolean).join(', ')), ...(s.ties.includes(r.id) && s.note !== undefined ? [`${s.title}, ${s.sub || 'довідковий текст'}`] : [])]))] };
   });
 }
 

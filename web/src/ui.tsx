@@ -104,8 +104,9 @@ export const Sec = ({ title, action, children, hit, id }: { title: ComponentChil
   </section>
 );
 export const Empty = ({ children }: { children: ComponentChildren }) => <div class="a-row"><span class="a-rt"><span>{children}</span></span></div>;
+/** Порожніх полів на сторінках перегляду не показуємо. */
 export const Kv = ({ rows }: { rows: [string, ComponentChildren][] }) => (
-  <div class="a-box">{rows.map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b || 'Не вказано'}</strong></div>)}</div>
+  <div class="a-box">{!rows.some(([, b]) => b) && <Empty>Ще нічого не заповнено</Empty>}{rows.filter(([, b]) => b).map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b}</strong></div>)}</div>
 );
 /** Довгий текст у таблиці: перші три рядки, решта — за натисканням. */
 export function Long({ children: text }: { children: string }) {

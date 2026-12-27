@@ -312,7 +312,7 @@ function Mentions({ r }: { r: Rec }) {
   const list = mentions(r);
   return (
     <Sec title="Згадки в протоколах" hit={list.some((m) => m.secs.length > 0)}>
-      {list.map(({ p, secs, fields }) => (
+      {list.map(({ p, secs, fields, empty }) => (
         <div class="a-box" key={p.id}>
           <RecRow r={p} onClick={() => go(`${pathOf(p)}${secs.length || fields.length ? `?part=${r.id}` : ''}`)} />
           {secs.map((s, n) => (
@@ -320,16 +320,16 @@ function Mentions({ r }: { r: Rec }) {
               {secs[n - 1]?.gid !== s.gid && <div class="a-kv x-ms"><span>{s.title.split(': ').filter((_, i, a) => i === a.length - 1 || s.title.startsWith('Замір') && !i).join(': ')}</span></div>}
               {[
                 ...(s.cells ?? []).map((c) => [c.name || 'Значення', c.value, c.bad] as const),
-                ...(s.table?.head[2] === 'Факт' ? s.table.rows.map((x) => [x[0].text, `${x[2].text || 'не заповнено'} (${x[1].text})`, x[2].bad] as const)
+                ...(s.table?.head[2] === 'Факт' ? s.table.rows.map((x) => [x[0].text, [x[2].text, x[1].text && `(${x[1].text})`].filter(Boolean).join(' '), x[2].bad] as const)
                   : (s.table?.rows ?? []).map((x, i) => [[s.sub, `рядок ${i + 1}`].filter(Boolean).join(', '), x.map((c, j) => c.text && `${s.table!.head[j]}: ${c.text}`).filter(Boolean).join('; '), x.some((c) => c.bad)] as const)),
                 ...(s.opts ? [[s.sub || 'Рішення', s.opts.find((o) => o.on)?.name ?? '', false] as const] : []),
                 ...(s.text !== undefined ? [[s.sub || 'Примітка', s.text, false] as const] : []),
-              ].map(([d, t, bad], i) => <div class="a-kv" key={i}><span>{d}</span><strong class={bad ? 'n-e' : ''}>{t || 'Не заповнено'}</strong></div>)}
-              {s.photos && (s.photos.length ? <div class="a-phs a-pad">{s.sub && <span class="x-l x-sub">{s.sub}</span>}{s.photos.map((x, i) => <PhotoButton key={x.n} photos={s.photos!} i={i}><img class="a-pic" src={x.t} alt="" /></PhotoButton>)}</div> : <div class="a-kv"><span>{s.sub || 'Фото'}</span><strong>Немає</strong></div>)}
+              ].map(([d, t, bad], i) => <div class="a-kv" key={i}><span>{d}</span><strong class={bad ? 'n-e' : ''}>{t}</strong></div>)}
+              {s.photos && <div class="a-phs a-pad">{s.sub && <span class="x-l x-sub">{s.sub}</span>}{s.photos.map((x, i) => <PhotoButton key={x.n} photos={s.photos!} i={i}><img class="a-pic" src={x.t} alt="" /></PhotoButton>)}</div>}
             </>
           ))}
           {fields.length > 0 && <div class="a-kv"><span>Вибрано в полях</span><strong>{fields.join('; ')}</strong></div>}
-          {!secs.length && !fields.length && <div class="a-kv"><span>Прив'язано до протоколу загалом</span></div>}
+          {!secs.length && !fields.length && <div class="a-kv"><span>{empty ? 'Результатів ще немає' : 'Прив\'язано до протоколу загалом'}</span></div>}
         </div>
       ))}
       {!list.length && <div class="a-box"><Empty>{r.e === 'item' ? 'У протоколах інших виробів результатів ще немає' : 'У протоколах ще не згадано'}</Empty></div>}
@@ -538,7 +538,7 @@ export function ThingPage({ e, id }: { e: Thing; id: string }) {
             ...ownFields(r.f).map((x) => [x.n, ownShow(r.f, x)] as [string, string]),
             ...(r.f.tpl ? [['Шаблон', find(r.f.tpl)?.f.name ?? 'Ще не отримано'] as [string, string]] : []),
           ]} /></Sec>
-          {shown(r.f, 'url') && <Sec title={THING[e].url}><div class="a-box a-pad">{r.f.url && URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>Не додано.</p>}</div></Sec>}
+          {r.f.url && <Sec title={THING[e].url}><div class="a-box a-pad">{URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>{r.f.url}</p>}</div></Sec>}
         </div>
         <div class="a-g">
           <Sec title="Протоколи" action={a.edit && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
