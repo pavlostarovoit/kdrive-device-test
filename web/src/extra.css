@@ -191,3 +191,4 @@ body,.a{background:#fff}
 .x-copy{position:relative;display:inline-flex}.a .x-said{position:absolute;top:calc(100% + 4px);right:0;z-index:5;padding:4px 8px;border-radius:4px;background:#000;color:#fff;font-size:var(--s);white-space:nowrap}.x-said:empty{display:none}
 @media(max-width:759px){.a .x-copy .x-cols-b{width:44px}}
 .d a{color:inherit;text-decoration:underline}
+.a .a-side .a-home{width:auto;padding:0 6px;display:inline-flex;align-items:center;gap:8px}.a-home strong{font-size:16px;line-height:20px;font-weight:600}.a-side:has(.a-tg input:checked) .a-home strong{display:none}

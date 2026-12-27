@@ -99,7 +99,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     <div class="a"><div class="a-fr"><div class="a-mid">
       {wide && (
         <nav class="a-side" aria-label="Розділи">
-          <div class="a-lg"><button type="button" class="a-home" title="Сьогодні" aria-label="На сторінку «Сьогодні»" onClick={() => go('/today')}><Logo /></button>
+          <div class="a-lg"><button type="button" class="a-home" title="Сьогодні" aria-label="LIMS, на сторінку «Сьогодні»" onClick={() => go('/today')}><Logo /><strong>LIMS</strong></button>
             <label class="a-tg" title="Згорнути або розгорнути меню"><input type="checkbox" aria-label="Згорнути меню" checked={getLocal('fold', false)} onChange={(e) => void setLocal('fold', e.currentTarget.checked)} /><Icon d={ICONS.fold} /></label></div>
           {nav('today')}<hr class="a-hr a-h2" />{nav('items')}
           <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools', 'draws'].map(nav)}</div>
