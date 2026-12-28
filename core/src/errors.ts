@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'wrong-secret' // неправильний пароль або ключ відновлення
   | 'bad-recovery-key' // друкарська помилка в ключі відновлення
   | 'weak-password'
+  | 'no-access' // ключ цієї частини людині не надано
   | 'vault-exists'
   | 'folder-not-empty'
   | 'conflict' // поле в конфлікті; потрібне явне рішення

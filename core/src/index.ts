@@ -17,3 +17,7 @@ export {
 export {
   canPickFolder, folderPermission, HandleFolder, pickFolder, recallFolder, rememberFolder, type HandleFolderOptions,
 } from './handle-folder.ts';
+export {
+  changeMemberPassword, createArea, createMember, isSealed, isSealedBytes, openArea, openBytes, openValue, revokeArea, sealBytes, sealName,
+  sealValue, shareArea, unlockMember, type AreaKey, type Grant, type Member, type Place, type Sealed,
+} from './access.ts';

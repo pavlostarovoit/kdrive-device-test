@@ -40,7 +40,7 @@ export const MIN_PASSWORD_LENGTH = 12;
 const MIN_PBKDF2 = 600_000;
 const MIN_ARGON2_KIB = 19_456;
 
-const newKdf = (choice: KdfChoice): PasswordKdf => {
+export const newKdf = (choice: KdfChoice): PasswordKdf => {
   const salt = toBase64(randomBytes(16));
   return choice === 'argon2id'
     ? { name: 'argon2id', version: 19, memoryKiB: 65_536, passes: 3, lanes: 4, salt }
@@ -50,7 +50,7 @@ const newKdf = (choice: KdfChoice): PasswordKdf => {
 const hkdf = (salt: Bytes, info: string) => ({ name: 'HKDF', hash: 'SHA-256', salt, info: utf8(info) });
 const AES = { name: 'AES-GCM', length: 256 };
 
-async function passwordKey(password: string, kdf: PasswordKdf): Promise<CryptoKey> {
+export async function passwordKey(password: string, kdf: PasswordKdf): Promise<CryptoKey> {
   // NFC: «й» та «ї» на різних клавіатурах можуть складатися з різних кодів.
   const secret = utf8(password.normalize('NFC'));
   const salt = fromBase64(kdf.salt);
@@ -91,7 +91,7 @@ async function deriveKeys(vaultId: string, dataKey: Bytes): Promise<VaultKeys> {
   return { vaultId, encryption, naming };
 }
 
-function requireStrong(password: string): void {
+export function requireStrong(password: string): void {
   if ([...password.normalize('NFC')].length < MIN_PASSWORD_LENGTH) {
     throw new CoreError('weak-password', `password must have at least ${MIN_PASSWORD_LENGTH} characters`);
   }
