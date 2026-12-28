@@ -6,7 +6,7 @@ import { Fragment, type ComponentChildren } from 'preact';
 import { grouped, type Body, type Fields } from './model.ts';
 import { PhotoButton } from './gallery.tsx';
 import { Empty, Full, linkOf, To } from './ui.tsx';
-import { UsedCards, UsedSheet } from './used.tsx';
+import { idsOf, MainCells, MainPhotos, near, UsedCards, usedOf, UsedSheet, type Used } from './used.tsx';
 import { ExtList, extOf } from './external.tsx';
 
 const SIGNS = [['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']] as const;
@@ -30,25 +30,33 @@ const tieName = (id: string): string => {
 /** `hit` — складник, креслення, матеріал або обладнання, з чиєї сторінки перейшли: його розділи виділено. */
 export function Records({ f, hit }: { f: Fields; hit?: string }) {
   const all = grouped(filledOnly(sections(f)));
+  const u = usedOf(f, all.flat().flatMap(idsOf));
   return (
     <div class="v">
+      {u.list.length > 0 && <p class="r-t">{u.note}</p>}
+      <UsedCards u={u} top />
       {!all.length && <Empty>Ще нічого не заповнено</Empty>}
-      {all.map((g) => (
+      {all.map((g) => {
+        const once = new Set<string>();
+        const about = near(u, [g[0].part, ...g[0].with], once);
+        return (
         <section class="v-c" key={g[0].id} data-hit={hit && g.some((s) => s.part === hit || s.with.includes(hit) || s.ties.includes(hit) || s.refs.some((x) => x.id === hit)) ? 'yes' : undefined}>
           <div class="v-h"><h2>{g[0].title}</h2></div>
+          {about && <div class="r-s">{about}</div>}
           {g.map((s) => <Fragment key={s.id}>
           {s.sub && (s.table || s.photos || s.note !== undefined) && <h3 class="v-s">{s.sub}</h3>}
-          {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path} data-w="12">{(c.name || c.note) && <span>{[c.name, c.note].filter(Boolean).join(', ')}</span>}<strong class={c.bad ? 'n-e' : ''}><To id={c.ref}>{c.value}</To>{c.bad && ' (поза межами)'}</strong></div>)}</div>}
-          {s.table && <div class="v-o"><Table s={s} /></div>}
+          {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path} data-w="12" class={c.ref ? 'r-f' : ''}><div>{(c.name || c.note) && <span>{[c.name, c.note].filter(Boolean).join(', ')}</span>}<strong class={c.bad ? 'n-e' : ''}><To id={c.ref}>{c.value}</To>{c.bad && ' (поза межами)'}</strong></div>{near(u, [c.ref], once, true)}</div>)}</div>}
+          {s.table && <><div class="v-o"><Table s={s} /></div>{s.refs.length > 0 && <div class="r-s">{near(u, s.refs.map((x) => x.id), once)}</div>}</>}
           {s.opts && <div class="v-k"><div data-w="12">{s.sub && <span>{s.sub}</span>}<strong>{s.opts.find((o) => o.on)?.name}</strong></div></div>}
           {s.note !== undefined && <p class="v-n x-pre">{s.note}</p>}
           {s.text !== undefined && <div class="v-k"><div data-w="12">{s.sub && <span>{s.sub}</span>}<strong class="x-pre">{s.text}</strong></div></div>}
           {s.photos && <div class="v-f">{s.photos.map((p, i) => <div key={p.n}><PhotoButton photos={s.photos!} i={i}><Full p={p} alt="" /></PhotoButton></div>)}</div>}
-          {s.ties.length > 0 && <p class="v-n"><Ties ids={s.ties} /></p>}
+          {s.ties.length > 0 && <div class="r-s"><p><Ties ids={s.ties} /></p>{near(u, s.ties, once, s.ties.length < 2)}</div>}
           </Fragment>)}
         </section>
-      ))}
-      <UsedCards f={f} />
+        );
+      })}
+      <UsedCards u={u} />
     </div>
   );
 }
@@ -60,7 +68,8 @@ const Pair = ({ name, note, children }: { name?: string; note?: string; children
 const Value = ({ c }: { c: NonNullable<DocSec['cells']>[number] }) => <strong class={c.bad ? 'n-e' : ''}><To id={c.ref}>{c.value}</To>{c.bad && ' (поза межами)'}</strong>;
 
 /** Секція на аркуші: назва в лівому стовпці, поля в правому. Широкі таблиці й фото займають увесь рядок. */
-function Block({ g, no, blank }: { g: DocSec[]; no: string; blank?: boolean }) {
+function Block({ g, no, u, blank }: { g: DocSec[]; no: string; u: Used; blank?: boolean }) {
+  const once = new Set<string>();
   const [first] = g;
   const about = [first.part, ...first.with].filter(Boolean);
   const wide = g.some((s) => s.photos || (s.table?.head.length ?? 0) > 3);
@@ -70,27 +79,32 @@ function Block({ g, no, blank }: { g: DocSec[]; no: string; blank?: boolean }) {
         {about.length > 0 && <p>{typeName(first.who)} {about.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<To id={id}>{find(id) ? titleOf(find(id)!) : 'ще не отримано'}</To></Fragment>)}</p>}
         {!about.length && first.gap && <p>{typeName(first.who)}</p>}</div>
       <div class="d-v">
+        {near(u, about, once)}
         {g.map((s) => (
           <Fragment key={s.id}>
             {s.sub && (s.table || s.photos || s.note !== undefined) && <h4>{s.sub}</h4>}
             {s.cells?.map((c, i, a) => {
-              if (!c.of) return <Pair key={c.path} name={c.name} note={c.note}><Value c={c} /></Pair>;
+              if (!c.of) return <Pair key={c.path} name={c.name} note={c.note}><Value c={c} />{near(u, [c.ref], once, true)}</Pair>;
               if (a[i - 1]?.of?.id === c.of.id) return null;
               // Вводи одного поля стоять поруч в одному рядку.
-              return <Pair key={c.path} name={c.of.name} note={c.note}><div class="d-m">{a.filter((x) => x.of?.id === c.of!.id).map((x) => <div key={x.path}><span>{x.of!.input}</span><Value c={x} /></div>)}</div></Pair>;
+              return <Pair key={c.path} name={c.of.name} note={c.note}><div class="d-m">{a.filter((x) => x.of?.id === c.of!.id).map((x) => <div key={x.path}><span>{x.of!.input}</span><Value c={x} /></div>)}</div>{near(u, a.filter((x) => x.of?.id === c.of!.id).map((x) => x.ref), once)}</Pair>;
             })}
             {s.table && <div class="d-x"><Table s={blank && !s.table.rows.length ? { ...s, table: { ...s.table, rows: [1, 2, 3].map(() => s.table!.head.map(() => ({ text: ' ', bad: false }))) } } : s} /></div>}
+            {s.table && near(u, s.refs.map((x) => x.id), once)}
             {s.opts && <Pair name={s.sub}>{blank ? <div class="d-o">{s.opts.map((x) => <span key={x.name}>{x.name}</span>)}</div> : <strong>{s.opts.find((x) => x.on)?.name}</strong>}</Pair>}
             {s.note !== undefined && <p class="d-ref x-pre">{s.note}</p>}
             {s.text !== undefined && <Pair name={s.sub}><div class="d-n x-pre">{s.text}</div></Pair>}
             {s.photos && <div class="d-i" data-n={s.cols}>{s.photos.length ? s.photos.map((p, j) => <figure key={p.n}><PhotoButton photos={s.photos!} i={j}><Full p={p} alt="" /></PhotoButton><figcaption>Фото {j + 1}</figcaption></figure>) : Array.from({ length: blank ? s.cols : 0 }, (_, j) => <figure key={j}><i /><figcaption>Фото {j + 1}</figcaption></figure>)}</div>}
-            {s.ties.length > 0 && <p class="d-ref"><Ties ids={s.ties} /></p>}
+            {s.ties.length > 0 && <div class="d-ref"><p><Ties ids={s.ties} /></p>{near(u, s.ties, once, s.ties.length < 2)}</div>}
           </Fragment>
         ))}
       </div>
     </div>
   );
 }
+
+/** Водяний знак: текст, а не тло, бо тло браузери типово не друкують. У друку стоїть на кожній сторінці. Зайве обрізає край аркуша. */
+const Mark = () => <div class="d-wm" aria-hidden="true">{Array.from({ length: 80 }, (_, i) => <div key={i}><span>КОНФІДЕНЦІЙНО<br />CONFIDENTIAL</span></div>)}</div>;
 
 /** Аркуш A4. `blank` — бланк шаблону без номера й підписів. */
 export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: boolean; title: string }) {
@@ -101,7 +115,9 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
   const o = org();
   const st = r && protoState(r);
   const steps: { index: number; secs: DocSec[][] }[] = [];
-  for (const g of grouped(blank ? sections(f, true) : filledOnly(sections(f)))) {
+  const groups = grouped(blank ? sections(f, true) : filledOnly(sections(f)));
+  const u = usedOf(f, groups.flat().flatMap(idsOf));
+  for (const g of groups) {
     if (steps.at(-1)?.index !== g[0].index) steps.push({ index: g[0].index, secs: [] });
     steps.at(-1)!.secs.push(g);
   }
@@ -115,22 +131,25 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
   const ext = extOf(f).length;
   return (
     <article class="d" data-blank={blank ? 'yes' : undefined} data-d={b?.tight ? 'yes' : undefined}>
+      <Mark />
       <header class="d-t">
         <div>{o.logo && <img class="d-l" src={o.logo.t} alt="" />}<div><h1>{title}</h1><p>{[o.company, workName(f.kind), r && f.name && f.tplName].filter(Boolean).join(', ')}</p></div></div>
         <div class="d-r">{st && <b data-t={st.tone || undefined}>{st.text}</b>}<span>{name ?? 'Протокол №'}</span><span>{r ? day(f.at) : 'Дата'}</span></div>
       </header>
       <section class="d-s"><div class="d-b">
         {about.filter(([, v]) => blank || v).map(([n, v]) => <div key={n} data-w="4"><span>{n}</span><strong><To id={n === SUBJECT[kind].one ? item?.id : ''}>{v}</To></strong></div>)}
-        {r && f.note && <div data-w="12"><span>Опис</span><strong class="x-pre">{f.note}</strong></div>}
-      </div></section>
+        <MainCells u={u} />
+        {r && f.note && <div data-w="12"><span>Опис протоколу</span><strong class="x-pre">{f.note}</strong></div>}
+      </div><MainPhotos u={u} /></section>
       {steps.map((st, i) => (
         <section class="d-s" key={st.index}>
           {steps.length > 1 && <h2>{i + 1}. {b?.steps[st.index]?.t || `Крок ${i + 1}`}</h2>}
-          <div class="d-q">{st.secs.map((g, j) => <Block key={g[0].id} g={g} no={steps.length > 1 ? `${i + 1}.${j + 1}` : `${j + 1}`} blank={blank} />)}</div>
+          <div class="d-q">{st.secs.map((g, j) => <Block key={g[0].id} g={g} no={steps.length > 1 ? `${i + 1}.${j + 1}` : `${j + 1}`} u={u} blank={blank} />)}</div>
         </section>
       ))}
-      <UsedSheet f={f} blank={blank} />
+      <UsedSheet u={u} />
       {ext > 0 && <section class="d-s"><h2>Зовнішні документи</h2><ExtList f={f} /></section>}
+      {!blank && u.list.length > 0 && <p class="d-ref">{u.note}</p>}
       {b?.sign && <section class="d-s d-g"><h2>Підписи</h2><div class="d-b">{signs(f).map((s) => <div key={s.name} data-w="4"><span>{s.name}</span><strong>{s.who || ' '}</strong><span>{s.at || ' '}</span></div>)}</div></section>}
       <footer class="d-e"><span>{name ?? title}</span><span>Редакція шаблону {f.tplRev ?? f.rev ?? 1}</span></footer>
     </article>

@@ -4,8 +4,9 @@
  * пізніші зміни матеріалу чи виробу не переписують того, з чим працювали насправді.
  */
 import { find, type Rec } from './store.ts';
-import { drawsOf, itemState, links, ownFields, ownShow, partsOf, protoParts, subjectOf, THING, titleOf, typeName, usesOf, when } from './domain.ts';
+import { type DocSec, drawsOf, itemState, links, ownFields, ownShow, partsOf, protoParts, subjectOf, THING, titleOf, typeName, usesOf, when } from './domain.ts';
 import type { Attached, Fields, Kind, Photo } from './model.ts';
+import type { ComponentChildren } from 'preact';
 import { PhotoButton } from './gallery.tsx';
 import { Full, go, pathOf, To } from './ui.tsx';
 
@@ -64,22 +65,67 @@ const photosOf = (s: Seen): Photo[] => {
 };
 const Value = ({ v }: { v: string }) => (/^https?:\/\/\S+$/i.test(v) ? <a href={v} target="_blank" rel="noopener noreferrer">{v}</a> : <>{v}</>);
 
+export interface Used {
+  list: Seen[];
+  note: string;
+  /** Записи, дані яких уже стоять біля полів. */
+  near: Set<string>;
+  main: string;
+  changed: Set<string>;
+}
+/** `near` — усі записи, на які вказують показані розділи. */
+export function usedOf(f: Fields, near: string[]): Used {
+  return { ...seenIn(f), near: new Set(near), main: subjectOf(f)?.id ?? '' };
+}
+export const idsOf = (s: DocSec): string[] => [s.part, ...s.with, ...s.ties, ...s.refs.map((x) => x.id)].filter(Boolean);
+
+const Kind = ({ s }: { s: Seen }) => <>{[THING[s.e].one, s.name !== s.title && s.name].filter(Boolean).join(': ')}</>;
+const Photos = ({ s, all }: { s: Seen; all?: boolean }) => {
+  const photos = photosOf(s);
+  return photos.length ? <div class={all ? 'v-f' : 'd-j'}>{photos.map((p, i) => <PhotoButton key={p.n} photos={photos} i={i}><Full p={p} alt="" /></PhotoButton>)}</div> : null;
+};
+
+/**
+ * Дані записів одразу біля поля чи секції, яких вони стосуються.
+ * `bare` — без назви запису: вона вже є значенням поля.
+ * `once` спільний для секції: той самий запис у ній описано один раз. Предмет протоколу описано вгорі.
+ */
+export function near(u: Used, ids: (string | undefined)[], once: Set<string>, bare = false): ComponentChildren {
+  const list = [...new Set(ids)].filter((id): id is string => !!id && id !== u.main && !once.has(id)).map((id) => u.list.find((s) => s.id === id)).filter((s): s is Seen => !!s);
+  for (const s of list) once.add(s.id);
+  const shown = bare ? list.filter((s) => s.rows.length || s.photos.length) : list;
+  return shown.length > 0 && (
+    <div class="r-n">
+      {shown.map((s) => (
+        <div class="r-i" key={s.id}>
+          {!bare && <p><b><To id={s.id}>{s.title}</To></b> <span><Kind s={s} /></span></p>}
+          {s.rows.length > 0 && <dl>{s.rows.map(([n, v], i) => <div key={i}><dt>{n}</dt><dd class="x-pre"><Value v={v} /></dd></div>)}</dl>}
+          {u.changed.has(s.id) && <p class="r-c">Після заповнення протоколу цей запис змінили. Тут показано, яким він був.</p>}
+          <Photos s={s} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Записи без свого поля: `top` — про що протокол, інакше все, що прив'язано до протоколу загалом. */
+const rest = (u: Used, top: boolean): Seen[] => u.list.filter((s) => (top ? s.id === u.main : s.id !== u.main && !u.near.has(s.id)));
+
 /** На екрані: картка на кожен запис. */
-export function UsedCards({ f }: { f: Fields }) {
-  const { list, note, changed } = seenIn(f);
+export function UsedCards({ u, top }: { u: Used; top?: boolean }) {
+  const list = rest(u, !!top);
   if (!list.length) return null;
   return (
     <>
-      <div class="v-u"><h2>Дані прив'язаних записів</h2><p>{note}</p></div>
+      {!top && <div class="v-u"><h2>Прив'язано до протоколу загалом</h2></div>}
       {list.map((s) => {
         const r = find(s.id);
-        const photos = photosOf(s);
         return (
           <section class="v-c" key={s.id}>
             <div class="v-h"><h2>{THING[s.e].one} {r ? <button type="button" class="a-lk" onClick={() => go(pathOf(r))}>{s.title}</button> : s.title}</h2>{s.name && s.name !== s.title && <span>{s.name}</span>}</div>
-            {changed.has(s.id) && <p class="v-n">Після заповнення протоколу цей запис змінили. Тут показано, яким він був.</p>}
-            {s.rows.length > 0 ? <div class="v-k">{s.rows.map(([n, v], i) => <div key={i} data-w={v.length > 40 ? 12 : undefined}><span>{n}</span><strong class="x-pre"><Value v={v} /></strong></div>)}</div> : !photos.length && <p class="v-n">Інших даних у записі немає.</p>}
-            {photos.length > 0 && <div class="v-f">{photos.map((p, i) => <div key={p.n}><PhotoButton photos={photos} i={i}><Full p={p} alt="" /></PhotoButton></div>)}</div>}
+            {u.changed.has(s.id) && <p class="v-n">Після заповнення протоколу цей запис змінили. Тут показано, яким він був.</p>}
+            {s.rows.length > 0 ? <div class="v-k">{s.rows.map(([n, v], i) => <div key={i} data-w={v.length > 40 ? 12 : undefined}><span>{n}</span><strong class="x-pre"><Value v={v} /></strong></div>)}</div> : !s.photos.length && <p class="v-n">Інших даних у записі немає.</p>}
+            <Photos s={s} all />
           </section>
         );
       })}
@@ -88,27 +134,31 @@ export function UsedCards({ f }: { f: Fields }) {
 }
 
 /** На аркуші A4: запис ліворуч, його дані праворуч, фото дрібно. */
-export function UsedSheet({ f, blank }: { f: Fields; blank?: boolean }) {
-  const { list, note } = seenIn(f);
+export function UsedSheet({ u }: { u: Used }) {
+  const list = rest(u, false);
   if (!list.length) return null;
   return (
     <section class="d-s">
-      <h2>Дані прив'язаних записів</h2>
+      <h2>Прив'язано до протоколу загалом</h2>
       <div class="d-q">
-        {list.map((s) => {
-          const photos = photosOf(s);
-          return (
-            <div class="d-k" key={s.id}>
-              <div class="d-h"><h3><To id={s.id}>{s.title}</To></h3><p>{[THING[s.e].one, s.name !== s.title && s.name].filter(Boolean).join(': ')}</p></div>
-              <div class="d-v">
-                {s.rows.map(([n, v], i) => <div class="d-p" key={i}><span>{n}</span><div class="x-pre"><Value v={v} /></div></div>)}
-                {photos.length > 0 && <div class="d-j">{photos.map((p, i) => <PhotoButton key={p.n} photos={photos} i={i}><Full p={p} alt="" /></PhotoButton>)}</div>}
-              </div>
+        {list.map((s) => (
+          <div class="d-k" key={s.id}>
+            <div class="d-h"><h3><To id={s.id}>{s.title}</To></h3><p><Kind s={s} /></p></div>
+            <div class="d-v">
+              {s.rows.map(([n, v], i) => <div class="d-p" key={i}><span>{n}</span><div class="x-pre"><Value v={v} /></div></div>)}
+              <Photos s={s} />
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
-      {!blank && <p class="d-ref">{note}</p>}
     </section>
   );
 }
+
+/** Предмет протоколу в шапці аркуша. Креслення там уже є. */
+export function MainCells({ u }: { u: Used }) {
+  const [s] = rest(u, true);
+  const rows = (s?.rows ?? []).filter(([n]) => n !== 'Креслення').sort((a, b) => Number(a[1].length > 40) - Number(b[1].length > 40));
+  return <>{rows.map(([n, v], i) => <div key={i} data-w={v.length > 40 ? '12' : '4'}><span>{n}</span><strong class="x-pre"><Value v={v} /></strong></div>)}</>;
+}
+export const MainPhotos = ({ u }: { u: Used }) => <>{rest(u, true).map((s) => <Photos key={s.id} s={s} />)}</>;
