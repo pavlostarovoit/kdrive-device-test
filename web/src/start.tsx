@@ -4,20 +4,25 @@ import { Erase } from './erase.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
-import { getLocal, live, loadFile, openStore, save, setLocal, setVault, theVault } from './store.ts';
+import { getLocal, live, loadFile, me, openStore, setLocal, setVault, theVault } from './store.ts';
 import { byOrder } from './domain.ts';
 import { checkPin, hasPin, pinLength, pinWait, resetTries } from './pin.ts';
 import { explain, readFile } from './exchange.tsx';
 import { Btn, Chips, Link, Text } from './ui.tsx';
+import { addPerson, badCode, CodeField, EditCode } from './person.tsx';
 
 export const Logo = () => <svg class="a-logo" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#000" stroke-width="1.25"><circle cx="7" cy="10" r="5.75" /><circle cx="13" cy="10" r="5.75" /></svg>;
 const Page = ({ title, children }: { title: string; children: preact.ComponentChildren }) => <div class="x-start"><div class="x-card"><Logo /><h1>{title}</h1>{children}</div></div>;
 const keep = () => void navigator.storage?.persist?.().catch(() => false);
-/** Запис людини, яка працює на цьому пристрої. */
-export async function addPerson(name: string, use = false): Promise<void> {
-  const id = crypto.randomUUID();
-  if (use) await setLocal('me', id);
-  await save('person', id, { name: name.trim(), at: Date.now() });
+/** Після оновлення: ID замість імені, з яким людина працювала досі. */
+export function AskCode() {
+  const p = me()!;
+  return (
+    <Page title="Вкажіть свій ID">
+      <p>Замість імен тепер використовуються ID. Ваш ID замінить «{p.f.name}» у підписах, протоколах та інших записах.</p>
+      <EditCode p={p} />
+    </Page>
+  );
 }
 
 export function Start({ onDone }: { onDone: () => void }) {
@@ -101,19 +106,20 @@ export function Start({ onDone }: { onDone: () => void }) {
       <Page title="Хто працює на цьому пристрої">
         <p>Від цього імені буде підписано протоколи.</p>
         <Chips label="Люди" value="" opts={people.map((p) => ({ v: p.id, name: p.f.name }))} onPick={(id) => void setLocal('me', id).then(onDone)} />
-        <Text name="Або нова людина" placeholder="Прізвище та ініціали" value={name} onInput={setName} />
-        <Btn off={!name.trim()} onClick={() => void addPerson(name, true).then(onDone)}>Додати й продовжити</Btn>
+        <CodeField name="Або новий ID" value={name} onInput={setName} note="3 символи: літери або цифри" />
+        {[...name].length === 3 && badCode(name) && <p role="status" class="n-e">{badCode(name)}</p>}
+        <Btn off={!!badCode(name)} onClick={() => void addPerson(name, true).then(onDone)}>Додати й продовжити</Btn>
         {msg && <p role="status" class="n-e">{msg}</p>}
       </Page>
     );
   }
   if (mode === 'new') {
     const short = [...p1].length < MIN_PASSWORD_LENGTH;
-    const why = !name.trim() ? 'Вкажіть прізвище та ініціали.' : short ? `Пароль: щонайменше ${MIN_PASSWORD_LENGTH} символів.` : p1 !== p2 ? 'Паролі не збігаються.' : '';
+    const why = [...name].length < 3 ? 'Вкажіть ID: 3 символи.' : short ? `Пароль: щонайменше ${MIN_PASSWORD_LENGTH} символів.` : p1 !== p2 ? 'Паролі не збігаються.' : '';
     return (
       <Page title="Нова база">
         <form onSubmit={(e) => { e.preventDefault(); if (!why && !busy) void create(); }}>
-          <Text name="Прізвище та ініціали" value={name} onInput={setName} note="Для підписів у протоколах" />
+          <CodeField value={name} onInput={setName} note="3 символи: літери або цифри. Ним підписують протоколи." />
           <Text name="Пароль бази" type="password" auto="new-password" value={p1} onInput={set1} note="Ним шифрується файл бази. Він потрібен, щоб відкрити її на іншому пристрої." />
           <Text name="Пароль ще раз" type="password" auto="new-password" value={p2} onInput={set2} />
           <div class="a-cs"><button type="submit" class="a-b" disabled={!!why || busy}>{busy ? 'Створюю…' : 'Створити базу'}</button><Btn second onClick={() => setMode('')}>Назад</Btn></div>

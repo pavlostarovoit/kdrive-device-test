@@ -6,7 +6,7 @@ import './extra.css';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { find, get, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
-import { initials, protoName, titleOf } from './domain.ts';
+import { protoName, titleOf } from './domain.ts';
 import { hasPin, lockAfter } from './pin.ts';
 import { drop, listen, reload as resetRuns, ringing } from './clock.ts';
 import { Btn, go, Icon, ICONS, pathOf } from './ui.tsx';
@@ -19,7 +19,8 @@ import { CmpForm, CmpPage } from './cmp.tsx';
 import { Conflict, Today, useInbox } from './today.tsx';
 import { markSeen, News, unseen } from './news.tsx';
 import { Settings } from './settings.tsx';
-import { Locked, Logo, Start } from './start.tsx';
+import { AskCode, Locked, Logo, Start } from './start.tsx';
+import { Avatar, needsCode } from './person.tsx';
 import { useIncoming } from './incoming.ts';
 import { Unlocked } from './lock.ts';
 
@@ -107,7 +108,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
           <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools', 'draws'].map(nav)}</div>
           <hr class="a-hr a-h2" />{nav('cmp')}<hr class="a-hr" />
           {hasPin() && <><button type="button" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /><span>Заблокувати</span></button><hr class="a-hr a-h2" /></>}
-          <button type="button" class="a-me" title={`${name}, налаштування`} aria-current={section === 'settings' ? 'page' : undefined} onClick={() => go('/settings')}><i class="a-av" aria-hidden="true">{initials(name)}</i><span class="a-who">{name}<small>Налаштування</small></span></button>
+          <button type="button" class="a-me" title={`${name}, налаштування`} aria-current={section === 'settings' ? 'page' : undefined} onClick={() => go('/settings')}><Avatar p={me()} /><span class="a-who">{name}<small>Налаштування</small></span></button>
           <Clock />
         </nav>
       )}
@@ -136,7 +137,7 @@ const More = ({ onLock }: { onLock: () => void }) => (
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
     <div class="a-box">{['lots', 'tools', 'draws'].map((k) => <MoreRow key={k} icon={NAV[k][1]} name={NAV[k][0]} onClick={() => go(`/${k}`)} />)}</div>
     <div class="a-box"><MoreRow icon={NAV.cmp[1]} name={NAV.cmp[0]} onClick={() => go('/cmp')} /></div>
-    <div class="a-box"><button type="button" class="a-row x-mr" onClick={() => go('/settings')}><i class="a-av" aria-hidden="true">{initials(me()?.f.name ?? '')}</i><span class="a-rt"><strong>{me()?.f.name ?? 'Людину не вибрано'}</strong><span>Налаштування</span></span></button></div>
+    <div class="a-box"><button type="button" class="a-row x-mr" onClick={() => go('/settings')}><Avatar p={me()} /><span class="a-rt"><strong>{me()?.f.name ?? 'Людину не вибрано'}</strong><span>Налаштування</span></span></button></div>
     {hasPin() && <div class="a-box"><MoreRow icon={ICONS.lock} name="Заблокувати" onClick={onLock} /></div>}
     <Clock />
   </>
@@ -160,6 +161,7 @@ function Alarm({ locked }: { locked?: boolean }) {
 }
 
 function App() {
+  useStore();
   const [state, set] = useState<'wait' | 'start' | 'who' | 'locked' | 'open' | 'fail'>('wait');
   // Екран блокування лежить поверх застосунку: відкрита форма й фото з камери не губляться.
   const [locked, setLocked] = useState(false);
@@ -204,6 +206,8 @@ function App() {
   if (state === 'fail') return <div class="a"><div class="x-start"><div class="x-card"><h1>База не відкрилася</h1><p>Браузер не дав доступу до сховища. Закрийте приватний режим і відкрийте застосунок знову.</p></div></div></div>;
   if (state === 'start') return <div class="a"><Start onDone={enter} /></div>;
   if (state === 'locked') return <><div class="a"><Locked onDone={enter} /></div><Alarm locked /></>;
+  // Бази, створені до появи ID, зберігали ім'я: його замінює сама людина.
+  if (needsCode() && !locked) return <div class="a"><AskCode /></div>;
   return (
     <>
       <Unlocked.Provider value={!locked}><div hidden={locked}><Shell onLock={() => setLocked(true)} onExit={enter} /></div></Unlocked.Provider>

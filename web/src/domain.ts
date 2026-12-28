@@ -52,7 +52,8 @@ export const typeName = (id: string): string => {
 };
 export const workName = (id: string): string => get('work', id)?.f.name ?? '';
 export const personName = (id: string): string => get('person', id)?.f.name ?? '';
-export const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+/** Підпис зберігає ключ людини, тому її чинний ID видно й у давніх підписах. */
+export const signName = (s: any): string => personName(s?.by ?? '') || (s?.name ?? '');
 
 // ---- прив'язки
 

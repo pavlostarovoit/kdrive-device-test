@@ -40,7 +40,7 @@ export const MIN_PASSWORD_LENGTH = 12;
 const MIN_PBKDF2 = 600_000;
 const MIN_ARGON2_KIB = 19_456;
 
-export const newKdf = (choice: KdfChoice): PasswordKdf => {
+const newKdf = (choice: KdfChoice): PasswordKdf => {
   const salt = toBase64(randomBytes(16));
   return choice === 'argon2id'
     ? { name: 'argon2id', version: 19, memoryKiB: 65_536, passes: 3, lanes: 4, salt }
@@ -50,7 +50,7 @@ export const newKdf = (choice: KdfChoice): PasswordKdf => {
 const hkdf = (salt: Bytes, info: string) => ({ name: 'HKDF', hash: 'SHA-256', salt, info: utf8(info) });
 const AES = { name: 'AES-GCM', length: 256 };
 
-export async function passwordKey(password: string, kdf: PasswordKdf): Promise<CryptoKey> {
+async function passwordKey(password: string, kdf: PasswordKdf): Promise<CryptoKey> {
   // NFC: «й» та «ї» на різних клавіатурах можуть складатися з різних кодів.
   const secret = utf8(password.normalize('NFC'));
   const salt = fromBase64(kdf.salt);
@@ -91,16 +91,37 @@ async function deriveKeys(vaultId: string, dataKey: Bytes): Promise<VaultKeys> {
   return { vaultId, encryption, naming };
 }
 
-export function requireStrong(password: string): void {
+function requireStrong(password: string): void {
   if ([...password.normalize('NFC')].length < MIN_PASSWORD_LENGTH) {
     throw new CoreError('weak-password', `password must have at least ${MIN_PASSWORD_LENGTH} characters`);
   }
 }
 
-export async function createVault(
-  password: string,
-  options: { kdf?: KdfChoice; now?: number } = {},
-): Promise<{ vault: VaultFile; keys: VaultKeys; recoveryKey: string }> {
+interface VaultOptions {
+  kdf?: KdfChoice;
+  now?: number;
+}
+export async function createVault(password: string, options: VaultOptions = {}): Promise<{ vault: VaultFile; keys: VaultKeys; recoveryKey: string }> {
+  const { vault, dataKey, recoveryKey } = await makeVault(password, options);
+  return { vault, keys: await deriveKeys(vault.vaultId, dataKey), recoveryKey };
+}
+
+/**
+ * Сховище для іншої людини. Його ключ даних власник зберігає у своїй базі: ним готує файли й змінює забутий пароль,
+ * тому ключ відновлення не потрібен.
+ */
+export async function createSharedVault(password: string, options: VaultOptions = {}): Promise<{ vault: VaultFile; dataKey: string }> {
+  const { vault, dataKey } = await makeVault(password, options);
+  return { vault, dataKey: toBase64(dataKey) };
+}
+export const keysOf = (vault: VaultFile, dataKey: string): Promise<VaultKeys> => deriveKeys(vault.vaultId, fromBase64(dataKey));
+export async function resetPassword(vault: VaultFile, dataKey: string, password: string): Promise<VaultFile> {
+  requireStrong(password);
+  const kdf = newKdf(vault.password.kdf.name);
+  return { ...vault, password: await wrap(await passwordKey(password, kdf), kdf, fromBase64(dataKey), slotAad(vault.vaultId, 'password')) };
+}
+
+async function makeVault(password: string, options: VaultOptions): Promise<{ vault: VaultFile; dataKey: Bytes; recoveryKey: string }> {
   requireStrong(password);
   const vaultId = crypto.randomUUID();
   const dataKey = randomBytes(32);
@@ -116,7 +137,7 @@ export async function createVault(
     password: await wrap(await passwordKey(password, kdf), kdf, dataKey, slotAad(vaultId, 'password')),
     recovery: await wrap(await recoveryWrapKey(recovery, recoveryKdf), recoveryKdf, dataKey, slotAad(vaultId, 'recovery')),
   };
-  return { vault, keys: await deriveKeys(vaultId, dataKey), recoveryKey: formatRecoveryKey(recovery) };
+  return { vault, dataKey, recoveryKey: formatRecoveryKey(recovery) };
 }
 
 async function unwrapDataKey(vault: VaultFile, secret: Secret): Promise<Bytes> {

@@ -1,6 +1,6 @@
 /** Протокол лише для читання: записи на екрані й документ A4 для друку. */
 import { org, type Rec } from './store.ts';
-import { day, drawing, filledOnly, revision, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { signName, day, drawing, filledOnly, revision, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
 import { Fragment, type ComponentChildren } from 'preact';
 import { grouped, type Body, type Fields } from './model.ts';
@@ -11,7 +11,7 @@ import { ExtList, extOf } from './external.tsx';
 
 const SIGNS = [['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']] as const;
 export const signs = (f: Fields): { name: string; who: string; at: string; id: string }[] =>
-  SIGNS.map(([k, name]) => ({ name, who: f[`sign.${k}`]?.name ?? '', at: f[`sign.${k}`] ? when(f[`sign.${k}`].at) : '', id: f[`sign.${k}`]?.by ?? '' }));
+  SIGNS.map(([k, name]) => ({ name, who: signName(f[`sign.${k}`]), at: f[`sign.${k}`] ? when(f[`sign.${k}`].at) : '', id: f[`sign.${k}`]?.by ?? '' }));
 
 const Ties = ({ ids }: { ids: string[] }) => <>{ids.length > 1 ? 'Прив\'язано до записів' : 'Прив\'язано до запису'}: {ids.map((id, i) => <Fragment key={id}>{i > 0 && '; '}<To id={id}>{tieName(id)}</To></Fragment>)}</>;
 

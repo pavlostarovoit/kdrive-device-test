@@ -3,13 +3,13 @@ import { parseShift, setZone, showShift, wall, zone, zoneOffset } from './time.t
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
 import { addPhoto, CanvasBlocked, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, type Rec } from './store.ts';
-import { byOrder, clock, day, initials, typeGroups, types, typeName, works } from './domain.ts';
+import { byOrder, clock, day, typeGroups, types, typeName, works } from './domain.ts';
 import { addPart, CODE_PARTS, countsBy, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
 import { explain } from './exchange.tsx';
 import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Select, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
-import { addPerson } from './start.tsx';
+import { addPerson, Avatar, badCode, CodeField, EditCode, isCode } from './person.tsx';
 import { Erase } from './erase.tsx';
 import { News } from './news.tsx';
 import { LATE } from './today.tsx';
@@ -40,13 +40,34 @@ function Add({ label, onAdd }: { label: string; onAdd: (n: string) => void }) {
   return <form class="a-pad x-add" onSubmit={(e) => { e.preventDefault(); if (t.trim()) onAdd(t.trim()); set(''); }}><input class="a-find" type="text" aria-label={label} placeholder={label} value={t} onInput={(e) => set(e.currentTarget.value)} /><button type="submit" class="a-b a-b2" disabled={!t.trim()}>Додати</button></form>;
 }
 
+/** Людину позначено лише ID; його зміна оновлює всі записи. */
+function Person({ p }: { p: Rec }) {
+  const a = useActions(p);
+  const [on, set] = useState(false);
+  const mine = p.id === me()?.id;
+  const sub = [mine && 'Працює на цьому пристрої', !isCode(p.f.name) && 'Потрібен ID'].filter(Boolean).join('. ');
+  return (
+    <div class="x-line">
+      <div class="a-row"><span class="a-rt"><strong>{p.f.name}</strong>{sub && <span>{sub}</span>}</span>
+        <Menu plain label={`Дії: ${p.f.name}`} items={[{ name: on ? 'Закрити' : 'Редагувати', go: () => set(!on) }, ...a.menu.filter((m) => !['Редагувати', 'Архівувати'].includes(m.name) && !(mine && m.del))]} /></div>
+      {a.notice && <div class="a-ask">{a.notice}</div>}
+      {on && <div class="a-pad"><EditCode p={p} name="ID" onDone={() => set(false)} onCancel={() => set(false)} /></div>}
+    </div>
+  );
+}
 function People() {
   const list = live('person').sort(byOrder);
+  const [t, set] = useState('');
+  const bad = badCode(t);
   return (
     <Sec title="Люди"><div class="a-box">
-      {list.map((p) => <Dict key={p.id} r={p} first={p.id === me()?.id ? 'Працює на цьому пристрої' : ''} used={p.id === me()?.id} />)}
-      <Add label="Прізвище та ініціали" onAdd={(n) => void addPerson(n)} />
-    </div><p>Імена у вже поставлених підписах не змінюються.</p></Sec>
+      {list.map((p) => <Person key={p.id} p={p} />)}
+      <form class="a-pad" onSubmit={(e) => { e.preventDefault(); if (!bad) void addPerson(t).then(() => set('')); }}>
+        <CodeField name="Новий ID" value={t} onInput={set} note="3 символи: літери або цифри" />
+        {[...t].length === 3 && bad && <p role="status" class="n-e">{bad}</p>}
+        <div class="a-cs"><button type="submit" class="a-b a-b2" disabled={!!bad}>Додати</button></div>
+      </form>
+    </div></Sec>
   );
 }
 
@@ -286,7 +307,6 @@ export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wi
   const [act, setAct] = useState('');
   const [open, setOpen] = useState(false);
   const p = me();
-  const [t, set] = useState('');
   const { unsaved } = syncState();
   const [tab, , Body] = TABS.find(([k]) => k === asked) ?? TABS[0];
   const bar = useRef<HTMLElement>(null);
@@ -295,15 +315,14 @@ export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wi
   const pick = (k: string) => {
     setAct(k);
     setOpen(false);
-    set(p?.f.name ?? '');
   };
   return (
     <>
       <div class="a-hd">
         <div class="a-tt"><h1>Налаштування</h1>
-          <div class="a-mn a-pr"><button type="button" class="a-pb" aria-expanded={open} onClick={() => setOpen(!open)}><i class="a-av" aria-hidden="true">{initials(p?.f.name ?? '')}</i><span class="a-rt"><strong>{p?.f.name ?? 'Людину не вибрано'}</strong></span><Icon d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" /></button>
-            {open && <div class="a-ml"><button type="button" onClick={() => pick('name')}>Редагувати профіль</button><button type="button" onClick={() => pick('who')}>Змінити людину</button><button type="button" onClick={() => { setOpen(false); if (hasPin()) onLock(); else go('/settings/safety'); }}>Заблокувати</button><button type="button" onClick={() => pick('out')}>Вийти</button></div>}</div></div>
-        {act === 'name' && p && <div class="n-note a-calm"><Text name="Прізвище та ініціали" value={t} onInput={set} note="Діятиме для наступних підписів" /><div class="a-cs"><Btn off={!t.trim()} onClick={() => void save('person', p.id, { name: t.trim() }).then(() => setAct(''))}>Зберегти</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>}
+          <div class="a-mn a-pr"><button type="button" class="a-pb" aria-expanded={open} onClick={() => setOpen(!open)}><Avatar p={p} /><span class="a-rt"><strong>{p?.f.name ?? 'Людину не вибрано'}</strong></span><Icon d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" /></button>
+            {open && <div class="a-ml"><button type="button" onClick={() => pick('name')}>Змінити ID</button><button type="button" onClick={() => pick('who')}>Змінити людину</button><button type="button" onClick={() => { setOpen(false); if (hasPin()) onLock(); else go('/settings/safety'); }}>Заблокувати</button><button type="button" onClick={() => pick('out')}>Вийти</button></div>}</div></div>
+        {act === 'name' && p && <div class="n-note a-calm"><EditCode p={p} onDone={() => setAct('')} onCancel={() => setAct('')} /></div>}
         {act === 'who' && <div class="n-note a-calm"><p>Хто працює на цьому пристрої:</p><Chips label="Люди" value={p?.id ?? ''} opts={live('person').sort(byOrder).map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id).then(() => setAct(''))} /><Link onClick={() => setAct('')}>Закрити</Link></div>}
         {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть базу.</p><div class="a-cs"><Btn onClick={() => go('/today/sync')}>Перейти до обміну</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
           : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onExit)} />)}

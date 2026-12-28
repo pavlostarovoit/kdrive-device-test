@@ -361,6 +361,8 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
 // ---- перегляд
 
 const PATH = [['draft', 'Заповнення'], ['filled', 'Перевірка'], ['checked', 'Затвердження'], ['approved', 'Затверджено']];
+/** Браузер називає файл PDF за заголовком сторінки. */
+const fileTitle = (r: Rec): string => String(r.f.name ?? '').replace(/[\\/:*?"<>|\s]+/g, ' ').trim() || protoName(r);
 const VIEWS = ['Огляд', 'Усі записи', 'Документ A4'];
 
 export function ProtoPage({ id, query }: { id: string; query: URLSearchParams }) {
@@ -369,6 +371,13 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   const hit = query.get('part') ?? '';
   const [view, setView] = useState(hit ? 1 : 0);
   const a = useActions(r, true);
+  const paper = r && view === 2 ? fileTitle(r) : '';
+  useEffect(() => {
+    if (!paper) return;
+    const old = document.title;
+    document.title = paper;
+    return () => void (document.title = old);
+  }, [paper]);
   if (!r) return <Missing />;
   const f = r.f;
   const state = f.draft ? 'draft' : f.state;
@@ -401,7 +410,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
         <Menu label="Інші дії" items={a.menu} />
       </Head>
       {view === 1 && (f.body ? <Records f={f} hit={hit} /> : <p>Шаблон ще не вибрано.</p>)}
-      {view === 2 && <div class="d-w"><Sheet r={r} f={f} title={f.name || f.tplName || 'Протокол'} /></div>}
+      {view === 2 && <table class="d-w" role="presentation"><thead><tr><td /></tr></thead><tbody><tr><td><Sheet r={r} f={f} title={f.name || f.tplName || 'Протокол'} /></td></tr></tbody><tfoot><tr><td /></tr></tfoot></table>}
       {view === 0 && (
         <div class="a-two">
           <div class="a-g">

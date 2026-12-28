@@ -6,7 +6,7 @@ import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
-  byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentsOf, partsOf, personName, protosOf, protosWith, titleOf,
+  byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
@@ -150,7 +150,7 @@ export const LISTS: Record<string, ListDef> = {
     e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['name', 'kind', 'item', 'at', 'state'],
     cols: () => [
       col('name', 'Назва'), col('kind', 'Тип робіт', (r) => workName(r.f.kind)), col('item', 'Для чого', (r) => subjectOf(r.f)?.f.num ?? ''), col('about', 'Тип або назва', about), col('tpl', 'Шаблон', (r) => r.f.tplName ?? ''), col('note', 'Опис'),
-      ...[['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']].map(([k, name]) => col(k, name, (r) => r.f[`sign.${k}`]?.name ?? '')),
+      ...[['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']].map(([k, name]) => col(k, name, (r) => signName(r.f[`sign.${k}`]))),
       { ...MADE, name: 'Дата' }, STATE,
     ],
     drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],

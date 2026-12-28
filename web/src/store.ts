@@ -79,6 +79,7 @@ const toRec = (e: Entity, view: EntityView): Rec => {
   return { e, id: view.id, deleted: view.deleted, view, f };
 };
 
+export const ENTITY_LIST = ENTITIES;
 export const isOpen = (): boolean => !!replica;
 export const theVault = (): VaultFile => vault!;
 export const device = (): string => replica!.device;

@@ -48,7 +48,7 @@
 .v-c[data-hit=yes]{outline:2px solid #000;outline-offset:-1px}
 .v-f .x-full{height:auto}
 
-.d-w{overflow-x:auto}
+.d-w{overflow-x:auto}.d-w,.d-w>tbody,.d-w>tbody>tr,.d-w>tbody>tr>td{display:block;padding:0}.d-w>thead,.d-w>tfoot{display:none}
 .d{container-type:inline-size;box-sizing:border-box;width:100%;max-width:794px;margin:0 auto;padding:40px 48px 28px;border:1px solid #DFDFDF;background:#fff;color:#000;display:flex;flex-direction:column;gap:18px;font-size:13px;line-height:18px}
 .d *{box-sizing:border-box}.d :is(h1,h2,p,figure){margin:0}
 .a .d h1{font-size:26px;line-height:32px;font-weight:600}.a .d h2{font-size:16px;line-height:22px;font-weight:600;margin-bottom:8px}.a .d p{font-size:14px;line-height:20px;color:#545454}
@@ -80,13 +80,16 @@
 .a-row>.a-act{align-items:center}
 }
 
-@page{size:A4;margin:12mm}
+/* Без поля сторінки браузеру ніде надрукувати адресу й назву сайту; відступи дають шапка й низ таблиці .d-w: вони повторюються на кожному аркуші. */
+@page{size:A4;margin:0}
 @media print{
 body,.a{background:#fff}
 .a-side,.a-tabs,.a-top,.a-hd,.x-new{display:none!important}
-.a-main,.a-mid,.a-fr,.a-body,.d-w{display:block!important;margin:0!important;padding:0!important;max-width:none!important;min-height:0!important;overflow:visible!important}
+.a-main,.a-mid,.a-fr,.a-body{display:block!important;margin:0!important;padding:0!important;max-width:none!important;min-height:0!important;overflow:visible!important}
+.a-main:not(:has(.d-w)){padding:12mm!important}
+.a .d-w{display:table!important;width:100%;table-layout:fixed;border-collapse:collapse}.d-w>thead,.d-w>tfoot{display:table-header-group;break-inside:avoid}.d-w>tfoot{display:table-footer-group}.d-w>*>tr{display:table-row}.d-w>*>tr>td{display:table-cell;height:12mm}.d-w>tbody>tr>td{padding:0 12mm;height:auto}
 .d{max-width:none;padding:0 1px 0 0;border:0;display:block;container-type:normal}.d>*+*{margin-top:16px}
-.d-p,.d-k:not(:has(.d-x)):not(:has(.d-i)),.d-x tr,.d-i figure,.d-g{break-inside:avoid}.d :is(h2,h3,h4,.d-h){break-after:avoid}
+.d-p,.d-k:not(:has(.d-x)):not(:has(.d-i)),.d-x tr,.d-i figure,.d-g{break-inside:avoid}.d :is(h2,h3,h4,.d-h){break-after:avoid}.d-k:not(:has(.d-x)):not(:has(.d-i)) *,.r-i *,.d-g *{break-after:auto!important}
 .d *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
 .b-t>.b-g:first-child{padding-bottom:56px}
@@ -217,3 +220,8 @@ body,.a{background:#fff}
 .d .r-i{font-size:12px;line-height:16px;padding-left:8px}.d .r-n{margin:2px 0 4px;gap:4px}
 .d{position:relative}.d-wm{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:280px;overflow:hidden;pointer-events:none;user-select:none;-webkit-user-select:none;z-index:1}.d-wm>div{display:grid;place-items:center}.d-wm span{transform:rotate(-30deg);font-size:26px;line-height:32px;font-weight:600;letter-spacing:2px;text-align:center;white-space:nowrap;color:rgba(0,0,0,.07)}@media screen and (max-width:759px){.d-wm span{font-size:15px;line-height:20px}}
 @media print{.d{position:static}.d-wm{position:fixed;margin:0!important}.r-i{break-inside:avoid}}
+.x-id{display:flex;align-items:center;gap:6px}
+.x-id b{font-weight:500}
+.a .n-f .x-id input{width:88px;flex:none;letter-spacing:.08em}
+.a-av[data-id]{font-size:9px;letter-spacing:-.02em}
+.x-idf{display:grid;gap:12px}

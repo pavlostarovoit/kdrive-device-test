@@ -43,14 +43,19 @@ export async function writeBackup(replica: Replica, vault: VaultFile): Promise<B
   for (const name of await replica.db.getAllKeys('blobs')) {
     files.push({ name: `${name}.bin`, bytes: await encodeBlob(replica.keys, name, (await replica.getBlob(name))!) });
   }
+  const bytes = packBackup(vault, files);
+  return { bytes, hash: toHex(sha256(bytes)), seq, createdAt: snapshot.createdAt };
+}
+
+/** Складає файл із заголовком сховища й уже зашифрованих частин. */
+export function packBackup(vault: VaultFile, files: Backup['files']): Bytes {
   const header = utf8(JSON.stringify({
     vault: fromUtf8(serializeVault(vault)),
     files: files.map(({ name, bytes }) => ({ name, size: bytes.length })),
   }));
   const length = new Uint8Array(4);
   new DataView(length.buffer).setUint32(0, header.length);
-  const bytes = concat(MAGIC, Uint8Array.of(VERSION, 0, 0, 0), length, header, ...files.map((f) => f.bytes));
-  return { bytes, hash: toHex(sha256(bytes)), seq, createdAt: snapshot.createdAt };
+  return concat(MAGIC, Uint8Array.of(VERSION, 0, 0, 0), length, header, ...files.map((f) => f.bytes));
 }
 
 /** Розбирає файл бази. Пароль не потрібен: вміст файлів лишається зашифрованим. */
