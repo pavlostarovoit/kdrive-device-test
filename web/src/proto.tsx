@@ -362,7 +362,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
 
 const PATH = [['draft', 'Заповнення'], ['filled', 'Перевірка'], ['checked', 'Затвердження'], ['approved', 'Затверджено']];
 /** Браузер називає файл PDF за заголовком сторінки. */
-const fileTitle = (r: Rec): string => String(r.f.name ?? '').replace(/[\\/:*?"<>|\s]+/g, ' ').trim() || protoName(r);
+const fileTitle = (r: Rec): string => `${protoName(r)} ${r.f.name ?? ''}`.replace(/[\\/:*?"<>|\s]+/g, ' ').trim();
 const VIEWS = ['Огляд', 'Усі записи', 'Документ A4'];
 
 export function ProtoPage({ id, query }: { id: string; query: URLSearchParams }) {
