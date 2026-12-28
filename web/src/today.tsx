@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { wall } from './time.ts';
-import { all, conflicts, every, events, find, get, getLocal, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
+import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
 import { day, duplicates, personName, protoPlaces, protoState, ownFields, subjectOf, titleOf, typeName, when, progress } from './domain.ts';
 import { mixed, OWN, filled, missing, type Body, type Entity } from './model.ts';
 import { Btn, Empty, go, Icon, ICONS, Link, pathOf, RecRow, Sec } from './ui.tsx';
 import { Exchange } from './exchange.tsx';
+import { clashes, dropClash, unsent } from './guest.ts';
 
 export const LATE = { draft: 24, sync: 24 };
 export interface Todo {
@@ -44,18 +45,23 @@ export function useInbox() {
     if (r) todo.push({ key: `c${id}`, title: titleOf(r), sub: 'Різні значення з двох пристроїв', act: 'Узгодити', go: () => go(`/conflict/${id}`) });
   }
   for (const r of duplicates()) todo.push({ key: `n${r.id}`, title: titleOf(r), sub: `${KIND_NAME[r.e]}: такий номер має ще один запис`, act: 'Змінити', go: () => go(pathOf(r, r.e === 'proto' && !r.f.draft ? '' : '/edit')) });
-  for (const p of all('proto').filter((x) => !x.f.archived)) {
+  for (const p of all('proto').filter((x) => !x.f.archived && canEdit(x.id))) {
     const it = subjectOf(p.f);
     const of = it ? `, ${titleOf(it)}` : '';
     if (p.f.draft && p.f.back) todo.push({ key: `b${p.id}`, title: titleOf(p), sub: `Повернуто: ${p.f.back}`, act: 'Виправити', go: () => open(p) });
     else if (p.f.draft && Date.now() - (p.f.at ?? 0) > late.draft * 3_600_000) todo.push({ key: `d${p.id}`, title: titleOf(p), sub: `Не заповнено з ${day(p.f.at)}${of}`, act: 'Заповнити', bad: true, go: () => open(p) });
     else if (p.f.state === 'filled' || p.f.state === 'checked') todo.push({ key: `s${p.id}`, title: titleOf(p), sub: `${protoState(p).text}${of}`, act: p.f.state === 'filled' ? 'Перевірити' : 'Затвердити', go: () => open(p) });
   }
+  // Правки людини з доступом, які суперечать нашим.
+  for (const id of new Set(guest() ? [] : clashes().map((c) => c.id))) {
+    const r = find(id);
+    if (r && !r.deleted) todo.push({ key: `g${id}`, title: titleOf(r), sub: `${personName(clashes().find((c) => c.id === id)!.by)}: інші значення`, act: 'Узгодити', go: () => go(`/conflict/${id}`) });
+  }
   const read = getLocal<Record<string, boolean>>('read', {});
-  const news = ev.filter((e) => KIND_NAME[e.e]).map((e) => ({ e, text: tell(e), fresh: read[e.key] === undefined ? !e.own : !read[e.key] })).filter((x) => x.text);
+  const news = guest() ? [] : ev.filter((e) => KIND_NAME[e.e]).map((e) => ({ e, text: tell(e), fresh: read[e.key] === undefined ? !e.own : !read[e.key] })).filter((x) => x.text);
   const s = syncState();
-  const lateSync = !!s.oldest && Date.now() - s.oldest > late.sync * 3_600_000;
-  const n = { sync: s.unsaved, todo: todo.length, news: news.filter((x) => x.fresh).length };
+  const lateSync = !guest() && !!s.oldest && Date.now() - s.oldest > late.sync * 3_600_000;
+  const n = { sync: guest() ? new Set(unsent().map((c) => c.id)).size : s.unsaved, todo: todo.length, news: news.filter((x) => x.fresh).length };
   return { todo, news, n, lateSync, sum: n.sync + n.todo + n.news, tone: n.sync ? 'bad' : n.todo ? '' : 'calm' };
 }
 export type Inbox = ReturnType<typeof useInbox>;
@@ -99,7 +105,7 @@ function News({ box }: { box: Inbox }) {
 }
 
 export function Today({ box, tab }: { box: Inbox; tab: string }) {
-  const tabs: [string, string, number, string][] = [['', 'Продовжити', 0, ''], ['todo', 'Потребує дії', box.n.todo, ''], ['news', 'Оновлення', box.n.news, 'calm'], ['sync', 'Обмін', box.n.sync, 'bad']];
+  const tabs: [string, string, number, string][] = [['', 'Продовжити', 0, ''], ['todo', 'Потребує дії', box.n.todo, ''], ...(guest() ? [] : [['news', 'Оновлення', box.n.news, 'calm'] as [string, string, number, string]]), ['sync', 'Обмін', box.n.sync, 'bad']];
   const drafts = (['proto', 'item', 'draw', 'lot', 'tool', 'tpl', 'cmp'] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
   const first = drafts.find((r) => r.e === 'proto');
   const rest = drafts.filter((r) => r !== first);
@@ -178,9 +184,10 @@ export function Conflict({ id }: { id: string }) {
   const r = find(id);
   if (!r) return <p>Запису немає.</p>;
   const list = Object.entries(r.view.fields).filter(([, f]) => f.conflict);
+  const theirs = clashes().filter((c) => c.id === id);
   return (
     <>
-      <div class="a-hd"><div><h1>{titleOf(r)}</h1><p>{list.length || r.view.deletionConflict ? 'Поле змінили на двох пристроях незалежно. Виберіть, яке значення лишити.' : 'Усе узгоджено.'}</p></div></div>
+      <div class="a-hd"><div><h1>{titleOf(r)}</h1><p>{list.length || theirs.length || r.view.deletionConflict ? 'Поле змінили на двох пристроях незалежно. Виберіть, яке значення лишити.' : 'Усе узгоджено.'}</p></div></div>
       <div class="a-td a-one">
         {r.view.deletionConflict && <Sec title="Запис видалили й водночас змінили"><div class="a-box a-pad"><div class="a-cs"><Btn onClick={() => void restore(r)}>Залишити запис</Btn><Btn second danger onClick={() => void remove(r)}>Видалити</Btn></div></div></Sec>}
         {list.map(([k, f]) => (
@@ -188,7 +195,13 @@ export function Conflict({ id }: { id: string }) {
             <div class="a-row" key={h.device}><span class="a-rt"><strong>{valueOf(k, h.value)}</strong><span>{[personName(h.by ?? ''), when(parseInt(h.hlc.slice(0, 12), 16))].filter(Boolean).join(', ')}</span></span><Link onClick={() => void save(r.e, r.id, { [k]: h.value }, { [k]: f.version })}>Лишити це</Link></div>
           ))}</div></Sec>
         ))}
-        {!list.length && !r.view.deletionConflict && <Btn onClick={() => go(pathOf(r))}>Відкрити запис</Btn>}
+        {theirs.map((c) => (
+          <Sec key={`g${c.k}`} title={nameOf(r, c.k)}><div class="a-box">
+            <div class="a-row"><span class="a-rt"><strong>{valueOf(c.k, r.f[c.k])}</strong><span>Зараз у базі</span></span><Link onClick={() => void dropClash(c)}>Лишити це</Link></div>
+            <div class="a-row"><span class="a-rt"><strong>{valueOf(c.k, c.v)}</strong><span>{personName(c.by)}</span></span><Link onClick={() => void save(r.e, r.id, { [c.k]: c.v }, undefined, c.by).then(() => dropClash(c))}>Лишити це</Link></div>
+          </div></Sec>
+        ))}
+        {!list.length && !theirs.length && !r.view.deletionConflict && <Btn onClick={() => go(pathOf(r))}>Відкрити запис</Btn>}
       </div>
     </>
   );

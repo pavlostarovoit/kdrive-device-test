@@ -1,5 +1,5 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
-import { all, every, find, get, live, type Rec } from './store.ts';
+import { all, canEdit, every, find, get, guest, live, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
   OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
@@ -166,6 +166,9 @@ export function thingState(r: Rec): State | null {
 
 /** Стан виробу не вводять: його визначають протоколи. */
 export function itemState(r: Rec): State {
+  const known = guest()?.states[r.id];
+  // Доки людина сама не змінила протоколу, діє стан, який знає власник: решти протоколів вона не бачить.
+  if (known && !protosOf(r.id).some((p) => canEdit(p.id))) return { text: known.text, tone: known.tone as State['tone'], why: '' };
   if (r.f.archived) return { text: 'В архіві', tone: '', why: 'Виріб в архіві.' };
   if (r.f.draft) return { text: 'Чернетка', tone: '', why: '' };
   const own = protosOf(r.id).filter((p) => !dead(p));

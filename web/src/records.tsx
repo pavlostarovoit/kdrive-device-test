@@ -4,13 +4,14 @@ import { useOrder } from './order.tsx';
 import { ACT } from './icons.ts';
 import type * as preact from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
+import { ShareBox } from './share.tsx';
+import { canEdit, guest, find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
   byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
-import { cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
+import { isKind, cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
@@ -37,7 +38,7 @@ async function copyTpl(r: Rec): Promise<void> {
 
 /** Усі дії із записом: те саме меню в таблиці й на сторінці запису. На самій сторінці немає лише «Переглянути». */
 export function useActions(r: Rec | null, page = false): Actions {
-  const [ask, setAsk] = useState<'' | 'del' | 'edit' | 'back'>('');
+  const [ask, setAsk] = useState<'' | 'del' | 'edit' | 'back' | 'share'>('');
   if (!r) return { menu: [], notice: null, edit: null };
   const proto = r.e === 'proto';
   const state = r.f.state ?? 'draft';
@@ -47,8 +48,11 @@ export function useActions(r: Rec | null, page = false): Actions {
   const review = signed && (state === 'filled' || state === 'checked');
   const name = titleOf(r);
   const live1 = !r.deleted && !r.f.archived;
+  // Людина з доступом до окремих записів править лише дозволені; створювати, видаляти й архівувати може власник бази.
+  const own = !guest();
+  const may = canEdit(r.id);
   const next = signed ? all('proto').find((x) => x.f.prev === r.id && x.f.draft) : undefined;
-  const edit = !live1 || locked ? null : () => {
+  const edit = !live1 || locked || !may || (!own && signed && state === 'approved') ? null : () => {
     if (next) return go(pathOf(next, '/edit'));
     if (signed) return setAsk('edit');
     if (proto && r.f.body) startAt(r.id);
@@ -58,18 +62,19 @@ export function useActions(r: Rec | null, page = false): Actions {
   if (r.deleted) menu.push({ name: 'Відновити', go: () => void restore(r) });
   else {
     if (!page && proto && r.f.body) menu.push({ name: 'Переглянути', go: () => go(pathOf(r)) });
-    if (live1 && review) menu.push({ name: SIGN[state], go: () => void signNext(r) });
+    if (live1 && review && may) menu.push({ name: SIGN[state], go: () => void signNext(r) });
     if (edit) menu.push({ name: 'Редагувати', go: edit });
-    if (live1 && review) menu.push({ name: 'Повернути на доопрацювання', go: () => setAsk('back') });
-    if (r.e === 'tpl') menu.push({ name: 'Створити копію', go: () => void copyTpl(r) });
+    if (live1 && review && may) menu.push({ name: 'Повернути на доопрацювання', go: () => setAsk('back') });
+    if (own && live1 && (proto || isKind(r.e)) && (proto || !r.f.draft)) menu.push({ name: 'Надати доступ', go: () => setAsk('share') });
+    if (own && r.e === 'tpl') menu.push({ name: 'Створити копію', go: () => void copyTpl(r) });
     if (hasPage(r)) menu.push({ name: 'Скопіювати посилання', go: () => copyLink(r) });
-    if (r.f.archived) menu.push({ name: 'Повернути з архіву', go: () => void save(r.e, r.id, { archived: false }) });
+    if (!own) { /* решта дій лише у власника */ } else if (r.f.archived) menu.push({ name: 'Повернути з архіву', go: () => void save(r.e, r.id, { archived: false }) });
     else if (!r.f.draft && !isStd(r.id)) menu.push({ name: 'Архівувати', go: () => void save(r.e, r.id, { archived: true }) });
-    if (!(signed && state === 'cancelled') && !isStd(r.id)) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk('del'), del: true });
+    if (own && !(signed && state === 'cancelled') && !isStd(r.id)) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk('del'), del: true });
   }
   const used = r.e === 'item' ? protosOf(r.id).length : isThing(r.e) ? usedIn(r.id).length : 0;
   const no = () => setAsk('');
-  const notice = ask === 'del' ? (
+  const notice = ask === 'share' ? <ShareBox r={r} onClose={no} /> : ask === 'del' ? (
     <Ask
       text={signed ? `Скасувати протокол ${name}? Підписаний протокол не видаляють: він лишиться в списку зі станом «Скасовано» й причиною.` : `${r.f.draft ? 'Видалити чернетку' : 'Видалити'} ${name}? ${used ? `Запис використано в інших: ${used}. Вони лишаться. ` : ''}Відновити можна через фільтр «Видалені».`}
       yes={signed ? 'Скасувати протокол' : 'Видалити'} no="Не змінювати" why={signed ? 'Причина скасування' : undefined}
@@ -254,7 +259,7 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   return (
     <>
       <div class={inner ? 'x-inner' : 'a-hd'}>
-        <div class="a-tt">{inner ? <h2>{def.title}</h2> : <h1>{def.title}</h1>}<div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}<Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn></div></div>
+        <div class="a-tt">{inner ? <h2>{def.title}</h2> : <h1>{def.title}</h1>}<div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div></div>
         <div class="a-flt">
           <input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
           {def.drops?.filter((d) => d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
@@ -283,7 +288,10 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
 const FIELD: Record<string, string> = { num: 'Номер', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', date: 'Дата', author: 'Розробив(-ла)', files: 'Файли', urls: 'Зовнішні посилання', photos: 'Фото', name: 'Назва', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', sort: 'Вид', serial: 'Заводський №', url: 'Посилання', fields: 'Поля', tpl: 'Шаблон', kind: 'Тип робіт', state: 'Стан', archived: 'Архів', body: 'Кроки й поля', item: 'Виріб' };
 export function History({ r, v }: { r: Rec; v: number }) {
   const [rows, set] = useState<[string, string][]>([]);
+  // У людини з доступом до окремих записів історії немає: вона отримує лише поточні значення.
+  const off = !!guest();
   useEffect(() => {
+    if (off) return;
     void history(r).then((h) => {
       const out: [string, string][] = [];
       for (const c of h) {
@@ -302,6 +310,7 @@ export function History({ r, v }: { r: Rec; v: number }) {
       set(out);
     });
   }, [r.id, v]);
+  if (off) return null;
   return <Sec title="Історія"><div class="a-box">{rows.slice(0, 30).map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b}</strong></div>)}{!rows.length && <Empty>Змін ще немає</Empty>}</div></Sec>;
 }
 
@@ -361,7 +370,7 @@ export function ItemPage({ id }: { id: string }) {
           <Sec title="Дані"><Kv rows={[['Тип', typeName(f.type)], ...ownFields(f).map((x) => [x.n, ownShow(f, x)] as [string, string]), ...(f.drawing || f.rev ? [['Креслення', f.drawing], ['Ревізія', f.rev]] as [string, string][] : []), ['Шаблон', find(f.tpl ?? '')?.f.name ?? 'Ще не отримано'], ['Створено', f.at && day(f.at)]]} /></Sec>
         </div>
         <div class="a-g">
-          <Sec title="Протоколи" action={a.edit && !f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}>
+          <Sec title="Протоколи" action={a.edit && !guest() && !f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}>
             <div class="a-box">{own.map((p) => <RecRow key={p.id} r={p} onClick={() => go(pathOf(p, p.f.draft && !p.f.back ? '/edit' : ''))} />)}{!own.length && <Empty>Протоколів ще немає</Empty>}</div>
           </Sec>
           <LinkBox tree="item" f={f} id={id} set={() => {}} fixed />
@@ -440,7 +449,7 @@ export function ItemForm({ id, query }: { id: string; query: URLSearchParams }) 
             <div class="a-box a-pad">
               <div class="n-f"><span>Тип виробу</span>
                 <Chips clear label="Тип виробу" value={f.type ?? ''} opts={typeOpts()} onPick={pickType} />
-                {newType === null ? <Link onClick={() => setNewType('')}>+ Новий тип</Link> : (
+                {guest() ? null : newType === null ? <Link onClick={() => setNewType('')}>+ Новий тип</Link> : (
                   <div class="a-cs"><input class="a-find" type="text" aria-label="Назва нового типу" placeholder="Назва нового типу" value={newType} onInput={(e) => setNewType(e.currentTarget.value)} />
                     {typeGroups().length > 0 && <Select label="Група нового типу" value={group} opts={[{ v: '', name: 'Без групи' }, ...typeGroups().map((v) => ({ v, name: v }))]} onPick={setGroup} />}
                     <Btn second off={!newType.trim()} onClick={() => { const t = crypto.randomUUID(); void addType(newType.trim(), t, group).then(() => pickType(t)); setNewType(null); }}>Додати тип</Btn></div>
@@ -491,6 +500,7 @@ export const addWork = (name: string, id = crypto.randomUUID()): Promise<void> =
 /** Новий тип робіт просто у формі: у новій базі довідник порожній. */
 export function NewWork({ onAdd }: { onAdd: (id: string) => void }) {
   const [name, set] = useState<string | null>(null);
+  if (guest()) return null;
   if (name === null) return <Link onClick={() => set('')}>+ Новий тип робіт</Link>;
   return (
     <div class="a-cs"><input class="a-find" type="text" aria-label="Назва нового типу робіт" placeholder="Назва нового типу робіт" value={name} onInput={(e) => set(e.currentTarget.value)} />
@@ -541,7 +551,7 @@ export function ThingPage({ e, id }: { e: Thing; id: string }) {
           {r.f.url && <Sec title={THING[e].url}><div class="a-box a-pad">{URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>{r.f.url}</p>}</div></Sec>}
         </div>
         <div class="a-g">
-          <Sec title="Протоколи" action={a.edit && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
+          <Sec title="Протоколи" action={a.edit && !guest() && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
           {e !== 'draw' && <LinkBox tree={e === 'tool' ? 'tool' : undefined} kinds={TIES[e]} f={r.f} id={id} set={() => {}} fixed />}
           <Sec title={e === 'draw' ? 'До чого прив\'язано' : 'Вироби й шаблони'}><div class="a-box">{other.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!other.length && <Empty>Ще не прив'язано</Empty>}</div></Sec>
           <History r={r} v={v} />

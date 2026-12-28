@@ -1,12 +1,14 @@
 /** Передавання бази файлом: зберегти, перевірити збережене, додати файл з іншого пристрою. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoreError } from '../../core/src/index.ts';
-import { getLocal, loadFile, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
+import { getLocal, guest, loadFile, theKeys, theVault, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
 import { plural, when } from './domain.ts';
 import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
 import { Btn, Empty, Link, Sec } from './ui.tsx';
 import { takeFiles, useIncoming } from './incoming.ts';
 import { useUnlocked } from './lock.ts';
+import { isShared, makeBackFile, takeBackFile, takeGuestFile, unsent, wasSent } from './guest.ts';
+import { readBackup } from '../../core/src/index.ts';
 
 export const readFile = async (f: File): Promise<Bytes> => new Uint8Array(await f.arrayBuffer());
 export function explain(e: unknown): string {
@@ -14,7 +16,7 @@ export function explain(e: unknown): string {
   const text: Record<string, string> = {
     'not-container': 'Це не файл бази. Потрібен файл із закінченням .prtb або .prtb.txt.', damaged: 'Файл пошкоджено або завантажено не повністю. Збережіть його ще раз.',
     'wrong-vault': 'Це файл іншої бази. Об\'єднати можна лише копії однієї бази.', 'wrong-secret': 'Пароль не підходить.', 'bad-recovery-key': 'У ключі відновлення є друкарська помилка.',
-    'unsupported-version': 'Файл створено новішою версією застосунку. Оновіть застосунок.', invalid: 'Вміст файлу не відповідає формату.',
+    conflict: 'Цей файл старіший за той, що вже додано. Попросіть новий.', 'unsupported-version': 'Файл створено новішою версією застосунку. Оновіть застосунок.', invalid: 'Вміст файлу не відповідає формату.',
   };
   return text[code] ?? 'Не вдалося прочитати файл.';
 }
@@ -31,6 +33,53 @@ const phone = () => matchMedia('(pointer: coarse)').matches;
  */
 const forShare = (f: File): File => (/Chrome\//.test(navigator.userAgent) ? new File([f], `${f.name}.txt`, { type: 'text/plain' }) : f);
 const canShare = (f: File): boolean => !!navigator.canShare?.({ files: [forShare(f)] });
+
+/** Готовий файл: на комп'ютері завантажується одразу, на телефоні його можна передати через «Поділитися». */
+export function SaveFile({ label, make, onSaved, primary }: { label: string; make: () => Promise<{ bytes: Bytes; name: string }>; onSaved: () => Promise<unknown>; primary?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState<File | null>(null);
+  const [msg, say] = useState('');
+  const download = async (f: File) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(f);
+    a.download = f.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    setReady(null);
+    await onSaved();
+    say(`Файл ${f.name} передано браузеру для завантаження.`);
+  };
+  const share = async (f: File) => {
+    try {
+      await navigator.share({ files: [forShare(f)] });
+      setReady(null);
+      await onSaved();
+      say('Файл передано.');
+    } catch (e) {
+      say(e instanceof Error && e.name === 'AbortError' ? 'Меню закрито, файл не передано.' : 'Браузер не відкрив меню «Поділитися». Натисніть «Завантажити».');
+    }
+  };
+  const start = async () => {
+    setBusy(true);
+    say('');
+    try {
+      const { bytes, name } = await make();
+      const f = new File([bytes], name, { type: 'application/octet-stream' });
+      if (phone() && canShare(f)) setReady(f);
+      else await download(f);
+    } catch {
+      say('Не вдалося створити файл. Повторіть.');
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div class="a-cs">{ready ? <><Btn onClick={() => void share(ready)}>Поділитися файлом</Btn><Btn second onClick={() => void download(ready)}>Завантажити</Btn></>
+        : <Btn second={!primary} off={busy} onClick={() => void start()}>{busy ? 'Готую файл…' : label}</Btn>}</div>
+      {msg && <p role="status">{msg}</p>}
+    </>
+  );
+}
 
 export function FileOut({ primary }: { primary?: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -106,10 +155,22 @@ export function FileIn() {
     if (!files.length) return;
     let [added, photos, dup] = [0, 0, 0];
     const errors: string[] = [];
+    const notes: string[] = [];
     say('Читаю файл…');
     for (const f of files) {
       try {
-        for (const r of await loadFile(await readFile(f))) {
+        const bytes = await readFile(f);
+        if (isShared(bytes)) {
+          if (guest()) {
+            if (readBackup(bytes).vault.vaultId !== theVault().vaultId) throw new CoreError('wrong-vault', '');
+            notes.push(`Дані оновлено. Доступних записів: ${await takeGuestFile(theKeys(), bytes)}.`);
+          } else {
+            const x = await takeBackFile(bytes);
+            notes.push([`${x.who}: ${x.added ? `додано ${plural(x.added, 'зміну', 'зміни', 'змін')}` : 'нових змін немає'}.`, x.clash > 0 && `Суперечать вашим: ${x.clash}. Виберіть значення у вкладці «Потребує дії».`, x.refused > 0 && `Не прийнято, бо доступу до редагування немає або протокол уже затверджено: ${x.refused}.`].filter(Boolean).join(' '));
+          }
+          continue;
+        }
+        for (const r of await loadFile(bytes)) {
           if (!r.ok) errors.push(explain(new CoreError(r.code, '')));
           else {
             added += r.added;
@@ -123,7 +184,7 @@ export function FileIn() {
       }
     }
     setBad(errors.length > 0);
-    say([...new Set(errors), added || photos ? `Додано ${plural(added, 'зміну', 'зміни', 'змін')}${photos ? ` і ${photos} фото` : ''}.` : dup ? 'Нових змін у файлі немає.' : ''].filter(Boolean).join(' '));
+    say([...new Set(errors), ...notes, added || photos ? `Додано ${plural(added, 'зміну', 'зміни', 'змін')}${photos ? ` і ${photos} фото` : ''}.` : dup ? 'Нових змін у файлі немає.' : ''].filter(Boolean).join(' '));
   };
   // Файл, з яким систему попросили відкрити LIMS, додається сам, але не під екраном PIN-коду.
   const n = useIncoming();
@@ -140,7 +201,26 @@ export function FileIn() {
   );
 }
 
-export function Exchange() {
+/** Обмін для людини, якій надали окремі записи: її правки й нові дані від власника. */
+function GuestExchange() {
+  useStore();
+  const g = guest()!;
+  const n = new Set(unsent().map((c) => c.id)).size;
+  return (
+    <>
+      <Sec title="Мої зміни"><div class="a-box a-pad">
+        <div class="a-rt"><strong>{n ? `${plural(n, 'запис', 'записи', 'записів')} не передано` : 'Непереданих змін немає'}</strong></div>
+        <SaveFile primary label="Зберегти зміни у файл" make={async () => { const x = await makeBackFile(theKeys()); last.sent = x.sent; return x; }} onSaved={() => wasSent(last.sent)} />
+        <p>Передайте файл тому, хто надав вам доступ. У файлі лише ваші зміни, його зашифровано.</p>
+      </div></Sec>
+      <Sec title="Оновлення даних"><div class="a-box a-pad"><FileIn /><p>Дані від {when(g.at)}. Новий файл замінює їх. Ваші непередані зміни залишаться, якщо редагування цих записів досі дозволено.</p></div></Sec>
+    </>
+  );
+}
+const last: { sent: Record<string, string> } = { sent: {} };
+
+export const Exchange = () => (guest() ? <GuestExchange /> : <FullExchange />);
+function FullExchange() {
   const v = useStore();
   const s = syncState();
   const [list, set] = useState<Awaited<ReturnType<typeof peers>>>([]);

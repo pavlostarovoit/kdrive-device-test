@@ -5,7 +5,7 @@ import './sheet.css';
 import './extra.css';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import { find, get, getLocal, isOpen, me, openStore, setLocal, useStore } from './store.ts';
+import { canEdit, every, find, get, getLocal, guest, isOpen, me, openStore, setLocal, useStore } from './store.ts';
 import { protoName, titleOf } from './domain.ts';
 import { hasPin, lockAfter } from './pin.ts';
 import { drop, listen, reload as resetRuns, ringing } from './clock.ts';
@@ -81,7 +81,10 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     void (box.sum ? n.setAppBadge?.(box.sum) : n.clearAppBadge?.())?.catch(() => {});
   }, [box.sum]);
 
-  const { page, id, act, query } = r;
+  const { page, id, query } = r;
+  // Без права редагувати замість форми відкривається сам запис.
+  const act = canEdit(id) ? r.act : '';
+  const shown = (k: string) => !guest() || (k === 'today' ? true : k !== 'cmp' && every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'settings' : page === 'conflict' ? 'today' : page;
   const badge = box.sum > 0 && <span class="a-n" data-t={box.tone} aria-label={`Потребує уваги: ${box.sum}`}>{box.sum > 99 ? '99+' : box.sum}</span>;
   const nav = (k: string) => <button type="button" key={k} title={NAV[k][0]} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
@@ -104,9 +107,9 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
         <nav class="a-side" aria-label="Розділи">
           <div class="a-lg"><button type="button" class="a-home" title="Сьогодні" aria-label="LIMS, на сторінку «Сьогодні»" onClick={() => go('/today')}><Logo /><strong>LIMS</strong></button>
             <label class="a-tg" title="Згорнути або розгорнути меню"><input type="checkbox" aria-label="Згорнути меню" checked={getLocal('fold', false)} onChange={(e) => void setLocal('fold', e.currentTarget.checked)} /><Icon d={ICONS.fold} /></label></div>
-          {nav('today')}<hr class="a-hr a-h2" />{nav('items')}
-          <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools', 'draws'].map(nav)}</div>
-          <hr class="a-hr a-h2" />{nav('cmp')}<hr class="a-hr" />
+          {nav('today')}<hr class="a-hr a-h2" />{shown('items') && nav('items')}
+          <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools', 'draws'].filter(shown).map(nav)}</div>
+          {shown('cmp') && <><hr class="a-hr a-h2" />{nav('cmp')}</>}<hr class="a-hr" />
           {hasPin() && <><button type="button" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /><span>Заблокувати</span></button><hr class="a-hr a-h2" /></>}
           <button type="button" class="a-me" title={`${name}, налаштування`} aria-current={section === 'settings' ? 'page' : undefined} onClick={() => go('/settings')}><Avatar p={me()} /><span class="a-who">{name}<small>Налаштування</small></span></button>
           <Clock />
@@ -123,7 +126,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     </div>
       {!wide && (
         <nav class="a-tabs" aria-label="Розділи">
-          {['today', 'items', 'protos'].map(nav)}
+          {['today', 'items', 'protos'].filter(shown).map(nav)}
           <button type="button" aria-current={['more', 'draws', 'lots', 'tools', 'cmp', 'settings'].includes(section) ? 'page' : undefined} onClick={() => go('/more')}><Icon d={ICONS.more} /><span>Ще</span></button>
         </nav>
       )}
@@ -135,8 +138,8 @@ const MoreRow = ({ icon, name, onClick }: { icon: string; name: string; onClick:
 const More = ({ onLock }: { onLock: () => void }) => (
   <>
     <div class="a-hd"><div class="a-tt"><h1>Ще</h1></div></div>
-    <div class="a-box">{['lots', 'tools', 'draws'].map((k) => <MoreRow key={k} icon={NAV[k][1]} name={NAV[k][0]} onClick={() => go(`/${k}`)} />)}</div>
-    <div class="a-box"><MoreRow icon={NAV.cmp[1]} name={NAV.cmp[0]} onClick={() => go('/cmp')} /></div>
+    <div class="a-box" hidden={!!guest() && !['lots', 'tools', 'draws'].some((k) => every(LISTS[k].e).length)}>{['lots', 'tools', 'draws'].filter((k) => !guest() || every(LISTS[k].e).length > 0).map((k) => <MoreRow key={k} icon={NAV[k][1]} name={NAV[k][0]} onClick={() => go(`/${k}`)} />)}</div>
+    {!guest() && <div class="a-box"><MoreRow icon={NAV.cmp[1]} name={NAV.cmp[0]} onClick={() => go('/cmp')} /></div>}
     <div class="a-box"><button type="button" class="a-row x-mr" onClick={() => go('/settings')}><Avatar p={me()} /><span class="a-rt"><strong>{me()?.f.name ?? 'Людину не вибрано'}</strong><span>Налаштування</span></span></button></div>
     {hasPin() && <div class="a-box"><MoreRow icon={ICONS.lock} name="Заблокувати" onClick={onLock} /></div>}
     <Clock />
@@ -207,7 +210,7 @@ function App() {
   if (state === 'start') return <div class="a"><Start onDone={enter} /></div>;
   if (state === 'locked') return <><div class="a"><Locked onDone={enter} /></div><Alarm locked /></>;
   // Бази, створені до появи ID, зберігали ім'я: його замінює сама людина.
-  if (needsCode() && !locked) return <div class="a"><AskCode /></div>;
+  if (needsCode() && !guest() && !locked) return <div class="a"><AskCode /></div>;
   return (
     <>
       <Unlocked.Provider value={!locked}><div hidden={locked}><Shell onLock={() => setLocked(true)} onExit={enter} /></div></Unlocked.Provider>

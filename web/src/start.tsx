@@ -1,13 +1,15 @@
 /** Перший запуск: нова база або база з файлу; екран входу після «Вийти». */
 import { takeFiles, useIncoming } from './incoming.ts';
+import { markSeen } from './news.tsx';
 import { Erase } from './erase.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
-import { getLocal, live, loadFile, me, openStore, setLocal, setVault, theVault } from './store.ts';
+import { getLocal, guest, live, loadFile, me, openStore, setLocal, setVault, theVault } from './store.ts';
 import { byOrder } from './domain.ts';
 import { checkPin, hasPin, pinLength, pinWait, resetTries } from './pin.ts';
 import { explain, readFile } from './exchange.tsx';
+import { checkGuestFile, isShared, takeGuestFile } from './guest.ts';
 import { Btn, Chips, Link, Text } from './ui.tsx';
 import { addPerson, badCode, CodeField, EditCode } from './person.tsx';
 
@@ -34,7 +36,7 @@ export function Start({ onDone }: { onDone: () => void }) {
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, say] = useState('');
-  const [file, setFile] = useState<{ name: string; bytes: Bytes; vault: VaultFile } | null>(null);
+  const [file, setFile] = useState<{ name: string; bytes: Bytes; vault: VaultFile; shared: boolean } | null>(null);
   const [rec, setRec] = useState(false);
 
   const create = async () => {
@@ -57,7 +59,7 @@ export function Start({ onDone }: { onDone: () => void }) {
     if (!f) return;
     try {
       const bytes = await readFile(f);
-      setFile({ name: f.name, bytes, vault: readBackup(bytes).vault });
+      setFile({ name: f.name, bytes, vault: readBackup(bytes).vault, shared: isShared(bytes) });
       say('');
     } catch (e) {
       setFile(null);
@@ -76,6 +78,14 @@ export function Start({ onDone }: { onDone: () => void }) {
     say('');
     try {
       const keys = await unlockVault(file!.vault, rec ? { recoveryKey: p1 } : { password: p1 });
+      if (file!.shared) {
+        await checkGuestFile(keys, file!.bytes);
+        await openStore(keys);
+        await takeGuestFile(keys, file!.bytes);
+        await markSeen();
+        keep();
+        return onDone();
+      }
       await openStore(keys);
       await setVault(file!.vault);
       const bad = (await loadFile(file!.bytes)).find((r) => !r.ok);
@@ -101,7 +111,7 @@ export function Start({ onDone }: { onDone: () => void }) {
     );
   }
   if (mode === 'who') {
-    const people = live('person').sort(byOrder);
+    const people = live('person').filter((p) => !p.f.guest).sort(byOrder);
     return (
       <Page title="Хто працює на цьому пристрої">
         <p>Від цього імені буде підписано протоколи.</p>
@@ -135,8 +145,8 @@ export function Start({ onDone }: { onDone: () => void }) {
           <p>Виберіть файл .prtb, збережений на іншому пристрої.</p>
           <label class="a-b a-b2 a-file"><input type="file" data-role="open" onChange={(e) => void choose(e.currentTarget.files?.[0])} />{file ? 'Вибрати інший файл' : 'Вибрати файл'}</label>
           {file && <p>{file.name}</p>}
-          {file && <Text name={rec ? 'Ключ відновлення' : 'Пароль бази'} type={rec ? 'text' : 'password'} auto={rec ? 'off' : 'current-password'} value={p1} onInput={set1} />}
-          {file && <Link onClick={() => { setRec(!rec); set1(''); }}>{rec ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
+          {file && <Text name={rec ? 'Ключ відновлення' : file.shared ? 'Ваш пароль' : 'Пароль бази'} type={rec ? 'text' : 'password'} auto={rec ? 'off' : 'current-password'} value={p1} onInput={set1} />}
+          {file && !file.shared && <Link onClick={() => { setRec(!rec); set1(''); }}>{rec ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
           <div class="a-cs"><button type="submit" class="a-b" disabled={!file || !p1 || busy}>{busy ? 'Відкриваю…' : 'Відкрити'}</button><Btn second onClick={() => { setMode(''); say(''); }}>Назад</Btn></div>
           {msg && <p role="status" class="n-e">{msg}</p>}
         </form>
@@ -208,11 +218,11 @@ export function Locked({ onDone }: { onDone: () => void }) {
       <h1>LIMS</h1>
       {mode === 'pin'
         ? <label class="n-f x-pin"><span>PIN-код</span><input type="password" inputMode="numeric" autocomplete="off" disabled={busy || wait > 0} value={p} onInput={(e) => { type(e.currentTarget.value); }} /></label>
-        : <Text name={mode === 'key' ? 'Ключ відновлення' : 'Пароль бази'} type={mode === 'key' ? 'text' : 'password'} auto="current-password" value={p} onInput={type} />}
+        : <Text name={mode === 'key' ? 'Ключ відновлення' : guest() ? 'Ваш пароль' : 'Пароль бази'} type={mode === 'key' ? 'text' : 'password'} auto="current-password" value={p} onInput={type} />}
       {(wait > 0 && mode === 'pin' || msg) && <p role="status" class="n-e">{wait > 0 && mode === 'pin' ? `Забагато спроб. Повторіть через ${wait} с або введіть пароль бази.` : msg}</p>}
       <button type="submit" class="a-b" disabled={off}>{busy ? 'Перевіряю…' : 'Увійти'}</button>
-      {mode === 'pin' ? <Link onClick={() => pick('password')}>Увійти паролем бази</Link>
-        : <Link onClick={() => pick(mode === 'key' ? 'password' : 'key')}>{mode === 'key' ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
+      {mode === 'pin' ? <Link onClick={() => pick('password')}>{guest() ? 'Увійти паролем' : 'Увійти паролем бази'}</Link>
+        : !guest() && <Link onClick={() => pick(mode === 'key' ? 'password' : 'key')}>{mode === 'key' ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
       {mode !== 'pin' && canPin && <Link onClick={() => pick('pin')}>Увести PIN-код</Link>}
       <Erase link />
     </form></div>

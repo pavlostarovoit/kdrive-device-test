@@ -1,7 +1,7 @@
 import { sha256, toHex, type Bytes } from './bytes.ts';
 import { canonical, type Json } from './canonical.ts';
 import { assertTarget, chainNext, chainStart, DELETED, encodeChange, parseChange, type Change, type Seen } from './change.ts';
-import { openDb, transact, type BlobRow, type Db, type PeerRow, type Self, type WriteTx } from './db.ts';
+import { openDb, STORES, transact, type BlobRow, type Db, type PeerRow, type Self, type WriteTx } from './db.ts';
 import { CoreError } from './errors.ts';
 import { HLC_ZERO, hlcNext, hlcTime } from './hlc.ts';
 import { byAge, inConflict, mergeChange, seenOf, viewField, winner, type FieldView } from './merge.ts';
@@ -27,6 +27,22 @@ export interface WriteOptions {
 const covers = (deletion: Change, edit: Change): boolean =>
   edit.device === deletion.device ? edit.seq < deletion.seq : (deletion.context?.[edit.device] ?? 0) >= edit.seq;
 
+const freshSelf = (keys: VaultKeys, device: string): Self => ({
+  device,
+  keys,
+  seq: 0,
+  head: chainStart(keys.vaultId, device),
+  clock: HLC_ZERO,
+  packetNumber: 0,
+  packetHash: null,
+  voids: [],
+  journaledTo: 0,
+  snapshotNumber: 0,
+  snapshotAt: 0,
+  revision: 1,
+  snapshotRevision: 0,
+});
+
 /** Локальна копія бази на одному пристрої. Працює і на сторінці, і в service worker. */
 export class Replica {
   private constructor(
@@ -49,22 +65,7 @@ export class Replica {
         const store = tx.objectStore('self');
         const existing = await store.get('self');
         if (existing || !keys) return existing;
-        const device = crypto.randomUUID();
-        const fresh: Self = {
-          device,
-          keys,
-          seq: 0,
-          head: chainStart(keys.vaultId, device),
-          clock: HLC_ZERO,
-          packetNumber: 0,
-          packetHash: null,
-          voids: [],
-          journaledTo: 0,
-          snapshotNumber: 0,
-          snapshotAt: 0,
-          revision: 1,
-          snapshotRevision: 0,
-        };
+        const fresh = freshSelf(keys, crypto.randomUUID());
         await store.put(fresh, 'self');
         return fresh;
       });
@@ -78,6 +79,20 @@ export class Replica {
       db.close();
       throw error;
     }
+  }
+
+  /**
+   * Стирає всі записи, історію й вкладення та починає новий журнал від імені нового пристрою.
+   * Одна транзакція: після збою лишається або стара база, або порожня.
+   */
+  async reset(): Promise<Replica> {
+    const device = crypto.randomUUID();
+    await transact(this.db, async (tx) => {
+      const self = (await tx.objectStore('self').get('self'))!;
+      for (const name of STORES) await tx.objectStore(name).clear();
+      await tx.objectStore('self').put(freshSelf(self.keys, device), 'self');
+    });
+    return new Replica(this.db, this.keys, device, this.now);
   }
 
   close(): void {

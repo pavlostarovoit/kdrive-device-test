@@ -1,6 +1,6 @@
 import { Clock } from './clockface.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { all, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
+import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
 import { card, deepParts, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
@@ -250,7 +250,7 @@ export async function signNext(r: Rec): Promise<void> {
   if (r.f.state === 'filled') return save('proto', r.id, { state: 'checked', 'sign.checked': signer() });
   const old = get('proto', r.f.prev ?? '');
   await save('proto', r.id, { state: 'approved', 'sign.approved': signer() });
-  if (old && old.f.state !== 'cancelled') await save('proto', old.id, { state: 'replaced' });
+  if (old && old.f.state !== 'cancelled' && canEdit(old.id)) await save('proto', old.id, { state: 'replaced' });
 }
 /** Заповнений або перевірений протокол знову стає чернеткою. */
 export const reopen = (r: Rec, why: string): Promise<void> => save('proto', r.id, { state: 'draft', draft: true, back: why, parts: null, seen: null, 'sign.filled': null, 'sign.checked': null, 'sign.approved': null });
@@ -388,6 +388,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   const old = get('proto', f.prev ?? '');
   const newer = every('proto').find((x) => x.f.prev === id && !x.deleted);
   const live1 = !r.deleted && !f.archived;
+  const may = canEdit(id);
   const verdicts = f.body ? [['', verdict(f)] as const, ...[...new Set(places.flatMap((p) => p.with ?? [p.part]).filter(Boolean))].map((p) => [p!, verdict(f, p)] as const)].filter(([, d]) => d) : [];
   const step = PATH.findIndex(([k]) => k === state);
   return (
@@ -402,8 +403,8 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
         </>
       }>
         <Chip s={protoState(r)} />
-        {live1 && state === 'draft' && <Btn onClick={() => go(pathOf(r, '/edit'))}>Продовжити заповнення</Btn>}
-        {live1 && SIGN[state] && <Btn onClick={() => void signNext(r)}>{SIGN[state]}</Btn>}
+        {live1 && may && state === 'draft' && <Btn onClick={() => go(pathOf(r, '/edit'))}>Продовжити заповнення</Btn>}
+        {live1 && may && SIGN[state] && <Btn onClick={() => void signNext(r)}>{SIGN[state]}</Btn>}
         {a.edit && (state !== 'draft' || f.body) && <Btn second onClick={a.edit}>Редагувати</Btn>}
         {view === 2 && <Btn second onClick={() => print()}>Друк або PDF</Btn>}
         {!r.deleted && <CopyLink r={r} />}
@@ -417,7 +418,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
             {f.note && <Sec title="Опис"><div class="a-box a-pad"><p class="x-pre">{f.note}</p></div></Sec>}
             {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : SUBJECT[(item?.e ?? 'item') as Subject].whole}</span><strong>{d}</strong></div>)}</div></Sec>}
             {f.draft && f.body && <Sec title="Хід заповнення"><div class="a-box a-pad"><p>{progress(f, missing(f.body as Body, f, places).length)}</p></div></Sec>}
-            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p><Link onClick={() => go('/settings')}>Змінити</Link></div>}</Sec>
+            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && may && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p>{!guest() && <Link onClick={() => go('/settings')}>Змінити</Link>}</div>}</Sec>
             {(old || newer) && <Sec title="Редакції"><div class="a-box">{[old, newer].filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
           </div>
           <div class="a-g">

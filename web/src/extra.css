@@ -225,3 +225,7 @@ body,.a{background:#fff}
 .a .n-f .x-id input{width:88px;flex:none;letter-spacing:.08em}
 .a-av[data-id]{font-size:9px;letter-spacing:-.02em}
 .x-idf{display:grid;gap:12px}
+.x-lvl{display:flex;align-items:center;justify-content:flex-end;gap:8px 16px;flex-wrap:wrap}
+.x-share{display:flex;flex-direction:column;gap:12px}.x-share h3{margin:0;font-size:14px;line-height:20px}.x-share .a-row{padding-left:0;padding-right:0}
+.x-share>.a-lk{align-self:flex-start}
+.a .a-tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}

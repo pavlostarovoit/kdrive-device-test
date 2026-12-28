@@ -3,7 +3,7 @@ import { ACT } from './icons.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { addFile, addPhoto, CanvasBlocked, MAX_FILE, blobUrl, find, get, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
+import { addFile, addPhoto, CanvasBlocked, MAX_FILE, blobUrl, find, get, guest, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
 import { card, linkedFrom, links, deepParts, parentsOf, partsOf, protosOf, protosWith, titleOf, typeName, matches, THING, usesOf, type Card, type State } from './domain.ts';
 import { THINGS, type Attached, type Entity, type Fields, type Photo, type Thing } from './model.ts';
 
@@ -49,7 +49,7 @@ export const ICONS = {
 /** Вид запису має ту саму іконку, що й розділ у меню. */
 export const REC_ICON: Record<Thing | 'item', string> = { item: ICONS.items, lot: ICONS.lots, tool: ICONS.tools, draw: ICONS.draws };
 const MENU_ICON: Record<string, string> = {
-  'Створити копію': ACT.copy, 'Відновити': ACT.back, 'Повернути з архіву': ACT.back, 'Архівувати': ACT.archive, 'Видалити': ACT.del, 'Переглянути': ICONS.protos, 'Скопіювати посилання': ACT.link, 'Повернути на доопрацювання': ACT.back, 'Позначити перевіреним': ACT.ok, 'Затвердити': ACT.ok, 'Скасувати протокол': ACT.cancel, 'Закрити': ACT.close,
+  'Створити копію': ACT.copy, 'Надати доступ': ACT.share, 'Змінити пароль': ICONS.lock, 'Відновити': ACT.back, 'Повернути з архіву': ACT.back, 'Архівувати': ACT.archive, 'Видалити': ACT.del, 'Переглянути': ICONS.protos, 'Скопіювати посилання': ACT.link, 'Повернути на доопрацювання': ACT.back, 'Позначити перевіреним': ACT.ok, 'Затвердити': ACT.ok, 'Скасувати протокол': ACT.cancel, 'Закрити': ACT.close,
 };
 export const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
@@ -235,14 +235,14 @@ export function LinkBox({ f, set, id: self = '', fixed, note, canNew, items, tre
           <div class="a-pad x-line">
             {!only && <Chips label="Що прив'язати" opts={kinds.map((v) => ({ v, name: THING[v].one, icon: REC_ICON[v] }))} value={kind} onPick={(v) => setKind(v as Thing)} />}
             <Picker key={kind} label="Знайдені записи" from={live(kind).filter((r) => !f[`link.${r.id}`] && r.id !== f.item && r.id !== self && !far.includes(r) && !parts.some((p) => p.item === r.id) && (!want || kind !== tree || r.f.type === want) && (!slot || !stuck(r)))} onPick={add} empty={kind === 'item' ? 'Виробів для вибору немає.' : THING[kind].none} />
-            {canNew && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>+ {THING[kind].add}</Link>}
+            {canNew && !guest() && kind !== 'item' && <Link onClick={() => go(newPath(kind))}>+ {THING[kind].add}</Link>}
           </div>
         )}
         {fixed && parts.length > 0 && <h3 class="x-gh">Входить у {name}</h3>}
         {parts.map((p) => {
           const r = p.item ? find(p.item) : null;
           const k = `part.${p.slot}`;
-          if (r) return fixed ? <RecRow key={p.slot} r={r} onClick={() => go(pathOf(r))} extra={tree === 'item' && !protosOf(r.id).length && !protosWith(r.id).length && <span data-bad="bad">Встановлено без протоколу</span>} />
+          if (r) return fixed ? <RecRow key={p.slot} r={r} onClick={() => go(pathOf(r))} extra={!guest() && tree === 'item' && !protosOf(r.id).length && !protosWith(r.id).length && <span data-bad="bad">Встановлено без протоколу</span>} />
             : <Inside key={p.slot} r={r} into={name} on onToggle={() => { set(k, null); set(`link.${r.id}`, tree); }} onDrop={() => set(k, null)} />;
           return <div class="a-row" key={p.slot}><span class="a-rt"><strong>{typeName(p.type) || 'Без типу'}</strong><span>{p.item ? 'Запис ще не отримано з іншого пристрою' : 'Ще не вибрано'}</span></span>{!fixed && <span class="a-act">{!p.item && <Link label={`${typeName(p.type)}: вибрати`} onClick={() => { setKind('item'); setSlot(p.slot); setOpen(true); }}>Вибрати</Link>}<Link onClick={() => set(k, null)}>Прибрати</Link></span>}</div>;
         })}

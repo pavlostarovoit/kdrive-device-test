@@ -2,13 +2,15 @@ import type * as preact from 'preact';
 import { parseShift, setZone, showShift, wall, zone, zoneOffset } from './time.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
-import { addPhoto, CanvasBlocked, codeRule, every, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, type Rec } from './store.ts';
+import { addPhoto, CanvasBlocked, codeRule, every, guest, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, type Rec } from './store.ts';
 import { byOrder, clock, day, typeGroups, types, typeName, works } from './domain.ts';
 import { addPart, CODE_PARTS, countsBy, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
 import { explain } from './exchange.tsx';
 import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Select, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
+import { Access } from './share.tsx';
+import { unsent } from './guest.ts';
 import { addPerson, Avatar, badCode, CodeField, EditCode, isCode } from './person.tsx';
 import { Erase } from './erase.tsx';
 import { News } from './news.tsx';
@@ -56,7 +58,7 @@ function Person({ p }: { p: Rec }) {
   );
 }
 function People() {
-  const list = live('person').sort(byOrder);
+  const list = live('person').filter((p) => !p.f.guest).sort(byOrder);
   const [t, set] = useState('');
   const bad = badCode(t);
   return (
@@ -287,8 +289,8 @@ function Safety() {
   return (
     <>
       <PinCode />
-      <Sec title="Пароль бази"><div class="a-box a-pad"><Text name="Поточний пароль" type="password" auto="current-password" value={a} onInput={setA} /><Text name="Новий пароль" type="password" auto="new-password" value={b} onInput={setB} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів`} />
-        <div class="a-cs"><Btn second off={busy || !a || [...b].length < MIN_PASSWORD_LENGTH} onClick={() => void change()}>{busy ? 'Змінюю…' : 'Змінити пароль'}</Btn></div>{msg && <p role="status">{msg}</p>}</div></Sec>
+      {guest() ? <Sec title="Ваш пароль"><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec> : <Sec title="Пароль бази"><div class="a-box a-pad"><Text name="Поточний пароль" type="password" auto="current-password" value={a} onInput={setA} /><Text name="Новий пароль" type="password" auto="new-password" value={b} onInput={setB} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів`} />
+        <div class="a-cs"><Btn second off={busy || !a || [...b].length < MIN_PASSWORD_LENGTH} onClick={() => void change()}>{busy ? 'Змінюю…' : 'Змінити пароль'}</Btn></div>{msg && <p role="status">{msg}</p>}</div></Sec>}
       <Sec title="Що захищено"><div class="a-box a-pad"><p>Файл бази зашифровано: без пароля чи ключа відновлення його не прочитати.</p><p>На самому пристрої дані захищає його блокування. PIN-код і «Вийти» закривають лише екран застосунку: дані в браузері вони не шифрують.</p>
         <p>{kept ? 'Браузер обіцяє не стирати дані сам.' : 'Браузер може стерти дані, якщо на пристрої закінчиться місце. Регулярно зберігайте базу у файл.'} {used > 0 && `Зайнято ${(used / 1e6).toFixed(1).replace('.', ',')} МБ.`}</p>
         {!kept && <div class="a-cs"><Btn second onClick={() => void navigator.storage?.persist?.().then(setKept)}>Просити браузер не стирати</Btn></div>}</div></Sec>
@@ -298,7 +300,7 @@ function Safety() {
 }
 
 /** Порядок налаштування нової бази: хто працює, що виготовляють, які роботи, за якими шаблонами й номерами. */
-const TABS: [string, string, (p: { wide: boolean }) => preact.JSX.Element][] = [['', 'Люди й документи', General], ['types', 'Типи виробів', Types], ['works', 'Типи робіт', Works],
+const TABS: [string, string, (p: { wide: boolean }) => preact.JSX.Element][] = [['', 'Люди й документи', General], ['access', 'Доступи', Access], ['types', 'Типи виробів', Types], ['works', 'Типи робіт', Works],
   ['tpls', 'Шаблони', ({ wide }) => <List page="tpls" wide={wide} inner />], ['codes', 'Номери', Codes], ['time', 'Дата й час', Time], ['alerts', 'Сповіщення', Alerts], ['safety', 'Захист даних', Safety]];
 
 export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wide: boolean; onLock: () => void; onExit: () => void }) {
@@ -307,8 +309,9 @@ export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wi
   const [act, setAct] = useState('');
   const [open, setOpen] = useState(false);
   const p = me();
-  const { unsaved } = syncState();
-  const [tab, , Body] = TABS.find(([k]) => k === asked) ?? TABS[0];
+  const unsaved = guest() ? unsent().length : syncState().unsaved;
+  const tabs = guest() ? TABS.filter(([k]) => ['time', 'safety'].includes(k)) : TABS;
+  const [tab, , Body] = tabs.find(([k]) => k === asked) ?? tabs[0];
   const bar = useRef<HTMLElement>(null);
   // На телефоні вкладки не вміщаються в ряд: вибрана має бути видима.
   useEffect(() => bar.current?.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [tab]);
@@ -321,12 +324,12 @@ export function Settings({ tab: asked, wide, onLock, onExit }: { tab: string; wi
       <div class="a-hd">
         <div class="a-tt"><h1>Налаштування</h1>
           <div class="a-mn a-pr"><button type="button" class="a-pb" aria-expanded={open} onClick={() => setOpen(!open)}><Avatar p={p} /><span class="a-rt"><strong>{p?.f.name ?? 'Людину не вибрано'}</strong></span><Icon d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" /></button>
-            {open && <div class="a-ml"><button type="button" onClick={() => pick('name')}>Змінити ID</button><button type="button" onClick={() => pick('who')}>Змінити людину</button><button type="button" onClick={() => { setOpen(false); if (hasPin()) onLock(); else go('/settings/safety'); }}>Заблокувати</button><button type="button" onClick={() => pick('out')}>Вийти</button></div>}</div></div>
+            {open && <div class="a-ml">{!guest() && <><button type="button" onClick={() => pick('name')}>Змінити ID</button><button type="button" onClick={() => pick('who')}>Змінити людину</button></>}<button type="button" onClick={() => { setOpen(false); if (hasPin()) onLock(); else go('/settings/safety'); }}>Заблокувати</button><button type="button" onClick={() => pick('out')}>Вийти</button></div>}</div></div>
         {act === 'name' && p && <div class="n-note a-calm"><EditCode p={p} onDone={() => setAct('')} onCancel={() => setAct('')} /></div>}
-        {act === 'who' && <div class="n-note a-calm"><p>Хто працює на цьому пристрої:</p><Chips label="Люди" value={p?.id ?? ''} opts={live('person').sort(byOrder).map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id).then(() => setAct(''))} /><Link onClick={() => setAct('')}>Закрити</Link></div>}
-        {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть базу.</p><div class="a-cs"><Btn onClick={() => go('/today/sync')}>Перейти до обміну</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
+        {act === 'who' && <div class="n-note a-calm"><p>Хто працює на цьому пристрої:</p><Chips label="Люди" value={p?.id ?? ''} opts={live('person').filter((x) => !x.f.guest).sort(byOrder).map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id).then(() => setAct(''))} /><Link onClick={() => setAct('')}>Закрити</Link></div>}
+        {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть {guest() ? 'їх' : 'базу'}.</p><div class="a-cs"><Btn onClick={() => go('/today/sync')}>Перейти до обміну</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
           : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onExit)} />)}
-        <nav class="a-tb x-many" ref={bar} aria-label="Розділи налаштувань">{TABS.map(([k, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => go(`/settings${k && `/${k}`}`)}><span>{n}</span></button>)}</nav>
+        <nav class="a-tb x-many" ref={bar} aria-label="Розділи налаштувань">{tabs.map(([k, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => go(`/settings${k && `/${k}`}`)}><span>{n}</span></button>)}</nav>
       </div>
       <div class={tab === 'tpls' ? 'a-td a-one x-wide' : 'a-td a-one'}><Body key={tab} wide={wide} /></div>
       <p class="x-ver">Версія {__BUILD__} <Link onClick={() => setNews(true)}>Що нового</Link></p>

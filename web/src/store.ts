@@ -43,7 +43,7 @@ let version = 0;
 let sync: SyncState = { unsaved: 0, oldest: null, saved: null, total: 0, received: 0 };
 const local: Record<string, any> = {};
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('protocols');
-if (channel) channel.onmessage = () => void reloadAll();
+if (channel) channel.onmessage = (e) => (e.data === 'again' ? location.reload() : void reloadAll());
 
 const emit = () => {
   version += 1;
@@ -81,6 +81,7 @@ const toRec = (e: Entity, view: EntityView): Rec => {
 
 export const ENTITY_LIST = ENTITIES;
 export const isOpen = (): boolean => !!replica;
+export const theKeys = (): VaultKeys => replica!.keys;
 export const theVault = (): VaultFile => vault!;
 export const device = (): string => replica!.device;
 
@@ -90,6 +91,7 @@ export async function openStore(keys?: VaultKeys): Promise<boolean> {
   if (!replica) return false;
   for (const k of await replica.db.getAllKeys('settings')) local[k] = await replica.db.get('settings', k);
   if (local.vault) vault = parseVault(local.vault);
+  if (local.pend) await rebuild();
   await reloadAll();
   return true;
 }
@@ -100,6 +102,62 @@ export async function reloadAll(): Promise<void> {
   for (const id of Object.values(STD)) if (!data.get('tpl')!.has(id)) data.get('tpl')!.set(id, toRec('tpl', { id, deleted: false, fields: {} } as unknown as EntityView));
   await readSync();
   emit();
+}
+
+// ---- база людини, якій надали доступ до окремих записів
+
+export type Mode = 'view' | 'edit';
+export interface GuestState {
+  person: string;
+  /** Коли власник підготував отриманий файл. */
+  at: number;
+  rights: Record<string, Mode>;
+  /** Стани виробів: їх визначають і протоколи, яких людина не бачить. */
+  states: Record<string, { text: string; tone: string }>;
+  /** Отримані значення записів, які можна редагувати: з ними порівнюються правки. */
+  base: Record<string, Fields>;
+  /** Уже передані правки: «запис поле» і значення. */
+  sent: Record<string, string>;
+}
+/** null — це база власника, у ній доступно все. */
+export const guest = (): GuestState | null => local.guest ?? null;
+export const canEdit = (id: string): boolean => !guest() || guest()!.rights[id] === 'edit';
+
+interface Refill {
+  records: { e: Entity; id: string; f: Fields }[];
+  mine: { e: Entity; id: string; k: string; v: any }[];
+  blobs: Bytes[];
+  next: GuestState;
+}
+/** Замінює всю базу отриманою. Спершу зберігає нову цілком, тому перерване можна закінчити під час наступного запуску. */
+export async function refill(x: Refill): Promise<void> {
+  await inTurn(async () => {
+    await replica!.db.put('settings', x, 'pend');
+    local.pend = x;
+    await rebuild();
+  });
+  for (const u of urls.values()) URL.revokeObjectURL(u);
+  urls.clear();
+  await reloadAll();
+  channel?.postMessage('again');
+}
+async function rebuild(): Promise<void> {
+  const x = local.pend as Refill;
+  replica = await replica!.reset();
+  for (const b of x.blobs) await replica.addBlob(b);
+  for (const r of x.records) await replica.write(r.e, r.id, r.f);
+  for (const c of x.mine) await replica.write(c.e, c.id, { [c.k]: c.v }, { by: x.next.person });
+  const db = replica.db;
+  for (const k of ['read', 'saved']) {
+    delete local[k];
+    await db.delete('settings', k);
+  }
+  for (const [k, v] of [['guest', x.next], ['me', x.next.person]] as const) {
+    local[k] = v;
+    await db.put('settings', v, k);
+  }
+  delete local.pend;
+  await db.delete('settings', 'pend');
 }
 
 // ---- налаштування лише цього пристрою
@@ -151,15 +209,16 @@ type Versions = Record<string, Record<string, number>>;
 export const versions = (r: Rec | null): Versions => Object.fromEntries(Object.entries(r?.view.fields ?? {}).map(([k, x]) => [k, x.version]));
 
 /** `seen` — версії полів, які бачила людина. Без нього запис замінює поточне значення. */
-export function save(e: Entity, id: string, f: Fields, seen?: Versions): Promise<void> {
+export function save(e: Entity, id: string, f: Fields, seen?: Versions, by = me()?.id): Promise<void> {
+  if (!canEdit(id)) return Promise.reject(new Error('no access'));
   return inTurn(async () => {
     const now = versions(get(e, id));
     const basedOn = Object.fromEntries(Object.keys(f).map((k) => [k, (seen ?? now)[k] ?? now[k]]).filter(([, v]) => v));
-    await replica!.write(e, id, f, { basedOn, by: me()?.id });
+    await replica!.write(e, id, f, { basedOn, by });
     await refresh(e, id);
   });
 }
-export const remove = (r: Rec): Promise<void> => inTurn(async () => {
+export const remove = (r: Rec): Promise<void> => guest() ? Promise.reject(new Error('no access')) : inTurn(async () => {
   await replica!.remove(r.e, r.id, { by: me()?.id });
   await refresh(r.e, r.id);
 });
@@ -171,6 +230,10 @@ export const history = (r: Rec) => replica!.history(r.e, r.id);
 export const conflicts = () => replica!.conflicts();
 
 // ---- фото
+
+export const rawBlob = (name: string): Promise<Bytes | null> => replica!.getBlob(name);
+export const allBlobs = () => replica!.db.getAll('blobs');
+export const attach = async (bytes: Bytes): Promise<string> => (await replica!.addBlob(bytes)).name;
 
 const urls = new Map<string, string>();
 export const getBlob = async (name: string): Promise<Blob | null> => {
