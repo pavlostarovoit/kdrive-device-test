@@ -172,6 +172,15 @@ export async function setVault(v: VaultFile): Promise<void> {
   vault = v;
   await setLocal('vault', new TextDecoder().decode(serializeVault(v)));
 }
+/** Приймає новий ключ бази. Інші вкладки перезавантажуються: вони ще шифрували б старим. */
+export async function adopt(keys: VaultKeys, v: VaultFile): Promise<void> {
+  const text = new TextDecoder().decode(serializeVault(v));
+  await inTurn(() => replica!.rekey(keys, 'vault', text));
+  vault = v;
+  local.vault = text;
+  emit();
+  channel?.postMessage('again');
+}
 export const me = (): Rec | null => get('person', getLocal('me', ''));
 
 // ---- читання й запис

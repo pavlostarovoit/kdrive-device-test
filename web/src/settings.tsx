@@ -1,7 +1,7 @@
 import type * as preact from 'preact';
 import { parseShift, setZone, showShift, wall, zone, zoneOffset } from './time.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { changePassword, MIN_PASSWORD_LENGTH, unlockVault } from '../../core/src/index.ts';
+import { changePassword, MIN_PASSWORD_LENGTH, unlockVault, type KeyFile } from '../../core/src/index.ts';
 import { addPhoto, CanvasBlocked, codeRule, every, guest, live, me, org, save, setLocal, setVault, syncState, theVault, useStore, type Rec } from './store.ts';
 import { byOrder, clock, day, typeGroups, types, typeName, works } from './domain.ts';
 import { addPart, CODE_PARTS, countsBy, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
@@ -10,6 +10,7 @@ import { explain } from './exchange.tsx';
 import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Select, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
 import { Access, TAKEN } from './share.tsx';
+import { KeyFileBox, KeyFilePick } from './keyfile.tsx';
 import { passwordTaken, unsent } from './guest.ts';
 import { addPerson, Avatar, badCode, CodeField, EditCode, isCode } from './person.tsx';
 import { Erase } from './erase.tsx';
@@ -223,6 +224,7 @@ function PinCode() {
   const [old, setOld] = useState('');
   // Забутий PIN-код замінює пароль бази.
   const [forgot, setForgot] = useState(false);
+  const [kf, setKf] = useState<KeyFile | null>(null);
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [busy, setBusy] = useState(false);
@@ -237,7 +239,7 @@ function PinCode() {
   };
   const save = async () => {
     setBusy(true);
-    const known = !has || (forgot ? await unlockVault(theVault(), { password: old }).then(() => true, () => false) : await checkPin(old));
+    const known = !has || (forgot ? await unlockVault(theVault(), { password: old, keyFile: kf ?? undefined }).then(() => true, () => false) : await checkPin(old));
     if (!known) say(forgot ? 'Пароль не підходить.' : pinWait() ? `Забагато спроб. Повторіть через ${pinWait()} с.` : 'Поточний PIN-код не підходить.');
     else {
       const done = act === 'off' ? 'PIN-код вимкнено.' : 'PIN-код збережено.';
@@ -254,6 +256,7 @@ function PinCode() {
       {!act && <p>{has ? 'Застосунок просить PIN-код після кожного відкриття. Якщо його забули, увійдіть паролем бази.' : 'Закриває екран застосунку на цьому пристрої. На кожному пристрої PIN-код свій.'}</p>}
       {has && !act && <div class="n-f"><span>Коли ще блокувати</span><Chips label="Коли ще блокувати" value={String(lockAfter())} opts={LOCKS.map(([v, name]) => ({ v, name }))} onPick={(v) => void setLocal('lockAfter', +v)} /></div>}
       {act && has && (forgot ? <Text name="Пароль бази" type="password" auto="current-password" value={old} onInput={setOld} /> : field('Поточний PIN-код', old, setOld))}
+      {act && has && forgot && theVault().password.keyFile && <KeyFilePick value={kf} onPick={setKf} />}
       {act && has && <Link onClick={() => { setForgot(!forgot); setOld(''); say(''); }}>{forgot ? 'Увести поточний PIN-код' : 'Не пам\'ятаю PIN-код'}</Link>}
       {act === 'set' && <>{field('Новий PIN-код', a, setA)}{field('Новий PIN-код ще раз', b, setB)}</>}
       <div class="a-cs">{act ? <><Btn second off={busy || !!why} onClick={() => void save()}>{busy ? 'Перевіряю…' : act === 'off' ? 'Вимкнути PIN-код' : 'Зберегти PIN-код'}</Btn><Btn second onClick={() => open('')}>Скасувати</Btn></>
@@ -274,10 +277,12 @@ function Safety() {
     void navigator.storage?.persisted?.().then(setKept);
     void navigator.storage?.estimate?.().then((e) => setUsed(e.usage ?? 0));
   }, []);
+  const [kf, setKf] = useState<KeyFile | null>(null);
+  const need = !!theVault().password.keyFile;
   const change = async () => {
     setBusy(true);
     try {
-      const next = await changePassword(theVault(), { password: a }, b);
+      const next = await changePassword(theVault(), { password: a, keyFile: kf ?? undefined }, b);
       const taken = await passwordTaken(b, theVault().vaultId);
       if (!taken) {
         await setVault(next);
@@ -293,8 +298,9 @@ function Safety() {
   return (
     <>
       <PinCode />
-      {guest() ? <Sec title="Ваш пароль"><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec> : <Sec title="Пароль бази"><div class="a-box a-pad"><Text name="Поточний пароль" type="password" auto="current-password" value={a} onInput={setA} /><Text name="Новий пароль" type="password" auto="new-password" value={b} onInput={setB} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів`} />
-        <div class="a-cs"><Btn second off={busy || !a || [...b].length < MIN_PASSWORD_LENGTH} onClick={() => void change()}>{busy ? 'Змінюю…' : 'Змінити пароль'}</Btn></div>{msg && <p role="status">{msg}</p>}</div></Sec>}
+      {guest() ? <Sec title="Ваш пароль"><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec> : <Sec title="Пароль бази"><div class="a-box a-pad"><Text name="Поточний пароль" type="password" auto="current-password" value={a} onInput={setA} />{need && <KeyFilePick value={kf} onPick={setKf} />}<Text name="Новий пароль" type="password" auto="new-password" value={b} onInput={setB} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів`} />
+        <div class="a-cs"><Btn second off={busy || !a || (need && !kf) || [...b].length < MIN_PASSWORD_LENGTH} onClick={() => void change()}>{busy ? 'Змінюю…' : 'Змінити пароль'}</Btn></div>{msg && <p role="status">{msg}</p>}</div></Sec>}
+      {!guest() && <KeyFileBox />}
       <Sec title="Що захищено"><div class="a-box a-pad"><p>Файл бази зашифровано: без пароля чи ключа відновлення його не прочитати.</p><p>На самому пристрої дані захищає його блокування. PIN-код і «Вийти» закривають лише екран застосунку: дані в браузері вони не шифрують.</p>
         <p>{kept ? 'Браузер обіцяє не стирати дані сам.' : 'Браузер може стерти дані, якщо на пристрої закінчиться місце. Регулярно зберігайте базу у файл.'} {used > 0 && `Зайнято ${(used / 1e6).toFixed(1).replace('.', ',')} МБ.`}</p>
         {!kept && <div class="a-cs"><Btn second onClick={() => void navigator.storage?.persist?.().then(setKept)}>Просити браузер не стирати</Btn></div>}</div></Sec>

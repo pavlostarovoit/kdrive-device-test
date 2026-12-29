@@ -6,6 +6,9 @@ export type ErrorCode =
   | 'invalid' // розшифровано, але вміст не відповідає формату
   | 'wrong-secret' // неправильний пароль або ключ відновлення
   | 'bad-recovery-key' // друкарська помилка в ключі відновлення
+  | 'key-file-needed' // пароля замало, потрібен ще файл-ключ
+  | 'wrong-key-file' // файл-ключ від іншої бази або замінений
+  | 'bad-key-file' // це не файл-ключ або його змінено
   | 'weak-password'
   | 'vault-exists'
   | 'folder-not-empty'

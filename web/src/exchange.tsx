@@ -1,24 +1,18 @@
 /** Передавання бази файлом: зберегти, перевірити збережене, додати файл з іншого пристрою. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CoreError } from '../../core/src/index.ts';
-import { getLocal, guest, loadFile, theKeys, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
+import { CoreError, isNewerVault, readBackup, type VaultFile } from '../../core/src/index.ts';
+import { getLocal, guest, loadFile, theKeys, theVault, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
 import { plural, when } from './domain.ts';
 import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
+import { explain } from './explain.ts';
+import { NewKey } from './keyfile.tsx';
 import { Btn, Empty, Link, Sec } from './ui.tsx';
 import { takeFiles, useIncoming } from './incoming.ts';
 import { useUnlocked } from './lock.ts';
 import { guests, isShared, makeBackFile, makeParts, myPart, takeBackFile, takeGuestFile, unsent, wasSent } from './guest.ts';
 
 export const readFile = async (f: File): Promise<Bytes> => new Uint8Array(await f.arrayBuffer());
-export function explain(e: unknown): string {
-  const code = e instanceof CoreError ? e.code : '';
-  const text: Record<string, string> = {
-    'not-container': 'Це не файл бази. Потрібен файл із закінченням .prtb або .prtb.txt.', damaged: 'Файл пошкоджено або завантажено не повністю. Збережіть його ще раз.',
-    'wrong-vault': 'Це файл іншої бази. Об\'єднати можна лише копії однієї бази.', 'wrong-secret': 'Пароль не підходить.', 'bad-recovery-key': 'У ключі відновлення є друкарська помилка.',
-    conflict: 'Цей файл старіший за той, що вже додано. Попросіть новий.', 'unsupported-version': 'Файл створено новішою версією застосунку. Оновіть застосунок.', invalid: 'Вміст файлу не відповідає формату.',
-  };
-  return text[code] ?? 'Не вдалося прочитати файл.';
-}
+export { explain };
 
 interface Ready {
   file: File;
@@ -152,11 +146,16 @@ export function FileOut({ primary }: { primary?: boolean }) {
 export function FileIn() {
   const [msg, say] = useState('');
   const [bad, setBad] = useState(false);
+  const [newer, setNewer] = useState<VaultFile | null>(null);
+  const [held, setHeld] = useState<File[]>([]);
   const load = async (files: File[]) => {
     if (!files.length) return;
     let [added, photos, dup] = [0, 0, 0];
     const errors: string[] = [];
     const notes: string[] = [];
+    /** Файли, які чекають на новий ключ бази. */
+    const later: File[] = [];
+    setNewer(null);
     say('Читаю файл…');
     for (const f of files) {
       try {
@@ -168,6 +167,12 @@ export function FileIn() {
         if (isShared(bytes)) {
           const x = await takeBackFile(bytes);
           notes.push([`${x.who}: ${x.added ? `додано ${plural(x.added, 'зміну', 'зміни', 'змін')}` : 'нових змін немає'}.`, x.clash > 0 && `Суперечать вашим: ${x.clash}. Виберіть значення у вкладці «Потребує дії».`, x.refused > 0 && `Не прийнято, бо доступу до редагування немає або протокол уже затверджено: ${x.refused}.`].filter(Boolean).join(' '));
+          continue;
+        }
+        const { vault } = readBackup(bytes);
+        if (isNewerVault(vault, theVault())) {
+          later.push(f);
+          setNewer(vault);
           continue;
         }
         for (const r of await loadFile(bytes)) {
@@ -183,6 +188,7 @@ export function FileIn() {
         errors.push(explain(e));
       }
     }
+    setHeld(later);
     setBad(errors.length > 0);
     say([...new Set(errors), ...notes, added || photos ? `Додано ${plural(added, 'зміну', 'зміни', 'змін')}${photos ? ` і ${photos} фото` : ''}.` : dup ? 'Нових змін у файлі немає.' : ''].filter(Boolean).join(' '));
   };
@@ -196,6 +202,7 @@ export function FileIn() {
   return (
     <>
       <div class="a-cs"><label class="a-b a-b2 a-file"><input type="file" multiple data-role="import" onChange={(e) => { const t = e.currentTarget; void load([...(t.files ?? [])]).then(() => (t.value = '')); }} />Додати файл з іншого пристрою</label></div>
+      {newer && <NewKey key={newer.keyId} vault={newer} onCancel={() => { setNewer(null); setHeld([]); }} onDone={() => { setNewer(null); void load(held); }} />}
       {msg && <p ref={status} role="status" class={bad ? 'n-e' : ''}>{msg}</p>}
     </>
   );
@@ -235,7 +242,7 @@ function FullExchange() {
           <span>{s.unsaved && s.oldest ? `Найдавніша зміна: ${when(s.oldest)}. ` : ''}{s.saved ? `Останній файл: ${when(s.saved.at)}.` : 'Базу ще не зберігали у файл.'}</span></div>
         <ol class="a-st">{steps.map(([n, on]) => <li key={n} data-on={on ? 'yes' : undefined}>{n}</li>)}</ol>
         <FileOut primary />
-        <p>Файл містить усю базу з фото й зашифрований паролем бази.{people.length > 0 && ` Цей самий файл передайте людям із доступом: ${people.map((p) => p.f.name).join(', ')}. Вони відкриють його своїм паролем і побачать лише надані записи.`}</p>
+        <p>Файл містить усю базу з фото й зашифрований паролем бази{theVault().password.keyFile ? ' і файлом-ключем' : ''}.{people.length > 0 && ` Цей самий файл передайте людям із доступом: ${people.map((p) => p.f.name).join(', ')}. Вони відкриють його своїм паролем і побачать лише надані записи.`}</p>
       </div></Sec>
       <Sec title="Зміни з іншого пристрою"><div class="a-box a-pad"><FileIn /><p>Записи об'єднуються, ваші зміни не зникають. Щоб обидва пристрої мали однакові дані, передайте файли в обидва боки.</p></div></Sec>
       <Sec title="Пристрої"><div class="a-box">

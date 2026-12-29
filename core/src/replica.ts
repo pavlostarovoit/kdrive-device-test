@@ -47,10 +47,23 @@ const freshSelf = (keys: VaultKeys, device: string): Self => ({
 export class Replica {
   private constructor(
     readonly db: Db,
-    readonly keys: VaultKeys,
+    private current: VaultKeys,
     readonly device: string,
     readonly now: () => number,
   ) {}
+
+  get keys(): VaultKeys {
+    return this.current;
+  }
+
+  /** Новий ключ шифрування того самого сховища. `vault` записується тією самою транзакцією: окремо вони не відкрили б файл. */
+  async rekey(keys: VaultKeys, setting: string, vault: string): Promise<void> {
+    if (keys.vaultId !== this.keys.vaultId) throw new CoreError('wrong-vault', 'keys belong to another vault');
+    const tx = this.db.transaction(['self', 'settings'], 'readwrite', { durability: 'strict' });
+    const self = (await tx.objectStore('self').get('self'))!;
+    await Promise.all([tx.objectStore('self').put({ ...self, keys }, 'self'), tx.objectStore('settings').put(vault, setting), tx.done]);
+    this.current = keys;
+  }
 
   /**
    * Відкриває локальну базу. Без `keys` — лише вже ініціалізовану; повертає null, якщо її немає.

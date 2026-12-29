@@ -11,8 +11,8 @@ export { blobDelivery, deliverySummary, entityDelivery, type Delivery, type Deli
 export { placeVault, readVault, replaceVault, writeVerified, type Entry, type FolderStorage } from './folder.ts';
 export { DirectSync, FileExchange, peerStatus, type PeerStatus, type Rejected, type SyncReport } from './sync.ts';
 export {
-  changePassword, createSharedVault, createVault, keysOf, resetPassword, MIN_PASSWORD_LENGTH, parseVault, serializeVault, unlockVault,
-  type KdfChoice, type Secret, type VaultFile, type VaultKeys,
+  changePassword, createSharedVault, createVault, isNewerVault, keysOf, newKeyFile, parseKeyFile, resetPassword, rotateVault, MIN_PASSWORD_LENGTH, parseVault, serializeVault, unlockVault,
+  type KdfChoice, type KeyFile, type Secret, type VaultFile, type VaultKeys,
 } from './vault.ts';
 export {
   canPickFolder, folderPermission, HandleFolder, pickFolder, recallFolder, rememberFolder, type HandleFolderOptions,

@@ -61,18 +61,20 @@ export async function open(keys: VaultKeys, file: Bytes): Promise<Content> {
   if (!equalBytes(header.subarray(8, 24), uuidBytes(keys.vaultId))) {
     throw new CoreError('wrong-vault', 'file belongs to another vault');
   }
-  let plain: Bytes;
-  try {
-    plain = new Uint8Array(
-      await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: header.subarray(24, HEADER), additionalData: header },
-        keys.encryption,
-        file.subarray(HEADER),
-      ),
-    );
-  } catch (cause) {
-    throw new CoreError('damaged', 'authentication failed', { cause });
+  let plain: Bytes | undefined;
+  let cause: unknown;
+  // Файл могли зберегти до заміни ключа, наприклад на пристрої, який про неї ще не знає.
+  for (const key of [keys.encryption, ...(keys.previous ?? [])]) {
+    try {
+      plain = new Uint8Array(
+        await crypto.subtle.decrypt({ name: 'AES-GCM', iv: header.subarray(24, HEADER), additionalData: header }, key, file.subarray(HEADER)),
+      );
+      break;
+    } catch (e) {
+      cause ??= e;
+    }
   }
+  if (!plain) throw new CoreError('damaged', 'authentication failed', { cause });
   // Далі вміст автентичний: помилка означає дефект програми, що його записала.
   try {
     const kind = (Object.keys(KINDS) as FileKind[]).find((k) => KINDS[k] === header[5]);

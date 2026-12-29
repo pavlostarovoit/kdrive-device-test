@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { fromHex, toHex, utf8 } from '../src/bytes.ts';
 import { canonical } from '../src/canonical.ts';
 import { open, seal } from '../src/container.ts';
+import { blobName, isNewerVault, newKeyFile, parseKeyFile, rotateVault } from '../src/vault.ts';
 import { changePassword, createVault, parseRecoveryKey, parseVault, placeVault, readVault, replaceVault, serializeVault, unlockVault } from './exports.ts';
 import { flip, MemoryFolder, PASSWORD, testVault } from './support.ts';
 
@@ -117,4 +118,48 @@ test('канонічний JSON за RFC 8785', () => {
     '{"literals":[null,true,false],"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27],"string":"€$\\u000f\\nA\'B\\"\\\\\\\\\\"/"}',
   );
   for (const bad of [NaN, Infinity, undefined, new Date(), '\ud800', { a: undefined }, [,1]]) expect(() => canonical(bad)).toThrow();
+});
+
+describe('файл-ключ і заміна ключа', () => {
+  const code = (c: string) => expect.objectContaining({ code: c });
+  test('пароль без файлу-ключа не відкриває базу; старий ключ не читає нових файлів', async () => {
+    const { vault, keys } = await testVault();
+    const before = await seal(keys, content);
+    const { keyFile, text } = newKeyFile();
+    expect(parseKeyFile(text)).toEqual(keyFile);
+    const next = await rotateVault(vault, { password: PASSWORD }, { password: PASSWORD, keyFile });
+    const read = parseVault(new TextDecoder().decode(serializeVault(next.vault)));
+    expect(read).toEqual(next.vault);
+    const after = await seal(next.keys, content);
+
+    await expect(unlockVault(read, { password: PASSWORD })).rejects.toEqual(code('key-file-needed'));
+    await expect(unlockVault(read, { password: PASSWORD, keyFile: newKeyFile().keyFile })).rejects.toEqual(code('wrong-key-file'));
+    await expect(unlockVault(read, { password: `${PASSWORD}!`, keyFile })).rejects.toEqual(code('wrong-secret'));
+    await expect(unlockVault(read, { password: PASSWORD, keyFile: { id: keyFile.id, secret: newKeyFile().keyFile.secret } })).rejects.toEqual(code('wrong-secret'));
+    // Прибрати вимогу з файлу не допоможе.
+    const { keyFile: _, ...bare } = read.password;
+    await expect(unlockVault({ ...read, password: bare }, { password: PASSWORD })).rejects.toEqual(code('wrong-secret'));
+    await expect(open(keys, after)).rejects.toEqual(code('damaged'));
+
+    for (const secret of [{ password: PASSWORD, keyFile }, { recoveryKey: next.recoveryKey }]) {
+      const k = await unlockVault(read, secret);
+      expect(await open(k, after)).toEqual(content);
+      expect(await open(k, before)).toEqual(content);
+      expect(await blobName(k, fromHex('00'.repeat(32)))).toBe(await blobName(keys, fromHex('00'.repeat(32))));
+    }
+    const pass = crypto.randomUUID();
+    const changed = await changePassword(read, { password: PASSWORD, keyFile }, pass);
+    expect(await open(await unlockVault(changed, { password: pass, keyFile }), after)).toEqual(content);
+    await expect(unlockVault(changed, { password: pass })).rejects.toEqual(code('key-file-needed'));
+
+    const off = await rotateVault(read, { password: PASSWORD, keyFile }, { password: PASSWORD });
+    const last = await unlockVault(parseVault(JSON.stringify(off.vault)), { password: PASSWORD });
+    for (const f of [before, after]) expect(await open(last, f)).toEqual(content);
+    expect([isNewerVault(off.vault, vault), isNewerVault(vault, off.vault), isNewerVault(vault, vault)]).toEqual([true, false, false]);
+  });
+  test('зіпсований файл-ключ розпізнається', () => {
+    const { text } = newKeyFile();
+    expect(() => parseKeyFile(text.replace(/(.)=\n/, (_, c) => `${c === 'A' ? 'E' : 'A'}=\n`))).toThrow(code('bad-key-file'));
+    expect(() => parseKeyFile('')).toThrow(code('bad-key-file'));
+  });
 });
