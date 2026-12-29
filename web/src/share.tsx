@@ -47,7 +47,7 @@ function NewGuest({ onDone, onCancel }: { onDone: (id: string) => void; onCancel
   );
 }
 
-const GuestFile = ({ p }: { p: Rec }) => <SaveFile label={`Зберегти файл для ${p.f.name}`} make={() => makeGuestFile(p)} onSaved={() => save('person', p.id, { given: Date.now() })} />;
+export const GuestFile = ({ p }: { p: Rec }) => <SaveFile label={`Зберегти файл для ${p.f.name}`} make={() => makeGuestFile(p)} onSaved={() => save('person', p.id, { given: Date.now() })} />;
 
 /** Доступ до одного запису: відкривається з меню «⋯». */
 export function ShareBox({ r, onClose }: { r: Rec; onClose: () => void }) {
@@ -83,7 +83,7 @@ function Guest({ p }: { p: Rec }) {
           <div class="a-cs"><Btn off={[...pass].length < MIN_PASSWORD_LENGTH} onClick={() => void setGuestPassword(p, pass).then(() => { say('Пароль змінено. Збережіть для людини новий файл.'); close(); })}>Змінити пароль</Btn><Btn second onClick={close}>Скасувати</Btn></div></div>}
         {act === 'del' && <div class="a-ask"><Ask text={`Видалити ${p.f.name}? Змін від цієї людини база більше не прийме. Файл, який вона вже має, у неї лишиться.`} yes="Видалити" onYes={() => { close(); void remove(p); }} onNo={close} /></div>}
         {own.map(({ r }) => <RecRow key={r.id} r={r} action={<Level p={p} r={r} />} />)}
-        {!own.length && <Empty>Записів ще не надано. Відкрийте запис і виберіть у меню «⋯» «Надати доступ».</Empty>}
+        {!own.length && <Empty>Записів ще не надано, тому файла для {p.f.name} ще немає. Відкрийте запис і виберіть у меню «⋯» «Надати доступ».</Empty>}
         {see && all.filter((r) => !own.some((x) => x.r.id === r.id)).map((r) => <RecRow key={r.id} r={r} onClick={() => go(pathOf(r))} />)}
         {own.length > 0 && <div class="a-pad x-top">
           {all.length > own.length && <Link onClick={() => setSee(!see)}>{see ? 'Сховати прив\'язане' : `Людина також побачить прив'язане: ${plural(all.length - own.length, 'запис', 'записи', 'записів')}`}</Link>}

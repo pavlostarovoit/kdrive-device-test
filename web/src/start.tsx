@@ -4,7 +4,7 @@ import { markSeen } from './news.tsx';
 import { Erase } from './erase.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
+import { CoreError, createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type VaultFile } from '../../core/src/index.ts';
 import { getLocal, guest, live, loadFile, me, openStore, setLocal, setVault, theVault } from './store.ts';
 import { byOrder } from './domain.ts';
 import { checkPin, hasPin, pinLength, pinWait, resetTries } from './pin.ts';
@@ -93,7 +93,8 @@ export function Start({ onDone }: { onDone: () => void }) {
       if (bad && !bad.ok) say('Частину файлу пошкоджено. Попросіть зберегти його ще раз і додайте в «Сьогодні», вкладка «Обмін».');
       setMode('who');
     } catch (e) {
-      say(explain(e));
+      say(!file!.shared && !rec && e instanceof CoreError && e.code === 'wrong-secret'
+        ? 'Пароль не підходить. Це файл усієї бази, його відкриває лише пароль бази. Якщо вам надали доступ до окремих записів, попросіть файл, збережений саме для вас.' : explain(e));
     }
     setBusy(false);
   };

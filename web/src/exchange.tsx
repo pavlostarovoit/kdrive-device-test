@@ -7,7 +7,8 @@ import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
 import { Btn, Empty, Link, Sec } from './ui.tsx';
 import { takeFiles, useIncoming } from './incoming.ts';
 import { useUnlocked } from './lock.ts';
-import { isShared, makeBackFile, takeBackFile, takeGuestFile, unsent, wasSent } from './guest.ts';
+import { guests, isShared, makeBackFile, takeBackFile, takeGuestFile, unsent, sharesOf, wasSent } from './guest.ts';
+import { GuestFile } from './share.tsx';
 import { readBackup } from '../../core/src/index.ts';
 
 export const readFile = async (f: File): Promise<Bytes> => new Uint8Array(await f.arrayBuffer());
@@ -225,6 +226,7 @@ function FullExchange() {
   const s = syncState();
   const [list, set] = useState<Awaited<ReturnType<typeof peers>>>([]);
   useEffect(() => void peers().then(set), [v]);
+  const people = guests();
   const names = getLocal<Record<string, string>>('devices', {});
   const steps: [string, boolean][] = [['На пристрої', true], ['У файлі', !s.unsaved && !!s.saved], ['Файл перевірено', !s.unsaved && (!!s.saved?.checked || (s.total > 0 && s.received === s.total))], ['Отримано іншим', s.total > 0 && s.received === s.total]];
   return (
@@ -234,8 +236,17 @@ function FullExchange() {
           <span>{s.unsaved && s.oldest ? `Найдавніша зміна: ${when(s.oldest)}. ` : ''}{s.saved ? `Останній файл: ${when(s.saved.at)}.` : 'Базу ще не зберігали у файл.'}</span></div>
         <ol class="a-st">{steps.map(([n, on]) => <li key={n} data-on={on ? 'yes' : undefined}>{n}</li>)}</ol>
         <FileOut primary />
-        <p>Файл містить усю базу з фото й зашифрований паролем бази.</p>
+        <p>Файл містить усю базу з фото й зашифрований паролем бази.{people.length > 0 && ' Людям із доступом до окремих записів він не підійде.'}</p>
       </div></Sec>
+      {people.length > 0 && <Sec title="Файли для людей із доступом"><div class="a-box">
+        {people.map((p) => (
+          <div class="a-pad x-line" key={p.id}>
+            {sharesOf(p).length || p.f.given ? <GuestFile p={p} /> : <p>{p.f.name}: записів ще не надано. Відкрийте запис і виберіть у меню «⋯» «Надати доступ».</p>}
+            {p.f.given && <p>Останній файл: {when(p.f.given)}.</p>}
+          </div>
+        ))}
+        <p class="a-pad">Кожен файл відкриває пароль тієї людини, для якої його збережено.</p>
+      </div></Sec>}
       <Sec title="Зміни з іншого пристрою"><div class="a-box a-pad"><FileIn /><p>Записи об'єднуються, ваші зміни не зникають. Щоб обидва пристрої мали однакові дані, передайте файли в обидва боки.</p></div></Sec>
       <Sec title="Пристрої"><div class="a-box">
         {list.map((p, i) => (
