@@ -2,13 +2,14 @@
  * Доступ до окремих записів.
  *
  * Людина, якій надали доступ, має власну невелику базу з власним паролем: у ній лише надані записи й те, що до них
- * прив'язано. Усього іншого там немає навіть у зашифрованому вигляді, тож ані файл, ані пам'ять пристрою його не видадуть.
+ * прив'язано. Такі бази вкладено у спільний файл бази, і введений пароль визначає, що відкриється. У браузер людини
+ * потрапляє лише її частина; решта спільного файлу зашифрована ключем, якого в людини немає.
  *
- * Власник готує файл із поточними значеннями записів (`dir: 'out'`). Людина повертає лише змінені поля (`dir: 'back'`),
+ * Власник готує частину з поточними значеннями записів (`dir: 'out'`). Людина повертає лише змінені поля (`dir: 'back'`),
  * а база власника приймає їх тільки для записів, які дозволено редагувати.
  */
 import {
-  blobName, CoreError, createSharedVault, decodeFile, encodeBlob, keysOf, openContent, packBackup, parseVault, readBackup, resetPassword, sealContent, serializeVault,
+  backupParts, blobName, CoreError, createSharedVault, decodeFile, encodeBlob, keysOf, openContent, packBackup, parseVault, readBackup, resetPassword, sealContent, serializeVault, unlockVault,
   type Bytes, type VaultFile, type VaultKeys,
 } from '../../core/src/index.ts';
 import { fromHex, sha256 } from '../../core/src/bytes.ts';
@@ -132,6 +133,19 @@ const pack = async (keys: VaultKeys, vault: VaultFile, body: Out | Back, blobs: 
 ]);
 
 const vaultOf = (p: Rec): VaultFile => parseVault(p.f.guest.vault);
+const opens = async (vault: VaultFile, password: string): Promise<boolean> => {
+  try {
+    await unlockVault(vault, { password });
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** Пароль визначає, що відкриється, тому двох однакових у базі бути не може. */
+export async function passwordTaken(password: string, except?: string): Promise<boolean> {
+  for (const v of [...(except === theVault().vaultId ? [] : [theVault()]), ...guests().filter((p) => p.id !== except).map(vaultOf)]) if (await opens(v, password)) return true;
+  return false;
+}
 export async function addGuest(code: string, password: string): Promise<string> {
   const { vault, dataKey } = await createSharedVault(password);
   return addPerson(code, false, { guest: { vault: new TextDecoder().decode(serializeVault(vault)), key: dataKey } });
@@ -141,8 +155,8 @@ export async function setGuestPassword(p: Rec, password: string): Promise<void> 
   await save('person', p.id, { guest: { ...p.f.guest, vault: new TextDecoder().decode(serializeVault(vault)) } });
 }
 
-/** Файл для людини: лише те, що їй надано. */
-export async function makeGuestFile(p: Rec): Promise<{ bytes: Bytes; name: string }> {
+/** Частина людини: лише те, що їй надано. */
+async function makePart(p: Rec): Promise<Bytes> {
   const vault = vaultOf(p);
   const keys = await keysOf(vault, p.f.guest.key);
   const seen = scope(p);
@@ -165,7 +179,7 @@ export async function makeGuestFile(p: Rec): Promise<{ bytes: Bytes; name: strin
   }
   const at = Date.now();
   const body: Out = { format: FORMAT, dir: 'out', person: p.id, at, rights: Object.fromEntries(seen), states: Object.fromEntries(records.filter((r) => r.e === 'item').map((r) => { const s = itemState(find(r.id)!); return [r.id, { text: s.text, tone: s.tone ?? '' }]; })), records: rename(records, names) };
-  return { bytes: await pack(keys, vault, body, blobs), name: `lims-${p.f.name.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}-${stamp(at)}.prtb` };
+  return pack(keys, vault, body, blobs);
 }
 
 const readPkg = async (keys: VaultKeys, bytes: Bytes): Promise<{ body: Out | Back; blobs: { name: string; bytes: Bytes }[] }> => {
@@ -207,6 +221,40 @@ export function myChanges(): Change[] {
 }
 const mark = (c: Change) => `${c.id} ${c.k}`;
 export const unsent = (): Change[] => myChanges().filter((c) => guest()!.sent[mark(c)] !== canonical(c.v));
+
+/** Частини всіх людей для спільного файлу. Невдача з однією не заважає зберегти базу. */
+export async function makeParts(): Promise<{ parts: Bytes[]; missed: string[] }> {
+  const parts: Bytes[] = [];
+  const missed: string[] = [];
+  for (const p of guests()) {
+    try {
+      parts.push(await makePart(p));
+    } catch {
+      missed.push(p.f.name);
+    }
+  }
+  return { parts, missed };
+}
+/** Чи є у файлі частини, які відкриваються паролями людей. */
+export const hasParts = (bytes: Bytes): boolean => backupParts(readBackup(bytes)).length > 0;
+/** Частина спільного файлу, до якої підходить пароль. */
+export async function openPart(bytes: Bytes, password: string): Promise<{ keys: VaultKeys; bytes: Bytes } | null> {
+  for (const part of backupParts(readBackup(bytes))) {
+    try {
+      return { keys: await unlockVault(readBackup(part).vault, { password }), bytes: part };
+    } catch (e) {
+      if (!(e instanceof CoreError) || e.code !== 'wrong-secret') throw e;
+    }
+  }
+  return null;
+}
+/** Своя частина у файлі, який отримала людина. */
+export function myPart(bytes: Bytes): Bytes {
+  const id = theVault().vaultId;
+  const part = [bytes, ...backupParts(readBackup(bytes))].find((b) => readBackup(b).vault.vaultId === id);
+  if (!part) throw new CoreError('wrong-vault', 'no part for this person');
+  return part;
+}
 
 /** Файл має бути від власника: файл зі змінами самої людини бази не містить. */
 export async function checkGuestFile(keys: VaultKeys, bytes: Bytes): Promise<void> {

@@ -9,8 +9,8 @@ import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './
 import { explain } from './exchange.tsx';
 import { Ask, BLOCKED, Btn, Chips, go, Icon, Link, Menu, Sec, Select, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
-import { Access } from './share.tsx';
-import { unsent } from './guest.ts';
+import { Access, TAKEN } from './share.tsx';
+import { passwordTaken, unsent } from './guest.ts';
 import { addPerson, Avatar, badCode, CodeField, EditCode, isCode } from './person.tsx';
 import { Erase } from './erase.tsx';
 import { News } from './news.tsx';
@@ -277,10 +277,14 @@ function Safety() {
   const change = async () => {
     setBusy(true);
     try {
-      await setVault(await changePassword(theVault(), { password: a }, b));
-      setA('');
-      setB('');
-      say('Пароль змінено. Нові файли бази відкриватимуться новим паролем, раніше збережені — старим.');
+      const next = await changePassword(theVault(), { password: a }, b);
+      const taken = await passwordTaken(b, theVault().vaultId);
+      if (!taken) {
+        await setVault(next);
+        setA('');
+        setB('');
+      }
+      say(taken ? TAKEN : 'Пароль змінено. Нові файли бази відкриватимуться новим паролем, раніше збережені — старим.');
     } catch (e) {
       say(explain(e));
     }

@@ -9,7 +9,7 @@ import { getLocal, guest, live, loadFile, me, openStore, setLocal, setVault, the
 import { byOrder } from './domain.ts';
 import { checkPin, hasPin, pinLength, pinWait, resetTries } from './pin.ts';
 import { explain, readFile } from './exchange.tsx';
-import { checkGuestFile, isShared, takeGuestFile } from './guest.ts';
+import { checkGuestFile, hasParts, isShared, openPart, takeGuestFile } from './guest.ts';
 import { Btn, Chips, Link, Text } from './ui.tsx';
 import { addPerson, badCode, CodeField, EditCode } from './person.tsx';
 
@@ -36,7 +36,7 @@ export function Start({ onDone }: { onDone: () => void }) {
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, say] = useState('');
-  const [file, setFile] = useState<{ name: string; bytes: Bytes; vault: VaultFile; shared: boolean } | null>(null);
+  const [file, setFile] = useState<{ name: string; bytes: Bytes; vault: VaultFile; shared: boolean; parts: boolean } | null>(null);
   const [rec, setRec] = useState(false);
 
   const create = async () => {
@@ -59,7 +59,7 @@ export function Start({ onDone }: { onDone: () => void }) {
     if (!f) return;
     try {
       const bytes = await readFile(f);
-      setFile({ name: f.name, bytes, vault: readBackup(bytes).vault, shared: isShared(bytes) });
+      setFile({ name: f.name, bytes, vault: readBackup(bytes).vault, shared: isShared(bytes), parts: hasParts(bytes) });
       say('');
     } catch (e) {
       setFile(null);
@@ -77,11 +77,18 @@ export function Start({ onDone }: { onDone: () => void }) {
     setBusy(true);
     say('');
     try {
-      const keys = await unlockVault(file!.vault, rec ? { recoveryKey: p1 } : { password: p1 });
-      if (file!.shared) {
-        await checkGuestFile(keys, file!.bytes);
+      let part = file!.shared ? file!.bytes : null;
+      const keys = await unlockVault(file!.vault, rec ? { recoveryKey: p1 } : { password: p1 }).catch(async (e) => {
+        // Пароль не від усієї бази: можливо, він від частини, яку надали цій людині.
+        const own = !rec && e instanceof CoreError && e.code === 'wrong-secret' ? await openPart(file!.bytes, p1) : null;
+        if (!own) throw e;
+        part = own.bytes;
+        return own.keys;
+      });
+      if (part) {
+        await checkGuestFile(keys, part);
         await openStore(keys);
-        await takeGuestFile(keys, file!.bytes);
+        await takeGuestFile(keys, part);
         await markSeen();
         keep();
         return onDone();
@@ -93,8 +100,8 @@ export function Start({ onDone }: { onDone: () => void }) {
       if (bad && !bad.ok) say('Частину файлу пошкоджено. Попросіть зберегти його ще раз і додайте в «Сьогодні», вкладка «Обмін».');
       setMode('who');
     } catch (e) {
-      say(!file!.shared && !rec && e instanceof CoreError && e.code === 'wrong-secret'
-        ? 'Пароль не підходить. Це файл усієї бази, його відкриває лише пароль бази. Якщо вам надали доступ до окремих записів, попросіть файл, збережений саме для вас.' : explain(e));
+      say(!file!.shared && !file!.parts && !rec && e instanceof CoreError && e.code === 'wrong-secret'
+        ? 'Пароль не підходить. У цьому файлі немає доступів для окремих людей: якщо вам надали доступ, попросіть новий файл бази.' : explain(e));
     }
     setBusy(false);
   };
@@ -146,7 +153,7 @@ export function Start({ onDone }: { onDone: () => void }) {
           <p>Виберіть файл .prtb, збережений на іншому пристрої.</p>
           <label class="a-b a-b2 a-file"><input type="file" data-role="open" onChange={(e) => void choose(e.currentTarget.files?.[0])} />{file ? 'Вибрати інший файл' : 'Вибрати файл'}</label>
           {file && <p>{file.name}</p>}
-          {file && <Text name={rec ? 'Ключ відновлення' : file.shared ? 'Ваш пароль' : 'Пароль бази'} type={rec ? 'text' : 'password'} auto={rec ? 'off' : 'current-password'} value={p1} onInput={set1} />}
+          {file && <Text name={rec ? 'Ключ відновлення' : file.shared || file.parts ? 'Ваш пароль' : 'Пароль бази'} type={rec ? 'text' : 'password'} auto={rec ? 'off' : 'current-password'} value={p1} onInput={set1} />}
           {file && !file.shared && <Link onClick={() => { setRec(!rec); set1(''); }}>{rec ? 'Увести пароль' : 'Увести ключ відновлення'}</Link>}
           <div class="a-cs"><button type="submit" class="a-b" disabled={!file || !p1 || busy}>{busy ? 'Відкриваю…' : 'Відкрити'}</button><Btn second onClick={() => { setMode(''); say(''); }}>Назад</Btn></div>
           {msg && <p role="status" class="n-e">{msg}</p>}

@@ -14,10 +14,12 @@ import { parseVault, serializeVault, type VaultFile } from './vault.ts';
  *   8  4  uint32 BE довжина заголовка
  *  12  …  заголовок JSON: { vault, files: [{ name, size }] }
  *   …  …  файли підряд: знімок, потім фото. Кожен зашифровано окремо.
+ *         Далі можуть іти guest-N.prtb: вкладені файли людей із доступом до окремих записів, кожен із власним сховищем і паролем.
  */
 const MAGIC = utf8('PRTB');
 const VERSION = 1;
 const START = 12;
+const PART = /^guest-\d+\.prtb$/;
 
 export interface Backup {
   vault: VaultFile;
@@ -33,8 +35,8 @@ export interface BackupFile {
   createdAt: number;
 }
 
-/** Повна копія: vault.json, журнал усіх пристроїв і всі фото. */
-export async function writeBackup(replica: Replica, vault: VaultFile): Promise<BackupFile> {
+/** Повна копія: vault.json, журнал усіх пристроїв і всі фото. `parts` готує вкладені файли людей, уже зашифровані їхніми ключами. */
+export async function writeBackup(replica: Replica, vault: VaultFile, parts?: () => Promise<Bytes[]>): Promise<BackupFile> {
   if (vault.vaultId !== replica.keys.vaultId) throw new CoreError('wrong-vault', 'vault file belongs to another vault');
   // Номер читається до знімка: пізніша зміна може потрапити у файл, але не навпаки.
   const { seq } = (await replica.db.get('self', 'self'))!;
@@ -43,6 +45,8 @@ export async function writeBackup(replica: Replica, vault: VaultFile): Promise<B
   for (const name of await replica.db.getAllKeys('blobs')) {
     files.push({ name: `${name}.bin`, bytes: await encodeBlob(replica.keys, name, (await replica.getBlob(name))!) });
   }
+  // Після знімка: зміна, яку файл уже врахував, точно є і у вкладених файлах.
+  for (const [i, bytes] of ((await parts?.()) ?? []).entries()) files.push({ name: `guest-${i + 1}.prtb`, bytes });
   const bytes = packBackup(vault, files);
   return { bytes, hash: toHex(sha256(bytes)), seq, createdAt: snapshot.createdAt };
 }
@@ -81,10 +85,13 @@ export function readBackup(bytes: Bytes): Backup {
   return { vault, files };
 }
 
+/** Вкладені файли людей із доступом до окремих записів. */
+export const backupParts = (backup: Backup): Bytes[] => backup.files.filter((f) => PART.test(f.name)).map((f) => f.bytes);
+
 /** Додає вміст файлу до локальної бази. Наявні зміни не замінюються: журнали зливаються. */
 export async function importBackup(replica: Replica, backup: Backup): Promise<ImportResult[]> {
   if (backup.vault.vaultId !== replica.keys.vaultId) throw new CoreError('wrong-vault', 'file belongs to another vault');
   const out: ImportResult[] = [];
-  for (const { name, bytes } of backup.files) out.push(await importFile(replica, name, bytes));
+  for (const { name, bytes } of backup.files) if (!PART.test(name)) out.push(await importFile(replica, name, bytes));
   return out;
 }

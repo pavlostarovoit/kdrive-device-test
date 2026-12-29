@@ -328,9 +328,9 @@ async function readSync(): Promise<void> {
 }
 export const syncState = (): SyncState => sync;
 
-export async function makeFile(): Promise<{ bytes: Bytes; name: string; saved: Saved }> {
+export async function makeFile(parts?: () => Promise<Bytes[]>): Promise<{ bytes: Bytes; name: string; saved: Saved }> {
   await settled();
-  const { bytes, hash, seq, createdAt } = await writeBackup(replica!, vault!);
+  const { bytes, hash, seq, createdAt } = await writeBackup(replica!, vault!, parts);
   const name = `lims-${wall(createdAt).toISOString().slice(0, 16).replace('T', '-').replace(':', '')}.prtb`;
   return { bytes, name, saved: { seq, at: createdAt, hash, checked: false } };
 }

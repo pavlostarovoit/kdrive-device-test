@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createVault, deliverySummary, importBackup, readBackup, Replica, unlockVault, writeBackup } from '../src/index.ts';
+import { backupParts, CoreError, createSharedVault, createVault, decodeFile, deliverySummary, importBackup, packBackup, readBackup, Replica, unlockVault, writeBackup } from '../src/index.ts';
 import { flip, node, PASSWORD, testVault, visible } from './support.ts';
 
 /** Дані створюються під час запуску: зразків у репозиторії немає. */
@@ -68,4 +68,21 @@ test('чужий, обрізаний або змінений файл не зм�
   const other = await createVault(PASSWORD, { kdf: 'pbkdf2-sha256' });
   await expect(importBackup(b.db, { ...readBackup(bytes), vault: other.vault })).rejects.toMatchObject({ code: 'wrong-vault' });
   await expect(writeBackup(a.db, other.vault)).rejects.toMatchObject({ code: 'wrong-vault' });
+});
+
+test('частину людини відкриває її пароль, а решту файлу він не розшифровує', async () => {
+  const { vault } = await testVault();
+  const a = await node();
+  await a.db.write('item', crypto.randomUUID(), { num: word(), photo: (await a.db.addBlob(photo())).name });
+  const own = word();
+  const shared = await createSharedVault(own);
+  const part = packBackup(shared.vault, []);
+  const file = readBackup((await writeBackup(a.db, vault, async () => [part])).bytes);
+  expect(backupParts(file)).toEqual([part]);
+
+  await expect(unlockVault(file.vault, { password: own })).rejects.toMatchObject({ code: 'wrong-secret' });
+  const keys = await unlockVault(readBackup(backupParts(file)[0]!).vault, { password: own });
+  for (const f of file.files.filter((x) => !x.name.startsWith('guest-'))) await expect(decodeFile(keys, f.bytes)).rejects.toBeInstanceOf(CoreError);
+  // Застосунок власника вкладених частин не чіпає.
+  expect((await importBackup(a.db, file)).every((r) => r.ok)).toBe(true);
 });

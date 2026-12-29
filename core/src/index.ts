@@ -1,7 +1,7 @@
 export type { Bytes } from './bytes.ts';
 export type { Json } from './canonical.ts';
 export type { Change, Seen } from './change.ts';
-export { importBackup, readBackup, packBackup, writeBackup, type Backup, type BackupFile } from './backup.ts';
+export { backupParts, importBackup, readBackup, packBackup, writeBackup, type Backup, type BackupFile } from './backup.ts';
 export { CoreError, type ErrorCode } from './errors.ts';
 export { hlcTime } from './hlc.ts';
 export type { FieldView } from './merge.ts';

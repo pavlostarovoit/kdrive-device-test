@@ -1,15 +1,13 @@
 /** Передавання бази файлом: зберегти, перевірити збережене, додати файл з іншого пристрою. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoreError } from '../../core/src/index.ts';
-import { getLocal, guest, loadFile, theKeys, theVault, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
+import { getLocal, guest, loadFile, theKeys, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
 import { plural, when } from './domain.ts';
 import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
 import { Btn, Empty, Link, Sec } from './ui.tsx';
 import { takeFiles, useIncoming } from './incoming.ts';
 import { useUnlocked } from './lock.ts';
-import { guests, isShared, makeBackFile, takeBackFile, takeGuestFile, unsent, sharesOf, wasSent } from './guest.ts';
-import { GuestFile } from './share.tsx';
-import { readBackup } from '../../core/src/index.ts';
+import { guests, isShared, makeBackFile, makeParts, myPart, takeBackFile, takeGuestFile, unsent, wasSent } from './guest.ts';
 
 export const readFile = async (f: File): Promise<Bytes> => new Uint8Array(await f.arrayBuffer());
 export function explain(e: unknown): string {
@@ -117,12 +115,14 @@ export function FileOut({ primary }: { primary?: boolean }) {
     setBusy(true);
     say('');
     try {
-      const { bytes, name, saved: s } = await makeFile();
+      let missed: string[] = [];
+      const { bytes, name, saved: s } = await makeFile(async () => { const x = await makeParts(); missed = x.missed; return x.parts; });
       const r = { file: new File([bytes], name, { type: 'application/octet-stream' }), saved: s };
       if (!phone()) await download(r);
       else say('Файл готовий.');
       if (canShare(r.file)) setReady(r);
       else if (phone()) await download(r);
+      if (missed.length) say(`Базу збережено, але без доступу для ${missed.join(', ')}. Збережіть ще раз.`);
     } catch {
       say('Не вдалося створити файл. Повторіть.');
     } finally {
@@ -161,14 +161,13 @@ export function FileIn() {
     for (const f of files) {
       try {
         const bytes = await readFile(f);
+        if (guest()) {
+          notes.push(`Дані оновлено. Доступних записів: ${await takeGuestFile(theKeys(), myPart(bytes))}.`);
+          continue;
+        }
         if (isShared(bytes)) {
-          if (guest()) {
-            if (readBackup(bytes).vault.vaultId !== theVault().vaultId) throw new CoreError('wrong-vault', '');
-            notes.push(`Дані оновлено. Доступних записів: ${await takeGuestFile(theKeys(), bytes)}.`);
-          } else {
-            const x = await takeBackFile(bytes);
-            notes.push([`${x.who}: ${x.added ? `додано ${plural(x.added, 'зміну', 'зміни', 'змін')}` : 'нових змін немає'}.`, x.clash > 0 && `Суперечать вашим: ${x.clash}. Виберіть значення у вкладці «Потребує дії».`, x.refused > 0 && `Не прийнято, бо доступу до редагування немає або протокол уже затверджено: ${x.refused}.`].filter(Boolean).join(' '));
-          }
+          const x = await takeBackFile(bytes);
+          notes.push([`${x.who}: ${x.added ? `додано ${plural(x.added, 'зміну', 'зміни', 'змін')}` : 'нових змін немає'}.`, x.clash > 0 && `Суперечать вашим: ${x.clash}. Виберіть значення у вкладці «Потребує дії».`, x.refused > 0 && `Не прийнято, бо доступу до редагування немає або протокол уже затверджено: ${x.refused}.`].filter(Boolean).join(' '));
           continue;
         }
         for (const r of await loadFile(bytes)) {
@@ -236,17 +235,8 @@ function FullExchange() {
           <span>{s.unsaved && s.oldest ? `Найдавніша зміна: ${when(s.oldest)}. ` : ''}{s.saved ? `Останній файл: ${when(s.saved.at)}.` : 'Базу ще не зберігали у файл.'}</span></div>
         <ol class="a-st">{steps.map(([n, on]) => <li key={n} data-on={on ? 'yes' : undefined}>{n}</li>)}</ol>
         <FileOut primary />
-        <p>Файл містить усю базу з фото й зашифрований паролем бази.{people.length > 0 && ' Людям із доступом до окремих записів він не підійде.'}</p>
+        <p>Файл містить усю базу з фото й зашифрований паролем бази.{people.length > 0 && ` Цей самий файл передайте людям із доступом: ${people.map((p) => p.f.name).join(', ')}. Вони відкриють його своїм паролем і побачать лише надані записи.`}</p>
       </div></Sec>
-      {people.length > 0 && <Sec title="Файли для людей із доступом"><div class="a-box">
-        {people.map((p) => (
-          <div class="a-pad x-line" key={p.id}>
-            {sharesOf(p).length || p.f.given ? <GuestFile p={p} /> : <p>{p.f.name}: записів ще не надано. Відкрийте запис і виберіть у меню «⋯» «Надати доступ».</p>}
-            {p.f.given && <p>Останній файл: {when(p.f.given)}.</p>}
-          </div>
-        ))}
-        <p class="a-pad">Кожен файл відкриває пароль тієї людини, для якої його збережено.</p>
-      </div></Sec>}
       <Sec title="Зміни з іншого пристрою"><div class="a-box a-pad"><FileIn /><p>Записи об'єднуються, ваші зміни не зникають. Щоб обидва пристрої мали однакові дані, передайте файли в обидва боки.</p></div></Sec>
       <Sec title="Пристрої"><div class="a-box">
         {list.map((p, i) => (
