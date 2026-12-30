@@ -1,5 +1,5 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
-import { all, canEdit, every, find, get, guest, live, type Rec } from './store.ts';
+import { all, canEdit, every, find, get, guest, live, once, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
   OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
@@ -85,8 +85,21 @@ export function deepParts(f: Fields, seen = new Set<string>()): { id: string; ty
   }
   return out;
 }
+/** Записи за ключем. `keys` — усе, під чим запис мають знаходити. */
+const index = (name: string, from: () => Rec[], keys: (r: Rec) => Iterable<string>): ((id: string) => Rec[]) => (id) => {
+  const map = once(name, () => {
+    const m = new Map<string, Rec[]>();
+    for (const r of from()) for (const k of new Set(keys(r))) {
+      const a = m.get(k);
+      if (a) a.push(r);
+      else m.set(k, [r]);
+    }
+    return m;
+  });
+  return [...(map.get(id) ?? [])];
+};
 /** У що входить запис. Багаторазова річ може входити в кілька виробів. */
-export const parentsOf = (id: string): Rec[] => [...all('item'), ...all('tool')].filter((r) => partsOf(r.f).some((p) => p.item === id));
+export const parentsOf = index('parents', () => [...all('item'), ...all('tool')], (r) => partsOf(r.f).map((p) => p.item));
 /** Номери верхніх записів для рядка списку: два перші й кількість решти. */
 const within = (id: string): string => {
   const up = parentsOf(id).map(titleOf);
@@ -137,23 +150,44 @@ export function protoState(p: Rec): State {
   return { text: p.f.back ? 'Повернуто' : 'Чернетка', tone: p.f.back ? 'warn' : '' };
 }
 export const protoName = (p: Rec): string => `${p.f.num ?? 'Без номера'}${(p.f.ed ?? 1) > 1 ? `, ред. ${p.f.ed}` : ''}`;
-export const protosOf = (item: string): Rec[] => all('proto').filter((p) => p.f.item === item).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0));
-/** Чи заповнено хоч одне поле, спільне для кількох записів, серед яких цей. */
-const shared = (f: Fields, id: string): boolean => [...picked(f), ...bound(f)].includes(id)
-  && protoPlaces(f).some((p) => p.with?.includes(id) && Object.keys(f).some((k) => k.startsWith(`v.${p.scope}`) && k.includes(`.${p.section.id}.`) && filled(f[k])));
+export const protosOf = index('protos', () => all('proto').sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)), (p) => (p.f.item ? [p.f.item] : []));
+/** Чернетка нової редакції цього протоколу. */
+export const nextOf = index('next', () => all('proto').filter((p) => p.f.draft), (p) => (p.f.prev ? [p.f.prev] : []));
+/**
+ * Обчислене з полів підписаного протоколу. Його склад зафіксовано, тому результат залежить лише від самих полів і типу основного запису.
+ * Після зміни протоколу його поля — новий об'єкт, і старе забувається само.
+ */
+const kept = new WeakMap<Fields, { main: Rec | null; got: Map<string, unknown> }>();
+function lasting<T>(f: Fields, name: string, make: () => T): T {
+  if (f.draft || !f.parts) return make();
+  const main = subjectOf(f);
+  let c = kept.get(f);
+  if (!c || c.main !== main) kept.set(f, (c = { main, got: new Map() }));
+  if (!c.got.has(name)) c.got.set(name, make());
+  return c.got.get(name) as T;
+}
+/** Кого, крім основного запису, протокол перевіряє: складники з відповідями й записи, для яких заповнено спільні поля. */
+const told = (f: Fields): string[] => lasting(f, 'told', () => {
+  const keys = Object.keys(f).filter((k) => k.startsWith('v.') && filled(f[k]));
+  const out = new Set(keys.map((k) => partOf(k.split('.')[1])));
+  const with_ = new Set([...picked(f), ...bound(f)]);
+  if (with_.size) for (const p of protoPlaces(f)) {
+    if (p.with?.some((id) => with_.has(id)) && keys.some((k) => k.startsWith(`v.${p.scope}`) && k.includes(`.${p.section.id}.`))) p.with.forEach((id) => with_.has(id) && out.add(id));
+  }
+  return [...out].filter((id) => id && id !== f.item);
+});
 /** Чинні протоколи інших виробів, де цей виріб перевірено як складник. */
-export const protosWith = (item: string): Rec[] =>
-  all('proto').filter((p) => !['replaced', 'cancelled'].includes(p.f.state) && p.f.item !== item && (Object.keys(p.f).some((k) => k.startsWith('v.') && filled(p.f[k]) && partOf(k.split('.')[1]) === item) || shared(p.f, item)));
+export const protosWith = index('told', () => all('proto').filter((p) => !['replaced', 'cancelled'].includes(p.f.state)), (p) => told(p.f));
 
 const dead = (p: Rec) => ['replaced', 'cancelled'].includes(p.f.state);
 
 /** Рішення протоколу й колір стану, який воно дає. */
-export function judge(f: Fields, part = ''): { d: string; tone: Tone } {
+export const judge = (f: Fields, part = ''): { d: string; tone: Tone } => lasting(f, `judge ${part}`, () => {
   const all = protoPlaces(f);
   const d = decision(f, all, part);
   const tone = toneOf(d);
   return { d, tone: tone === 'ok' && !known(all, d) ? '' : tone };
-}
+});
 /** Рішення протоколів про запис, останнє перше. */
 const verdictsOf = (r: Rec) => [...protosOf(r.id).filter((p) => !dead(p) && !p.f.draft).map((p) => ({ p, ...judge(p.f) })), ...protosWith(r.id).filter((p) => !p.f.draft).map((p) => ({ p, ...judge(p.f, r.id) }))]
   .filter((x) => x.d).sort((a, b) => (b.p.f.at ?? 0) - (a.p.f.at ?? 0));
@@ -226,7 +260,14 @@ export const titleOf = (r: Rec): string => {
   return r.f.num || r.f.name || 'Без назви';
 };
 const hasFields = (r: Rec): boolean => r.e === 'item' || isThing(r.e);
+/** Картка запису рахується раз на кожну зміну даних: той самий список шукає, сортує й показує її. */
 export function card(r: Rec): Card {
+  const known = once('cards', () => new Map<Rec, Card>());
+  let c = known.get(r);
+  if (!c) known.set(r, (c = makeCard(r)));
+  return c;
+}
+function makeCard(r: Rec): Card {
   const f = r.f;
   const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: r.e === 'item' || isThing(r.e), more: hasFields(r) ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
   const plain = f.archived ? { text: 'В архіві', tone: '' as Tone } : f.draft ? { text: 'Чернетка', tone: '' as Tone } : null;
@@ -250,9 +291,11 @@ export const matches = (c: Card, q: string): boolean => {
 };
 
 /** Креслення, на сторінці яких прив'язано цей запис. */
-export const drawsTo = (id: string): Rec[] => all('draw').filter((d) => d.f[`link.${id}`]);
+export const drawsTo = index('draws', () => all('draw'), (r) => links(r.f));
+const itemsTo = index('items', () => all('item'), (r) => links(r.f));
+const toolsTo = index('tools', () => all('tool'), (r) => links(r.f));
 /** Креслення, обладнання, а для виробу й інші вироби, на сторінці яких прив'язано цей запис. */
-export const linkedFrom = (id: string): Rec[] => [...(get('item', id) ? all('item') : []), ...all('tool')].filter((d) => d.f[`link.${id}`]).concat(drawsTo(id));
+export const linkedFrom = (id: string): Rec[] => [...(get('item', id) ? itemsTo(id) : []), ...toolsTo(id), ...drawsTo(id)];
 /** Креслення, прив'язані до запису з будь-якого боку. */
 export const drawsOf = (r: Rec): Rec[] => [...new Set([...links(r.f).map((id) => get('draw', id)).filter((x): x is Rec => !!x && !x.deleted), ...drawsTo(r.id)])];
 /** Позначення креслень і ревізії виробу; до версії 0.10 їх вводили у виробі текстом. */
@@ -260,8 +303,11 @@ export const drawing = (r: Rec): string => join(r.f.drawing, ...drawsOf(r).map(t
 export const revision = (r: Rec): string => join(r.f.rev, ...drawsOf(r).map((d) => d.f.rev));
 
 /** Записи, у яких прив'язано це креслення, матеріал або обладнання. */
-export const usedIn = (id: string): Rec[] =>
-  [...all('item'), ...THINGS.flatMap((e) => all(e)), ...all('proto'), ...all('tpl')].filter((r) => r.f[`link.${id}`] || picked(r.f).includes(id) || (r.f.body && bound(r.f).includes(id)) || (r.e === 'proto' && r.f.item === id) || (r.e === 'proto' && Object.keys(r.f).some((k) => k.startsWith('v.') && r.f[k] === id)));
+export const usedIn = index('used', () => [...all('item'), ...THINGS.flatMap((e) => all(e)), ...all('proto'), ...all('tpl')], (r) => [
+  ...links(r.f), ...picked(r.f), ...(r.f.body ? bound(r.f) : []),
+  ...(r.e === 'proto' ? [r.f.item ?? '', ...Object.keys(r.f).filter((k) => k.startsWith('v.') && typeof r.f[k] === 'string' && ID.test(r.f[k])).map((k) => r.f[k] as string)] : []),
+]);
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export const duplicates = (): Rec[] => {
   const out: Rec[] = [];

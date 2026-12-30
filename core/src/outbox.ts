@@ -179,6 +179,12 @@ export async function deliverySummary(replica: Replica): Promise<DeliverySummary
   return { changes, oldest: oldest as DeliverySummary['oldest'], blobs, safeToReset: changes[3] === seq && !blobs[0] && !blobs[1] && !blobs[2] };
 }
 
+/** Скільки власних змін уже підтвердили інші пристрої. Те саме число, що `changes[3]`, але без перегляду фото й пакетів. */
+export async function acknowledgedCount(replica: Replica): Promise<number> {
+  const own = all((await readSelf(replica)).seq);
+  return count(subtract(own, subtract(own, await acknowledged(replica))));
+}
+
 /** Найгірший стан доставки серед власних змін сутності; для умови затвердження. */
 export async function entityDelivery(replica: Replica, entity: string, id: string): Promise<Delivery> {
   const [sent, verified, acked] = await deliveryRanges(replica);

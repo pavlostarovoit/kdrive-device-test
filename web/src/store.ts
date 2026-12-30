@@ -1,7 +1,7 @@
 /** Локальна база в пам'яті сторінки: читання миттєве, кожен запис іде в журнал ядра. */
 import { useEffect, useState } from 'preact/hooks';
 import {
-  deliverySummary, hlcTime, importBackup, parseVault, readBackup, Replica, serializeVault, writeBackup,
+  acknowledgedCount, hlcTime, importBackup, parseVault, readBackup, Replica, serializeVault, writeBackup,
   type Bytes, type EntityView, type ImportResult, type VaultFile, type VaultKeys,
 } from '../../core/src/index.ts';
 import { wall } from './time.ts';
@@ -14,6 +14,8 @@ export interface Rec {
   id: string;
   f: Fields;
   deleted: boolean;
+  /** Кілька незалежних значень поля або вилучення всупереч правці: має вирішити людина. */
+  clash: boolean;
   view: EntityView;
 }
 
@@ -43,12 +45,23 @@ let version = 0;
 let sync: SyncState = { unsaved: 0, oldest: null, saved: null, total: 0, received: 0 };
 const local: Record<string, any> = {};
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('protocols');
-if (channel) channel.onmessage = (e) => (e.data === 'again' ? location.reload() : void reloadAll());
+if (channel) channel.onmessage = ({ data: d }) => (d === 'again' ? location.reload() : void (Array.isArray(d) ? pull(d[0], d[1]) : reloadAll()));
 
 const emit = () => {
   version += 1;
   for (const l of listeners) l();
 };
+let once_ = new Map<string, unknown>();
+let onceAt = -1;
+/** Рахує `make` один раз, доки дані не зміняться. Так перелік зв'язків між записами будується раз, а не для кожного рядка таблиці. */
+export function once<T>(name: string, make: () => T): T {
+  if (onceAt !== version) {
+    once_ = new Map();
+    onceAt = version;
+  }
+  if (!once_.has(name)) once_.set(name, make());
+  return once_.get(name) as T;
+}
 /** Перемальовує компонент після кожної зміни даних. */
 export function useStore(): number {
   const [v, set] = useState(version);
@@ -73,10 +86,11 @@ export const isStd = (id: string): boolean => id in STD_F;
 
 const toRec = (e: Entity, view: EntityView): Rec => {
   const f: Fields = Object.fromEntries(Object.entries(view.fields).map(([k, x]) => [k, x.value]));
-  if (e === 'tpl' && isStd(view.id)) return { e, id: view.id, deleted: false, view, f: { ...STD_F[view.id], ...f } };
+  const clash = view.deletionConflict || Object.values(view.fields).some((x) => x.conflict);
+  if (e === 'tpl' && isStd(view.id)) return { e, id: view.id, deleted: false, clash, view, f: { ...STD_F[view.id], ...f } };
   // Запис, у якому шаблон не вибрано, створено зі стандартними полями.
   if (isKind(e) && !f.tpl) f.tpl = STD[e];
-  return { e, id: view.id, deleted: view.deleted, view, f };
+  return { e, id: view.id, deleted: view.deleted, clash, view, f };
 };
 
 export const ENTITY_LIST = ENTITIES;
@@ -96,9 +110,14 @@ export async function openStore(keys?: VaultKeys): Promise<boolean> {
   return true;
 }
 
-export async function reloadAll(): Promise<void> {
+/** По черзі із записами: інакше зміна, зроблена під час читання, зникла б з екрана. */
+export const reloadAll = (): Promise<void> => inTurn(readAll);
+async function readAll(): Promise<void> {
   if (!replica) return;
-  for (const e of ENTITIES) data.set(e, new Map((await replica.list(e, { deleted: true })).map((v) => [v.id, toRec(e, v)])));
+  const r = replica;
+  const lists = await Promise.all(ENTITIES.map((e) => r.list(e, { deleted: true })));
+  ENTITIES.forEach((e, i) => data.set(e, new Map(lists[i].map((v) => [v.id, toRec(e, v)]))));
+  feed = null;
   for (const id of Object.values(STD)) if (!data.get('tpl')!.has(id)) data.get('tpl')!.set(id, toRec('tpl', { id, deleted: false, fields: {} } as unknown as EntityView));
   await readSync();
   emit();
@@ -197,12 +216,16 @@ export const all = (e: Entity): Rec[] => every(e).filter((r) => !r.deleted);
 /** Записи, які можна вибирати: без вилучених, архівних і чернеток. */
 export const live = (e: Entity): Rec[] => all(e).filter((r) => !r.f.archived && !r.f.draft);
 
-async function refresh(e: Entity, id: string): Promise<void> {
-  const view = await replica!.get(e, id);
+/** Перечитує один запис: після власної зміни або зміни в іншій вкладці. */
+async function pull(e: Entity, id: string): Promise<void> {
+  const view = await replica?.get(e, id);
   if (view) data.get(e)!.set(id, toRec(e, view));
   await readSync();
-  channel?.postMessage(0);
   emit();
+}
+async function refresh(e: Entity, id: string): Promise<void> {
+  channel?.postMessage([e, id]);
+  await pull(e, id);
 }
 
 // Записи йдуть по черзі: версія поля завжди відповідає попередньому запису.
@@ -236,7 +259,8 @@ export const restore = (r: Rec): Promise<void> => inTurn(async () => {
   await refresh(r.e, r.id);
 });
 export const history = (r: Rec) => replica!.history(r.e, r.id);
-export const conflicts = () => replica!.conflicts();
+/** Записи, у яких є що узгодити. */
+export const conflicts = (): Rec[] => once('conflicts', () => ENTITIES.flatMap((e) => every(e).filter((r) => r.clash)));
 
 // ---- фото
 
@@ -324,16 +348,22 @@ export const freeNumber = (e: Coded, mark = '', except = ''): string => nextNumb
 
 // ---- файл бази
 
+/** Записи, змінені після останнього файлу. Уже прочитані рядки журналу вдруге не читаються. */
+let fresh: { device: string; from: number; upto: number; ids: Set<string>; oldest: number | null } | null = null;
 async function readSync(): Promise<void> {
-  const self = (await replica!.db.get('self', 'self'))!;
+  if (!replica) return;
+  const { device, seq } = (await replica.db.get('self', 'self'))!;
   const saved = getLocal<Saved | null>('saved', null);
-  const { changes } = await deliverySummary(replica!);
-  const rows = await replica!.db.getAll('log', IDBKeyRange.bound([self.device, (saved?.seq ?? 0) + 1], [self.device, self.seq + 1]));
-  sync = {
-    unsaved: new Set(rows.map((r) => `${r.entity} ${r.id}`)).size,
-    oldest: rows.length ? hlcTime((JSON.parse(rows[0].line) as { hlc: string }).hlc) : null,
-    saved, total: self.seq, received: changes[3],
-  };
+  const received = await acknowledgedCount(replica);
+  const from = saved?.seq ?? 0;
+  const f = fresh?.device === device && fresh.from === from && fresh.upto <= seq ? fresh : (fresh = { device, from, upto: from, ids: new Set(), oldest: null });
+  if (f.upto < seq) {
+    const rows = await replica.db.getAll('log', IDBKeyRange.bound([device, f.upto + 1], [device, seq]));
+    for (const r of rows) f.ids.add(`${r.entity} ${r.id}`);
+    f.oldest ??= rows.length ? hlcTime((JSON.parse(rows[0].line) as { hlc: string }).hlc) : null;
+    f.upto = Math.max(f.upto, seq);
+  }
+  sync = { unsaved: f.ids.size, oldest: f.oldest, saved, total: seq, received };
 }
 export const syncState = (): SyncState => sync;
 
@@ -370,14 +400,47 @@ export interface Event {
   own: boolean;
 }
 const EVENT_FIELDS = new Set(['draft', 'state', 'archived', '_deleted']);
-export async function events(): Promise<Event[]> {
-  const out: Event[] = [];
-  for (const r of await replica!.db.getAll('log')) {
-    if (!EVENT_FIELDS.has(r.field)) continue;
-    const c = JSON.parse(r.line) as { hlc: string; value: any; by?: string };
-    out.push({ key: `${r.device}:${r.seq}`, e: r.entity as Entity, id: r.id, field: r.field, value: c.value, at: hlcTime(c.hlc), by: c.by ?? '', own: r.device === replica!.device });
+/** Скільки часу назад журнал читається одразу; давніше — на прохання. */
+const RECENT = 60 * 86_400_000;
+const WINDOW = 2000;
+/** Прочитана частина журналу: за кожним пристроєм від `low` до `high`. */
+let feed: { list: Event[]; low: Map<string, number>; high: Map<string, number> } | null = null;
+/** Події, найновіші перші. Журнал читається з кінця, а після кожної зміни — лише нові рядки, тому довга історія не сповільнює збереження. */
+export const events = (older = false): Promise<Event[]> => (reading = reading.then(() => readEvents(older), () => readEvents(older)));
+let reading: Promise<Event[]> = Promise.resolve([]);
+/** Чи є ще непрочитані давніші події. */
+export const hasOlder = (): boolean => !!feed && [...feed.low.values()].some((n) => n > 1);
+async function readEvents(older: boolean): Promise<Event[]> {
+  if (!replica) return [];
+  const r = replica;
+  const now = (feed ??= { list: [], low: new Map(), high: new Map() });
+  const found: Event[] = [];
+  const read = async (device: string, a: number, b: number): Promise<number> => {
+    const rows = await r.db.getAll('log', IDBKeyRange.bound([device, a], [device, b]));
+    for (const x of rows) {
+      if (!EVENT_FIELDS.has(x.field)) continue;
+      const c = JSON.parse(x.line) as { hlc: string; value: any; by?: string };
+      found.push({ key: `${x.device}:${x.seq}`, e: x.entity as Entity, id: x.id, field: x.field, value: c.value, at: hlcTime(c.hlc), by: c.by ?? '', own: x.device === r.device });
+    }
+    return rows.length ? hlcTime((JSON.parse(rows[0].line) as { hlc: string }).hlc) : Infinity;
+  };
+  const ends: [string, number][] = [[r.device, (await r.db.get('self', 'self'))!.seq], ...(await r.db.getAll('peers')).map((p): [string, number] => [p.device, p.ranges.at(-1)?.[1] ?? 0])];
+  for (const [device, end] of ends) {
+    const high = now.high.get(device);
+    if (high !== undefined && high < end) await read(device, high + 1, end);
+    let low = now.low.get(device) ?? end + 1;
+    let at = Infinity;
+    while (low > 1 && (older || (high === undefined && at > Date.now() - RECENT))) {
+      const from = Math.max(1, low - WINDOW);
+      at = await read(device, from, low - 1);
+      low = from;
+    }
+    now.high.set(device, end);
+    now.low.set(device, low);
   }
-  return out.sort((a, b) => b.at - a.at);
+  // Той самий масив означає, що нічого не змінилося і перемальовувати не треба.
+  if (found.length) now.list = [...now.list, ...found].sort((a, b) => b.at - a.at);
+  return now.list;
 }
 
 /** Стирає базу лише з цього пристрою. */

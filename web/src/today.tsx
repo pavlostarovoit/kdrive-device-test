@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { wall } from './time.ts';
-import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
+import { all, canEdit, conflicts, every, events, hasOlder, find, get, getLocal, guest, org, save, setLocal, syncState, useStore, restore, remove, type Event, type Rec } from './store.ts';
 import { day, duplicates, personName, protoPlaces, protoState, ownFields, subjectOf, titleOf, typeName, when, progress } from './domain.ts';
 import { mixed, OWN, filled, missing, type Body, type Entity } from './model.ts';
 import { Btn, Empty, go, Icon, ICONS, Link, pathOf, RecRow, Sec } from './ui.tsx';
@@ -19,31 +19,20 @@ export interface Todo {
 const KIND_NAME: Record<string, string> = { item: 'Виріб', proto: 'Протокол', draw: 'Креслення', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння' };
 const open = (r: Rec) => go(pathOf(r, r.f.draft ? '/edit' : ''));
 
-/** Конфлікти читаються з бази окремо, решту видно з даних у пам'яті. */
+/** Журнал подій читається з бази окремо, решту видно з даних у пам'яті. */
 export function useInbox() {
   const v = useStore();
-  const [conf, setConf] = useState<Awaited<ReturnType<typeof conflicts>> | null>(null);
   const [ev, setEv] = useState<Event[]>([]);
   useEffect(() => {
     let on = true;
-    void Promise.all([conflicts(), events()]).then(([c, e]) => {
-      if (!on) return;
-      setConf(c);
-      setEv(e);
-    });
+    void events().then((e) => on && setEv(e));
     return () => {
       on = false;
     };
   }, [v]);
   const late = { ...LATE, ...(org().late ?? {}) };
   const todo: Todo[] = [];
-  const by = new Map<string, number>();
-  for (const f of conf?.fields ?? []) by.set(f.id, (by.get(f.id) ?? 0) + 1);
-  for (const d of conf?.deletions ?? []) by.set(d.id, (by.get(d.id) ?? 0) + 1);
-  for (const id of by.keys()) {
-    const r = find(id);
-    if (r) todo.push({ key: `c${id}`, title: titleOf(r), sub: 'Різні значення з двох пристроїв', act: 'Узгодити', go: () => go(`/conflict/${id}`) });
-  }
+  for (const r of conflicts()) todo.push({ key: `c${r.id}`, title: titleOf(r), sub: 'Різні значення з двох пристроїв', act: 'Узгодити', go: () => go(`/conflict/${r.id}`) });
   for (const r of duplicates()) todo.push({ key: `n${r.id}`, title: titleOf(r), sub: `${KIND_NAME[r.e]}: такий номер має ще один запис`, act: 'Змінити', go: () => go(pathOf(r, r.e === 'proto' && !r.f.draft ? '' : '/edit')) });
   for (const p of all('proto').filter((x) => !x.f.archived && canEdit(x.id))) {
     const it = subjectOf(p.f);
@@ -62,7 +51,8 @@ export function useInbox() {
   const s = syncState();
   const lateSync = !guest() && !!s.oldest && Date.now() - s.oldest > late.sync * 3_600_000;
   const n = { sync: guest() ? new Set(unsent().map((c) => c.id)).size : s.unsaved, todo: todo.length, news: news.filter((x) => x.fresh).length };
-  return { todo, news, n, lateSync, sum: n.sync + n.todo + n.news, tone: n.sync ? 'bad' : n.todo ? '' : 'calm' };
+  const older = hasOlder() ? () => void events(true).then(setEv) : null;
+  return { todo, news, older, n, lateSync, sum: n.sync + n.todo + n.news, tone: n.sync ? 'bad' : n.todo ? '' : 'calm' };
 }
 export type Inbox = ReturnType<typeof useInbox>;
 
@@ -99,7 +89,7 @@ function News({ box }: { box: Inbox }) {
         })}
         {!box.news.length && <Empty>Оновлень ще немає</Empty>}
       </div>
-      {box.news.length > max && <Link onClick={() => setMax(max + 100)}>Показати давніші</Link>}
+      {(box.news.length > max || box.older) && <Link onClick={() => { if (box.news.length <= max) box.older?.(); setMax(max + 100); }}>Показати давніші</Link>}
     </Sec>
   );
 }

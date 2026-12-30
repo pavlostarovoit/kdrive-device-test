@@ -1,7 +1,7 @@
 import { Clock } from './clockface.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
-import { card, deepParts, links, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
+import { card, deepParts, links, nextOf, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
 import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, type Form } from './ui.tsx';
@@ -51,7 +51,7 @@ export async function newProto(id: string, item: string, tpl: string): Promise<v
 
 /** Підписаний протокол не змінюють: правки йдуть у нову редакцію з тим самим номером. */
 export async function startRevision(p: Rec): Promise<void> {
-  const open = all('proto').find((x) => x.f.prev === p.id && x.f.draft);
+  const open = nextOf(p.id)[0];
   if (open) return go(pathOf(open, '/edit'));
   const id = crypto.randomUUID();
   const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|pre\.|was\.|state$|draft$|back$|parts$|seen$|archived$|cancel$)/.test(k)));

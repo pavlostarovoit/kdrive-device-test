@@ -3,11 +3,11 @@ import { useWidths } from './widths.tsx';
 import { useOrder } from './order.tsx';
 import { ACT } from './icons.ts';
 import type * as preact from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ShareBox } from './share.tsx';
 import { canEdit, guest, find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
-  byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
+  byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, nextOf, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
@@ -51,7 +51,7 @@ export function useActions(r: Rec | null, page = false): Actions {
   // Людина з доступом до окремих записів править лише дозволені; створювати, видаляти й архівувати може власник бази.
   const own = !guest();
   const may = canEdit(r.id);
-  const next = signed ? all('proto').find((x) => x.f.prev === r.id && x.f.draft) : undefined;
+  const next = signed ? nextOf(r.id)[0] : undefined;
   const edit = !live1 || locked || !may || (!own && signed && state === 'approved') ? null : () => {
     if (next) return go(pathOf(next, '/edit'));
     if (signed) return setAsk('edit');
@@ -72,7 +72,7 @@ export function useActions(r: Rec | null, page = false): Actions {
     else if (!r.f.draft && !isStd(r.id)) menu.push({ name: 'Архівувати', go: () => void save(r.e, r.id, { archived: true }) });
     if (own && !(signed && state === 'cancelled') && !isStd(r.id)) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk('del'), del: true });
   }
-  const used = r.e === 'item' ? protosOf(r.id).length : isThing(r.e) ? usedIn(r.id).length : 0;
+  const used = ask !== 'del' ? 0 : r.e === 'item' ? protosOf(r.id).length : isThing(r.e) ? usedIn(r.id).length : 0;
   const no = () => setAsk('');
   const notice = ask === 'share' ? <ShareBox r={r} onClose={no} /> : ask === 'del' ? (
     <Ask
@@ -225,6 +225,20 @@ function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolea
   );
 }
 
+/** Довгий список малюється частинами: наступна з'являється, щойно до неї догортають. */
+const PART = 120;
+function useParts(total: number) {
+  const [max, set] = useState(PART);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (total <= max || !end.current) return;
+    const o = new IntersectionObserver((x) => x.some((e) => e.isIntersecting) && set(max + PART), { rootMargin: '1500px' });
+    o.observe(end.current);
+    return () => o.disconnect();
+  }, [total, max]);
+  return { max, end: total > max && <div ref={end} aria-hidden="true" /> };
+}
+
 /** `inner` — список усередині іншої сторінки, без власної шапки. */
 export function List({ page, wide, inner }: { page: string; wide: boolean; inner?: boolean }) {
   useStore();
@@ -240,6 +254,8 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   const narrow = !!st.q.trim() || !!st.show || Object.values(st.drop).some(Boolean);
   const shut = getLocal<string[]>(`fold.${page}`, []);
   const tree = base.e === 'item' || base.e === 'tool' ? nest(rows, narrow ? [] : shut) : rows.map((r) => ({ r, depth: 0, kids: 0, at: r.id }));
+  const parts = useParts(tree.length);
+  const part = tree.slice(0, parts.max);
   const fold = ({ r, kids }: Line) => {
     if (!kids || narrow) return null;
     const off = shut.includes(r.id);
@@ -274,8 +290,9 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
         )}
       </div>
       {rows.length > 0 && (wide
-        ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col">{def.first}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k} {...o.head(x.k)}>{o.handle(x.k, x.name, x.name)}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{tree.map((x) => <Row key={x.at} r={x.r} cols={cols} wide depth={x.depth} fold={fold(x)} />)}</tbody></table></div>
-        : <div class="a-box">{tree.map((x) => <Row key={x.at} r={x.r} cols={cols} wide={false} depth={x.depth} fold={fold(x)} />)}</div>)}
+        ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col">{def.first}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k} {...o.head(x.k)}>{o.handle(x.k, x.name, x.name)}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide depth={x.depth} fold={fold(x)} />)}</tbody></table></div>
+        : <div class="a-box">{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide={false} depth={x.depth} fold={fold(x)} />)}</div>)}
+      {parts.end}
       {!rows.length && (none && !st.show
         ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший.' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
         : <><p>Нічого не знайдено.</p>{(st.q || st.show || Object.values(st.drop).some(Boolean)) && <Link onClick={() => put({ q: '', show: '', drop: {} })}>Прибрати пошук і фільтри</Link>}</>)}
