@@ -6,8 +6,8 @@ import { node, only, START, testVault, visible, type Node } from './support.ts';
 const ID = '44444444-4444-4444-8444-444444444444';
 
 /**
- * Імітація папки, якою її може бачити Chrome на Android: поведінка припущена за кодом kDrive
- * і Chrome (§3.4 брифа), на пристрої не перевірена.
+ * Імітація папки, якою її може бачити Chrome на Android: поведінка припущена,
+ * на пристрої не перевірена.
  */
 class Provider {
   readonly files = new Map<string, Bytes>();

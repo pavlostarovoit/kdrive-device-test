@@ -81,7 +81,7 @@ export interface BlobRow {
   size: number;
   own: boolean;
   addedAt: number;
-  /** Файл є в папці kDrive і прочитаний назад. */
+  /** Файл є у спільній папці й прочитаний назад. */
   inFolder: boolean;
 }
 

@@ -183,7 +183,7 @@ export class FileExchange {
     return markPacket(this.replica, number, 'void');
   }
 
-  /** Самоперевірка: файл, вибраний у kDrive, порівнюється з усіма своїми пакетами. null — це не наш пакет. */
+  /** Самоперевірка: вибраний файл порівнюється з усіма своїми пакетами. null — це не наш пакет. */
   async verify(bytes: Bytes): Promise<number | null> {
     const hash = toHex(sha256(bytes));
     const record = (await this.replica.db.getAll('outbox')).find((p) => p.hash === hash);

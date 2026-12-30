@@ -1,4 +1,4 @@
-/** Розташування файлів у папці сховища (§3.2 брифа). */
+/** Розташування файлів у папці сховища. */
 export const VAULT = 'vault.json';
 export const DEVICES = 'devices';
 export const EXCHANGE = 'обмін';

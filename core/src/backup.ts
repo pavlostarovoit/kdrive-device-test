@@ -7,7 +7,7 @@ import type { Replica } from './replica.ts';
 import { parseVault, serializeVault, type VaultFile } from './vault.ts';
 
 /*
- * Уся база одним файлом (docs/FORMAT.md, розділ «Файл бази»):
+ * Уся база одним файлом:
  *   0  4  "PRTB"
  *   4  1  версія = 1
  *   5  3  0

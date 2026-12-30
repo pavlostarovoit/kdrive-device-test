@@ -6,7 +6,7 @@ import { exchangePath, journalPath } from './paths.ts';
 import { addRange, contains, count, last, subtract, union, type Ranges } from './ranges.ts';
 import type { Replica } from './replica.ts';
 
-/** 0 — лише на пристрої, 1 — надіслано, 2 — є в kDrive, 3 — отримано іншим пристроєм (§3.3 брифа). */
+/** 0 — лише на пристрої, 1 — надіслано, 2 — є у спільній папці, 3 — отримано іншим пристроєм. */
 export type Delivery = 0 | 1 | 2 | 3;
 
 const readSelf = async (replica: Replica): Promise<Self> => (await replica.db.get('self', 'self'))!;
@@ -179,7 +179,7 @@ export async function deliverySummary(replica: Replica): Promise<DeliverySummary
   return { changes, oldest: oldest as DeliverySummary['oldest'], blobs, safeToReset: changes[3] === seq && !blobs[0] && !blobs[1] && !blobs[2] };
 }
 
-/** Найгірший стан доставки серед власних змін сутності; для умови затвердження (§5 брифа). */
+/** Найгірший стан доставки серед власних змін сутності; для умови затвердження. */
 export async function entityDelivery(replica: Replica, entity: string, id: string): Promise<Delivery> {
   const [sent, verified, acked] = await deliveryRanges(replica);
   const rows = await replica.db.getAllFromIndex('log', 'target', IDBKeyRange.bound([entity, id], [entity, id, []]));

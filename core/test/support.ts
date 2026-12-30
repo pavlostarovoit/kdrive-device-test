@@ -3,7 +3,7 @@ import { createVault, DirectSync, FileExchange, Replica, type Bytes, type Folder
 
 type Files = Map<string, Bytes>;
 
-/** Локальна копія папки kDrive з імітацією збоїв. */
+/** Локальна копія спільної папки з імітацією збоїв. */
 export class MemoryFolder implements FolderStorage {
   readonly files: Files = new Map();
   /** Змінене тут, але ще не вивантажене. */
@@ -46,7 +46,7 @@ export class MemoryFolder implements FolderStorage {
   }
 }
 
-/** Хмара kDrive: переносить файли між копіями папки й перевіряє правило «один автор на файл». */
+/** Хмара: переносить файли між копіями папки й перевіряє правило «один автор на файл». */
 export class Cloud {
   readonly files: Files = new Map();
   private readonly authors = new Map<string, MemoryFolder>();

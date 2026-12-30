@@ -3,7 +3,7 @@ import { CoreError } from './errors.ts';
 import type { VaultKeys } from './vault.ts';
 
 /*
- * Зашифрований файл (docs/FORMAT.md, розділ 3):
+ * Зашифрований файл:
  *   0  4  "PRTK"
  *   4  1  версія = 1
  *   5  1  вид

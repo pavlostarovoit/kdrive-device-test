@@ -3,7 +3,7 @@ import './app.css';
 import './build.css';
 import './sheet.css';
 import './extra.css';
-import { render } from 'preact';
+import { Component, render, type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { canEdit, every, find, get, getLocal, guest, isOpen, me, openStore, setLocal, useStore } from './store.ts';
 import { protoName, titleOf } from './domain.ts';
@@ -53,6 +53,22 @@ function parentPage(page: string, id: string, act: string, wide: boolean): [path
     return act && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [page === 'tpls' ? '/settings/tpls' : `/${page}`, LISTS[page].title];
   }
   return !wide && ['draws', 'lots', 'tools', 'cmp', 'settings', 'tpls'].includes(page) ? ['/more', 'Ще'] : null;
+}
+
+/** Помилка на одній сторінці не закриває решту застосунку: меню працює, інша сторінка відкривається. */
+class Guard extends Component<{ at: string; children: ComponentChildren }, { bad: boolean }> {
+  state = { bad: false };
+  componentDidCatch(e: unknown) {
+    console.error(e);
+    this.setState({ bad: true });
+  }
+  componentDidUpdate(was: { at: string }) {
+    if (this.state.bad && was.at !== this.props.at) this.setState({ bad: false });
+  }
+  render() {
+    if (!this.state.bad) return this.props.children;
+    return <><div class="a-hd"><div class="a-tt"><h1>Сторінку не вдалося показати</h1></div></div><p>Дані в базі не змінено. Відкрийте іншу сторінку або повторіть.</p><div class="a-cs"><Btn onClick={() => location.reload()}>Повторити</Btn></div></>;
+  }
 }
 
 function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
@@ -121,7 +137,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
         {news && <News since={update ? __BUILD__ : was ?? undefined} fresh={!!update} onUpdate={update ? install : undefined} onClose={() => { setNews(false); if (!update) { setWas(null); void markSeen(); } }} />}
         {box.lateSync && !(page === 'today' && id === 'sync') && <div class="x-new"><p>Зміни давно не зберігали у файл.</p><button type="button" class="a-lk" onClick={() => go('/today/sync')}>Зберегти</button></div>}
         {up && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => go(up[0])}>‹ {up[1]}</button></div>}
-        <main class="a-main">{body}</main>
+        <main class="a-main"><Guard at={r.key}>{body}</Guard></main>
       </div>
     </div>
       {!wide && (

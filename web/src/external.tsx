@@ -10,7 +10,7 @@ export const extOf = (f: Fields): (Url | Attached)[] => [...urls(f), ...files(f)
 
 /** Адресу без «https://» доповнюємо; інші схеми, наприклад javascript:, не приймаємо. */
 export function webUrl(text: string): string {
-  const t = text.trim();
+  const t = String(text ?? '').trim();
   try {
     const u = new URL(/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(t) ? t : `https://${t}`);
     return /^https?:$/.test(u.protocol) && (u.hostname.includes('.') || u.hostname === 'localhost') ? u.href : '';
@@ -20,10 +20,18 @@ export function webUrl(text: string): string {
 }
 const label = (x: Url): string => {
   if (x.n) return x.n;
-  const u = new URL(x.u);
-  return `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : decodeURI(u.pathname)}`;
+  try {
+    const u = new URL(webUrl(x.u));
+    return `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : decodeURI(u.pathname)}`;
+  } catch {
+    // Знак % в адресі не завжди є кодом символу: тоді показуємо адресу як є.
+    return x.u;
+  }
 };
-const Out = ({ x, cls }: { x: Url; cls?: string }) => (webUrl(x.u) ? <a class={cls} href={x.u} target="_blank" rel="noopener noreferrer">{label(x)}</a> : <>{x.n || x.u}</>);
+const Out = ({ x, cls }: { x: Url; cls?: string }) => {
+  const u = webUrl(x.u);
+  return u ? <a class={cls} href={u} target="_blank" rel="noopener noreferrer">{label(x)}</a> : <>{x.n || x.u}</>;
+};
 
 /** Перелік для аркуша A4: файл названо, бо сам він лишається в базі. */
 export const ExtList = ({ f }: { f: Fields }) => (

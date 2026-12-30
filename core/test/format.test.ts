@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -55,10 +55,11 @@ test('новий пристрій читає сховище за паролем 
   }
 });
 
-const python = spawnSync('python3', ['-c', 'from cryptography.hazmat.primitives.kdf.argon2 import Argon2id']).status === 0;
+const reader = join(import.meta.dirname, '../tools/read_vault.py');
+const python = existsSync(reader) && spawnSync('python3', ['-c', 'from cryptography.hazmat.primitives.kdf.argon2 import Argon2id']).status === 0;
 
 test.skipIf(!python).each(['password', 'recoveryKey'] as const)('Python без застосунку отримує той самий стан: %s', (kind) => {
-  const run = spawnSync('python3', [join(import.meta.dirname, '../tools/read_vault.py'), root, out], { input: `${secrets[kind]}\n`, encoding: 'utf8' });
+  const run = spawnSync('python3', [reader, root, out], { input: `${secrets[kind]}\n`, encoding: 'utf8' });
   expect([run.status, run.stderr]).toEqual([0, '']);
   const state = JSON.parse(readFileSync(join(out, 'state.json'), 'utf8')) as any[];
   expect(
