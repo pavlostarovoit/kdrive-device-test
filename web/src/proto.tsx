@@ -224,7 +224,7 @@ function Setup({ form: base, id, again }: { form: Form; id: string; again?: Agai
               )}{tpls.map((t) => (
                 <button type="button" class="a-row" key={t.id} aria-pressed={chosen?.id === t.id} onClick={() => set('tpl', t.id)}><span class="a-rt"><strong>{t.f.name}</strong><span>{(t.f.body as Body).steps.map((s) => s.t).join(', ')}</span><span>{t.id === was?.tpl && t.f.rev !== was!.tplRev ? `у протоколі ред. ${was!.tplRev ?? 1}, зараз ${card(t).l2}` : card(t).l2}{t.f.type ? `, ${typeName(t.f.type)}` : ''}</span></span></button>
               ))}</div></div>
-            ) : <><p>{say.noTpl}</p><Link onClick={() => go('/settings/tpls')}>Перейти до шаблонів</Link></>}
+            ) : <><p>{say.noTpl}</p><Link onClick={() => go('/setup/tpls')}>Перейти до шаблонів</Link></>}
             {kept.length > 0 && <p>Є сховані відповіді: {kept.map((r) => (r.e === 'tpl' ? `шаблон «${r.f.name}»` : titleOf(r))).join(', ')}. Виберіть цей запис знову, і вони повернуться.</p>}
           </Sec>
           <LinkBox items f={f} set={set} note={was ? undefined : "Прив'язане в шаблоні додасться саме."} />
@@ -418,7 +418,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
             {f.note && <Sec title="Опис"><div class="a-box a-pad"><p class="x-pre">{f.note}</p></div></Sec>}
             {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : SUBJECT[(item?.e ?? 'item') as Subject].whole}</span><strong>{d}</strong></div>)}</div></Sec>}
             {f.draft && f.body && <Sec title="Хід заповнення"><div class="a-box a-pad"><p>{progress(f, missing(f.body as Body, f, places).length)}</p></div></Sec>}
-            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && may && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p>{!guest() && <Link onClick={() => go('/settings')}>Змінити</Link>}</div>}</Sec>
+            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && may && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p>{!guest() && <Link onClick={() => go('/profile')}>Змінити</Link>}</div>}</Sec>
             {(old || newer) && <Sec title="Редакції"><div class="a-box">{[old, newer].filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
           </div>
           <div class="a-g">

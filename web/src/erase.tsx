@@ -18,7 +18,7 @@ export function Erase({ link }: { link?: boolean }) {
   return (
     <div class="n-note" role="alert">
       <p>Стерти базу, фото, PIN-код і налаштування застосунку в цьому браузері? {left ? `${plural(left, 'зміну', 'зміни', 'змін')} не збережено у файл, повернути це буде неможливо.` : 'Повернути дані можна буде лише зі збереженого файлу бази.'}</p>
-      <div class="a-cs"><Btn second danger onClick={erase}>Стерти назавжди</Btn>{left > 0 && !link && <Btn second onClick={() => go('/today/sync')}>Спершу зберегти зміни</Btn>}<Btn second onClick={() => setAsk(false)}>Не стирати</Btn></div>
+      <div class="a-cs"><Btn second danger onClick={erase}>Стерти назавжди</Btn>{left > 0 && !link && <Btn second onClick={() => go('/file')}>Спершу зберегти зміни</Btn>}<Btn second onClick={() => setAsk(false)}>Не стирати</Btn></div>
       {msg && <p>{msg}</p>}
     </div>
   );

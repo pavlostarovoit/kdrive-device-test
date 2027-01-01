@@ -333,7 +333,7 @@ function CardTemplate({ form, id }: { form: Form; id: string }) {
           <div class="x-pv a-two"><Sec title="Дані"><div class="a-box a-pad"><Text name="Номер" value={v.num ?? ''} onInput={(x) => setV({ ...v, num: x })} /><ThingFields bare={item} tpl={f} f={{ ...ownStart({ f } as Rec), ...v }} set={(k, x) => setV((o) => ({ ...o, [k]: x }))} /></div></Sec></div>
         </div></div>
       </div>
-      <Bar form={form} go={form.auto ? 'Зберегти шаблон' : 'Зберегти зміни'} onSave={() => void save()} onQuit={() => { if (!form.auto) form.drop(); back('/settings/tpls'); }} />
+      <Bar form={form} go={form.auto ? 'Зберегти шаблон' : 'Зберегти зміни'} onSave={() => void save()} onQuit={() => { if (!form.auto) form.drop(); back('/setup/tpls'); }} />
     </div>
   );
 }
@@ -542,7 +542,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
           {view === '0' ? <div class="x-pv a-two"><Preview f={f} at={si} onStep={toStep} /></div> : <div class="b-w"><Sheet blank title={f.name || 'Протокол'} f={{ ...f, ...(b.look === 2 ? { 'rep.a': 1 } : {}) }} /></div>}
         </div></div>
       </div>
-      <Bar form={form} go={form.auto ? 'Зберегти шаблон' : 'Зберегти редакцію'} onSave={() => void save()} onQuit={() => { if (!form.auto) form.drop(); back('/settings/tpls'); }} />
+      <Bar form={form} go={form.auto ? 'Зберегти шаблон' : 'Зберегти редакцію'} onSave={() => void save()} onQuit={() => { if (!form.auto) form.drop(); back('/setup/tpls'); }} />
     </div>
   );
 }

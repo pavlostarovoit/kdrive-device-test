@@ -208,7 +208,7 @@ function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolea
   if (!wide) {
     return (
       <>
-        <div class="a-rw" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} /><button type="button" class="a-row" onClick={r.deleted ? undefined : open}><Thumb c={c} /><CardText c={c} /><Chip s={state} /></button>{fold}{menu}</div>
+        <div class="a-rw" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} /><button type="button" class="a-row" onClick={r.deleted ? undefined : open}><Thumb c={c} tpl={r.e === 'tpl'} /><CardText c={c} /><Chip s={state} /></button>{fold}{menu}</div>
         {a.notice && <div class="a-ask">{a.notice}</div>}
       </>
     );
@@ -239,13 +239,15 @@ function useParts(total: number) {
   return { max, end: total > max && <div ref={end} aria-hidden="true" /> };
 }
 
-/** `inner` — список усередині іншої сторінки, без власної шапки. */
-export function List({ page, wide, inner }: { page: string; wide: boolean; inner?: boolean }) {
+/** `head` — шапка сторінки, на якій список стоїть однією з вкладок: вона отримує дії списку. */
+export function List({ page, wide, head }: { page: string; wide: boolean; head?: (actions: preact.ComponentChildren) => preact.ComponentChildren }) {
   useStore();
   const def = LISTS[page];
   const base = def;
   const [pick, setPick] = useState(false);
   const [st, set] = useState(kept[page] ?? { q: '', show: '', drop: {} });
+  const picked = Object.values(st.drop).filter(Boolean).length + +!!st.show;
+  const [filters, setFilters] = useState(picked > 0);
   const put = (x: Partial<typeof st>) => set((kept[page] = { ...st, ...x }));
   const pool = every(base.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
   const rows = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v)).map((r) => ({ r, c: card(r) }))
@@ -272,14 +274,14 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
   const sorted = o.order.map((k) => can.find((x) => x.k === k)!);
   const cols = sorted.filter((x) => chosen.includes(x.k));
   const w = useWidths(page, ['_', ...cols.map((x) => x.k)], 48);
-  return (
-    <>
-      <div class={inner ? 'x-inner' : 'a-hd'}>
-        <div class="a-tt">{inner ? <h2>{def.title}</h2> : <h1>{def.title}</h1>}<div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div></div>
+  const actions = <div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div>;
+  const tools = (
+      <>
         <div class="a-flt">
-          <input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
-          {def.drops?.filter((d) => d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
-          <Chips label="Стан" opts={SHOW} value={st.show} onPick={(show) => put({ show })} />
+          <div class="x-q"><input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
+            {!wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label={picked ? `Фільтри, вибрано: ${picked}` : 'Фільтри'} aria-expanded={filters} onClick={() => setFilters(!filters)}><Icon d={ICONS.filter} />{picked > 0 && !filters && <i class="x-dot" />}</button>}</div>
+          {(wide || filters) && <>{def.drops?.filter((d) => d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
+          <Chips label="Стан" opts={SHOW} value={st.show} onPick={(show) => put({ show })} /></>}
         </div>
         {wide && pick && (
           <div class="x-cols" role="group" aria-label="Стовпці таблиці">
@@ -288,7 +290,11 @@ export function List({ page, wide, inner }: { page: string; wide: boolean; inner
             <div class="a-cs"><Btn second onClick={() => setPick(false)}>Готово</Btn>{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}{o.own && <Link onClick={() => void o.reset()}>Повернути типовий порядок</Link>}{w.on && <Link onClick={w.reset}>Повернути типову ширину</Link>}</div>
           </div>
         )}
-      </div>
+      </>
+  );
+  return (
+    <>
+      {head ? <>{head(actions)}<div class="x-inner">{tools}</div></> : <div class="a-hd"><div class="a-tt"><h1>{def.title}</h1>{actions}</div>{tools}</div>}
       {rows.length > 0 && (wide
         ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col">{def.first}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k} {...o.head(x.k)}>{o.handle(x.k, x.name, x.name)}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide depth={x.depth} fold={fold(x)} />)}</tbody></table></div>
         : <div class="a-box">{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide={false} depth={x.depth} fold={fold(x)} />)}</div>)}
@@ -336,6 +342,7 @@ export function History({ r, v }: { r: Rec; v: number }) {
 /** Усе, що протоколи записали саме про цей складник, креслення, матеріал чи обладнання. */
 function Mentions({ r }: { r: Rec }) {
   const list = mentions(r);
+  if (!list.length) return null;
   return (
     <Sec title="Згадки в протоколах" hit={list.some((m) => m.secs.length > 0)}>
       {list.map(({ p, secs, fields, empty }) => (

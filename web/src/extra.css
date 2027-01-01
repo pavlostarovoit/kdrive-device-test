@@ -191,7 +191,7 @@ body,.a{background:#fff}
 .x-colr{display:flex;align-items:center}.x-colr>.b-ck{flex:1;min-width:0}.a .x-colr .b-i:disabled{color:#BDBDBD;cursor:default;background:transparent}
 .a .x-fold,.a-t .a-tn>.x-fold{flex:none;height:var(--c);padding:0 6px 0 2px;border:0;border-radius:4px;background:transparent;color:#545454;display:flex;align-items:center;font-size:var(--f);line-height:var(--l);text-decoration:none}.a .x-fold:hover,.a-t .a-tn>.x-fold:hover{background:#EFEFEF;color:#000}.x-fold[aria-expanded=false] svg{transform:rotate(-90deg)}.a-tn>.x-fold{margin-left:-8px}
 .x-copy{position:relative;display:inline-flex}.a .x-said{position:absolute;top:calc(100% + 4px);right:0;z-index:5;padding:4px 8px;border-radius:4px;background:#000;color:#fff;font-size:var(--s);white-space:nowrap}.x-said:empty{display:none}
-@media(max-width:759px){.a .x-copy .x-cols-b{width:44px}}
+@media(max-width:759px){.a .x-cols-b{width:44px;flex:none}}
 .d a{color:inherit;text-decoration:underline}
 .a .a-side .a-home{width:auto;padding:0 6px;display:inline-flex;align-items:center;gap:8px}.a-home strong{font-size:16px;line-height:20px;font-weight:600}.a-side:has(.a-tg input:checked) .a-home strong{display:none}
 /* Ширина поля підказує, скільки в нього вводити: число коротке, рядок середній, область на зручний для читання рядок. */
@@ -230,3 +230,54 @@ body,.a{background:#fff}
 .x-share>.a-lk{align-self:flex-start}
 .a .a-tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 .x-idf>.a-lk{justify-self:start}
+/* Меню: пошук, стан файлу бази, людина. */
+.a-side .x-find{flex:none;margin:0 0 8px;background:#EFEFEF;color:#545454}.a-side .x-find:hover{background:#E6E6E6}.x-find kbd{margin-left:auto;padding:0 5px;border:1px solid #CDCDCD;border-radius:3px;background:#fff;font-family:inherit;font-size:11px;line-height:16px}
+.a-side:has(.a-tg input:checked) .x-find{background:transparent}.a-side:has(.a-tg input:checked) .x-find kbd{display:none}
+.a small[data-t=warn],.a .a-rt>span[data-t=warn]{color:#8A4B00}.a small[data-t=bad],.a .a-rt>span[data-t=bad]{color:#C13211}
+.x-dot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#000}.x-dot[data-t=warn]{background:#C37500}.x-dot[data-t=bad]{background:#C13211}.a-side:not(:has(.a-tg input:checked)) .x-dot{display:none}
+.x-meb{display:flex;align-items:center;gap:2px}.x-meb>.a-me{flex:1;min-width:0}.a-side .x-lockb{flex:none;width:32px;padding:0;justify-content:center}.a-side .x-lockb:hover{background:#EFEFEF}.a-side:has(.a-tg input:checked) .x-meb{flex-direction:column;align-items:stretch}.a-side:has(.a-tg input:checked) .x-lockb{width:auto}
+/* Налаштування: перелік розділів ліворуч, на телефоні він є окремою сторінкою. */
+.x-idx{display:grid;gap:8px}.a-row>svg{flex:none;color:#545454}
+.x-who{display:flex;align-items:center;gap:12px}.x-who>.a-av{width:40px;height:40px;font-size:13px;line-height:40px;letter-spacing:0}
+.x-how{font-size:var(--f);line-height:var(--l)}.x-how summary{width:fit-content;min-height:var(--cl);cursor:pointer;color:#0A64EB;font-weight:450;text-decoration:underline;text-underline-offset:3px}.x-how ul{max-width:640px;margin:8px 0 0;padding-left:20px;display:grid;gap:6px;color:#434343}
+/* Завдання й файл бази. */
+@container app (min-width:760px) and (max-width:999px){.x-two{flex-direction:column;align-items:stretch}.x-two>.a-col{flex:none}}
+.x-strip{display:flex;align-items:center;gap:10px;margin:calc(var(--g)*-1) -16px 0;padding:0 16px;border-bottom:1px solid #DFDFDF;background:#fff;font-size:14px;line-height:20px}.x-strip>svg{flex:none;color:#8A4B00}.x-strip>span{flex:1;min-width:0}
+.a :is(.a-td,.a-two) .a-sec>.x-uns{margin:12px 0 0}.x-uns>.a-pad{padding-top:8px;padding-bottom:8px}.a :is(.a-td,.a-two) .a-sec:has(>.x-uns){padding-bottom:0}
+/* Пошук у всій базі. */
+.x-seek{box-sizing:border-box;width:min(640px,calc(100vw - 32px));max-height:min(640px,calc(100dvh - 96px));margin:64px auto auto;padding:0;border:1px solid #000;border-radius:6px;background:#fff;color:#000;font-family:inherit;overflow:hidden}.x-seek[open]{display:flex;flex-direction:column}.x-seek::backdrop{background:rgba(0,0,0,.5)}
+.x-seek-h{flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px}.x-seek-h>svg{flex:none;color:#545454}.x-seek-h input{flex:1;min-width:0;height:40px;padding:0;border:0;background:transparent;font-size:16px}.a .x-seek-h input:focus-visible{outline:none}
+.x-seek-l{overflow-y:auto;border-top:1px solid #DFDFDF}.x-seek [aria-current=true]{background:#EFEFEF}.x-seek>.a-pad{border-top:1px solid #DFDFDF}
+@media(max-width:759px){.x-seek{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding-top:env(safe-area-inset-top)}}
+.x-q{display:flex;gap:8px}.x-q>.a-find{flex:1;min-width:0}@container app (min-width:760px){.a-flt .x-q>.a-find{flex:1 1 200px;min-width:160px}}
+.a .x-q .x-cols-b{position:relative;flex:none}
+@container app (min-width:760px){.x-q{display:contents}}
+/* Телефон: стан запису стоїть біля назви, а текст займає всю ширину рядка. */
+@container app (max-width:759px){
+.b-t .a-sec{gap:0;border-top:1px solid #DFDFDF;border-bottom:1px solid #DFDFDF;background:#fff}.b-t .a-sec>:is(h2,.a-sh){padding:12px 16px}.b-t .a-sec>.a-box{margin:0;border:0;border-top:1px solid #EFEFEF}.b-t .a-sec>p{padding:12px 16px}
+.a-flt>.a-lk{align-self:flex-start}
+.a-row:has(>.a-rt+.a-c){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px}.a-row:has(>.a-rt+.a-c)>.a-th{grid-row:1/span 3;align-self:start}.a-row:has(>.a-rt+.a-c)>.a-rt{display:contents}
+.a-row:has(>.a-rt+.a-c)>.a-rt>*{grid-column:2/-1}.a-row:has(>.a-rt+.a-c)>.a-rt>strong{grid-column:2;grid-row:1;align-self:center}.a-row:has(>.a-rt+.a-c)>.a-c{grid-column:3;grid-row:1;align-self:center}
+.a-row:has(>.a-rt+.a-c):not(:has(>.a-th)){grid-template-columns:minmax(0,1fr) auto}.a-row:has(>.a-rt+.a-c):not(:has(>.a-th))>.a-rt>*{grid-column:1/-1}.a-row:has(>.a-rt+.a-c):not(:has(>.a-th))>.a-rt>strong{grid-column:1}.a-row:has(>.a-rt+.a-c):not(:has(>.a-th))>.a-c{grid-column:2}
+.a-row:has(>.a-rt+.a-c)>.x-lvl{grid-column:1/-1;margin-top:4px}.x-acc .x-lvl .x-sel{width:100%}.x-acc .x-lvl{justify-content:stretch}.x-acc>.a-row{flex-wrap:wrap}.x-acc>.a-row>.x-lvl{flex:1 1 100%}
+.a-st li{font-size:12px;letter-spacing:-.01em}.a-bar>.a-b{flex:1 1 auto;white-space:nowrap}
+}
+/* Список на вкладці розділу: дії стоять в одному рядку з фільтрами. */
+@container app (min-width:760px){.x-inner{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px}.x-inner>.a-flt{flex:1 1 400px}.x-inner>.x-cols{flex:1 1 100%}}
+.a-rw>.a-row[aria-expanded]:hover{background:#F7F7F7}
+/* Позначка типу на місці іконки. */
+.x-mk{flex:none;min-width:28px;height:28px;padding:0 6px;border-radius:4px;background:#EFEFEF;color:#000;font-size:12px;line-height:28px;font-style:normal;font-weight:500;text-align:center}
+.x-next{flex:none;color:#000;font-weight:500;font-variant-numeric:tabular-nums}.x-codes>.a-row>svg:last-child{transition:transform .15s}.x-codes>.a-row[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}.x-codes:last-child{border-bottom:0}
+.x-rule{border-top:1px solid #EFEFEF;background:#FAFAFA}.x-rule .a-row{background:transparent}.x-rule>div:first-child>.a-row:first-child{border-top:0}
+@container app (min-width:1000px){.x-rule{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}.x-rule>div:first-child{border-right:1px solid #EFEFEF}}
+/* Профіль на телефоні: окрема картка, не схожа на рядки розділів. */
+.x-mine{display:flex;align-items:center;gap:4px;padding:0 8px 0 0;border:1px solid #CDCDCD;border-radius:12px;background:#fff}.x-mine>button{border:0;background:transparent;text-align:left}.x-mine>button:first-child{flex:1;min-width:0;min-height:80px;padding:12px 8px 12px 16px;display:flex;align-items:center;gap:16px}
+.x-mine .a-av{width:48px;height:48px;background:#000;color:#fff;font-size:15px;line-height:48px;letter-spacing:0}.x-mine .a-rt>strong{font-size:18px;line-height:24px}.x-mine .x-lockb{flex:none;width:48px;height:48px;padding:0;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#000}
+/* Телефон: коротка назва дії, вкладки від лівого краю. */
+@container app (max-width:759px){.x-nl{display:none}.x-ns{text-transform:capitalize}.a-tb{justify-content:flex-start;gap:22px}}
+.a-up>button:first-child{gap:12px}.a-up>button:first-child>svg{flex:none;color:#545454}
+/* Пошук на сторінці «Ще»: вигляд поля, а не ще одного рядка розділів. */
+.a-main>.x-find{min-height:48px;padding:0 16px;border:0;border-radius:4px;background:#EFEFEF;color:#545454;display:flex;align-items:center;gap:12px;text-align:left}
+/* Іконка виду, поки фото немає; у шаблону вона менша й лише в списку. */
+.a-th0,.x-thi{display:flex;align-items:center;justify-content:center;color:#757575}.x-thi{width:32px;height:32px}
+@container app (max-width:759px){.a-tt>div:first-child:has(+.a-cs:not(.a-ac)){flex:1 1 188px}}

@@ -1,12 +1,13 @@
 /** Передавання бази файлом: зберегти, перевірити збережене, додати файл з іншого пристрою. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoreError, isNewerVault, readBackup, type VaultFile } from '../../core/src/index.ts';
-import { getLocal, guest, loadFile, theKeys, theVault, makeFile, markSaved, peers, setLocal, syncState, useStore, type Saved } from './store.ts';
-import { plural, when } from './domain.ts';
+import { getLocal, guest, loadFile, theKeys, theVault, makeFile, markSaved, peers, setLocal, syncState, unsavedRecs, useStore, type Rec, type Saved } from './store.ts';
+import { plural, titleOf, when } from './domain.ts';
 import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
 import { explain } from './explain.ts';
 import { NewKey } from './keyfile.tsx';
-import { Btn, Empty, Link, Sec } from './ui.tsx';
+import { Safety } from './pass.tsx';
+import { Btn, Empty, go, hasPage, Icon, ICONS, Link, pathOf, RecRow, Sec, Tabs } from './ui.tsx';
 import { takeFiles, useIncoming } from './incoming.ts';
 import { useUnlocked } from './lock.ts';
 import { guests, isShared, makeBackFile, makeParts, myPart, takeBackFile, takeGuestFile, unsent, wasSent } from './guest.ts';
@@ -166,7 +167,7 @@ export function FileIn() {
         }
         if (isShared(bytes)) {
           const x = await takeBackFile(bytes);
-          notes.push([`${x.who}: ${x.added ? `додано ${plural(x.added, 'зміну', 'зміни', 'змін')}` : 'нових змін немає'}.`, x.clash > 0 && `Суперечать вашим: ${x.clash}. Виберіть значення у вкладці «Потребує дії».`, x.refused > 0 && `Не прийнято, бо доступу до редагування немає або протокол уже затверджено: ${x.refused}.`].filter(Boolean).join(' '));
+          notes.push([`${x.who}: ${x.added ? `додано ${plural(x.added, 'зміну', 'зміни', 'змін')}` : 'нових змін немає'}.`, x.clash > 0 && `Суперечать вашим: ${x.clash}. Виберіть значення в «Завданнях».`, x.refused > 0 && `Не прийнято, бо доступу до редагування немає або протокол уже затверджено: ${x.refused}.`].filter(Boolean).join(' '));
           continue;
         }
         const { vault } = readBackup(bytes);
@@ -214,45 +215,81 @@ function GuestExchange() {
   const g = guest()!;
   const n = new Set(unsent().map((c) => c.id)).size;
   return (
-    <>
+    <div class="a-td"><div class="a-col">
       <Sec title="Мої зміни"><div class="a-box a-pad">
         <div class="a-rt"><strong>{n ? `${plural(n, 'запис', 'записи', 'записів')} не передано` : 'Непереданих змін немає'}</strong></div>
         <SaveFile primary label="Зберегти зміни у файл" make={async () => { const x = await makeBackFile(theKeys()); last.sent = x.sent; return x; }} onSaved={() => wasSent(last.sent)} />
         <p>Передайте файл тому, хто надав вам доступ. У файлі лише ваші зміни, його зашифровано.</p>
-      </div></Sec>
-      <Sec title="Оновлення даних"><div class="a-box a-pad"><FileIn /><p>Дані від {when(g.at)}. Новий файл замінює їх. Ваші непередані зміни залишаться, якщо редагування цих записів досі дозволено.</p></div></Sec>
-    </>
+      </div></Sec></div>
+      <div class="a-col"><Sec title="Оновлення даних"><div class="a-box a-pad"><FileIn /><p>Дані від {when(g.at)}. Новий файл замінює їх. Ваші непередані зміни залишаться, якщо редагування цих записів досі дозволено.</p></div></Sec></div>
+    </div>
   );
 }
 const last: { sent: Record<string, string> } = { sent: {} };
 
-export const Exchange = () => (guest() ? <GuestExchange /> : <FullExchange />);
-function FullExchange() {
-  const v = useStore();
-  const s = syncState();
-  const [list, set] = useState<Awaited<ReturnType<typeof peers>>>([]);
-  useEffect(() => void peers().then(set), [v]);
-  const people = guests();
-  const names = getLocal<Record<string, string>>('devices', {});
-  const steps: [string, boolean][] = [['На пристрої', true], ['У файлі', !s.unsaved && !!s.saved], ['Файл перевірено', !s.unsaved && (!!s.saved?.checked || (s.total > 0 && s.received === s.total))], ['Отримано іншим', s.total > 0 && s.received === s.total]];
+/** База: зберегти й додати файл; окремими вкладками пристрої та пароль, бо їх відкривають рідко. */
+export function BasePage({ tab }: { tab: string }) {
+  useStore();
+  if (guest()) return <><div class="a-hd"><div class="a-tt"><h1>База</h1></div></div><GuestExchange /></>;
+  const at = ['devices', 'pass'].includes(tab) ? tab : '';
   return (
     <>
+      <div class="a-hd"><div class="a-tt"><h1>База</h1></div>
+        <Tabs label="База" base="file" at={at} tabs={[['', 'Файл', syncState().unsaved, 'warn'], ['devices', 'Пристрої'], ['pass', 'Пароль']]} /></div>
+      {at === 'devices' ? <Devices /> : at === 'pass' ? <Safety /> : <FullExchange />}
+    </>
+  );
+}
+
+const OTHER: Partial<Record<Rec['e'], string>> = { org: 'Назва, логотип, номери, нагадування', type: 'Тип виробу', work: 'Тип робіт', person: 'Людина й доступи' };
+/** Які саме записи змінено після останнього файлу. */
+function Unsaved() {
+  const [open, set] = useState(false);
+  const list = unsavedRecs();
+  if (!list.length) return null;
+  return (
+    <div class="x-top x-uns"><div class="a-pad"><button type="button" class="a-lk" aria-expanded={open} onClick={() => set(!open)}>{open ? 'Сховати перелік' : 'Показати, що змінено'}</button></div>
+      {open && list.slice(0, 100).map((r) => (hasPage(r) && !r.deleted ? <RecRow key={r.id} r={r} onClick={() => go(pathOf(r))} />
+        : <div class="a-row" key={r.id}><span class="a-rt"><strong>{hasPage(r) ? titleOf(r) : r.f.name ?? OTHER[r.e]}</strong><span>{r.deleted ? 'Видалено' : r.f.name ? OTHER[r.e] : 'Спільне для всіх'}</span></span></div>))}
+    </div>
+  );
+}
+function FullExchange() {
+  useStore();
+  const s = syncState();
+  const people = guests();
+  const steps: [string, boolean][] = [['На пристрої', true], ['У файлі', !s.unsaved && !!s.saved], ['Файл перевірено', !s.unsaved && (!!s.saved?.checked || (s.total > 0 && s.received === s.total))], ['Отримано іншим', s.total > 0 && s.received === s.total]];
+  return (
+    <div class="a-td"><div class="a-col">
       <Sec title="Мої зміни"><div class="a-box a-pad">
-        <div class="a-rt"><strong>{s.unsaved ? `${plural(s.unsaved, 'запис', 'записи', 'записів')} не передано` : s.saved ? 'Усі зміни є у файлі' : 'Змін ще немає'}</strong>
+        <div class="a-rt"><strong>{s.unsaved ? `${plural(s.unsaved, 'запис', 'записи', 'записів')} не збережено у файл` : s.saved ? 'Усі зміни є у файлі' : 'Змін ще немає'}</strong>
           <span>{s.unsaved && s.oldest ? `Найдавніша зміна: ${when(s.oldest)}. ` : ''}{s.saved ? `Останній файл: ${when(s.saved.at)}.` : 'Базу ще не зберігали у файл.'}</span></div>
         <ol class="a-st">{steps.map(([n, on]) => <li key={n} data-on={on ? 'yes' : undefined}>{n}</li>)}</ol>
         <FileOut primary />
         <p>Файл містить усю базу з фото й зашифрований паролем бази{theVault().password.keyFile ? ' і файлом-ключем' : ''}.{people.length > 0 && ` Цей самий файл передайте людям із доступом: ${people.map((p) => p.f.name).join(', ')}. Вони відкриють його своїм паролем і побачать лише надані записи.`}</p>
-      </div></Sec>
-      <Sec title="Зміни з іншого пристрою"><div class="a-box a-pad"><FileIn /><p>Записи об'єднуються, ваші зміни не зникають. Щоб обидва пристрої мали однакові дані, передайте файли в обидва боки.</p></div></Sec>
-      <Sec title="Пристрої"><div class="a-box">
+      </div><Unsaved /></Sec></div>
+      <div class="a-col"><Sec title="Зміни з іншого пристрою"><div class="a-box a-pad"><FileIn /><p>Записи об'єднуються, ваші зміни не зникають. Щоб обидва пристрої мали однакові дані, передайте файли в обидва боки.</p></div></Sec></div>
+    </div>
+  );
+}
+/** З ким уже обмінювалися файлами й чи дійшли туди зміни. */
+function Devices() {
+  const v = useStore();
+  const { saved } = syncState();
+  const [list, set] = useState<Awaited<ReturnType<typeof peers>>>([]);
+  useEffect(() => void peers().then(set), [v]);
+  const names = getLocal<Record<string, string>>('devices', {});
+  return (
+    <div class="a-td a-one">
+      <Sec title="Пристрої з цією базою"><div class="a-box">
+        <div class="a-row"><Icon d={ICONS.devices} /><span class="a-rt"><strong>Цей пристрій</strong><span>{saved ? `Останній файл: ${when(saved.at)}` : 'Базу ще не зберігали у файл'}</span></span></div>
         {list.map((p, i) => (
-          <div class="a-row" key={p.device}><span class="a-rt"><strong>{names[p.device] ?? `Інший пристрій ${i + 1}`}</strong><span>{p.at ? `Останній файл від нього: ${when(p.at)}` : 'Файлів від нього ще не було, є лише його зміни'}</span><span>{p.ackAt ? `Підтвердив ваші зміни: ${when(p.ackAt)}` : 'Ваших змін ще не підтвердив'}</span></span>
+          <div class="a-row" key={p.device}><Icon d={ICONS.devices} /><span class="a-rt"><strong>{names[p.device] ?? `Інший пристрій ${i + 1}`}</strong><span>{p.at ? `Останній файл від нього: ${when(p.at)}` : 'Файлів від нього ще не було, є лише його зміни'}</span><span>{p.ackAt ? `Підтвердив ваші зміни: ${when(p.ackAt)}` : 'Ваших змін ще не підтвердив'}</span></span>
             <Rename value={names[p.device] ?? ''} onSave={(n) => void setLocal('devices', { ...names, [p.device]: n })} /></div>
         ))}
         {!list.length && <Empty>Інших пристроїв ще немає. На іншому пристрої відкрийте застосунок і виберіть «Відкрити базу з файлу».</Empty>}
       </div></Sec>
-    </>
+    </div>
   );
 }
 function Rename({ value, onSave }: { value: string; onSave: (v: string) => void }) {

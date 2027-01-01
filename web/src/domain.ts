@@ -3,7 +3,7 @@ import { all, canEdit, every, find, get, guest, live, once, type Rec } from './s
 import { wall } from './time.ts';
 import {
   OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
-  type Body, type Field, type Fields, type Photo, type Place, type Section,
+  type Body, type Field, type Entity, type Fields, type Photo, type Place, type Section,
   canSplit, inName,
 } from './model.ts';
 
@@ -214,7 +214,7 @@ export function itemState(r: Rec): State {
   if (wait) return { text: 'На перевірці', tone: 'warn', why: `Протокол ${protoName(wait)} ще не затверджено.` };
   if (last) return { text: last.d, tone: 'ok', why: `Стан визначено ${say(last.p)}.` };
   if (own.length) return { text: 'Є протокол', tone: 'ok', why: 'Протоколи затверджено, рішення в них не передбачено.' };
-  return { text: 'Без протоколу', tone: '', why: 'Стан з\'явиться після першого протоколу.' };
+  return { text: 'Без протоколу', tone: '' };
 }
 
 // ---- поля записів за шаблоном
@@ -253,6 +253,8 @@ export interface Card {
   more?: string;
   /** У цього виду записів буває фото. */
   hasPic: boolean;
+  /** Чия іконка стоїть, поки фото немає. У шаблону це вид запису, для якого він. */
+  kind: Entity;
 }
 const join = (...x: unknown[]) => x.filter(Boolean).join(', ');
 export const titleOf = (r: Rec): string => {
@@ -269,7 +271,7 @@ export function card(r: Rec): Card {
 }
 function makeCard(r: Rec): Card {
   const f = r.f;
-  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: r.e === 'item' || isThing(r.e), more: hasFields(r) ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
+  const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: r.e === 'item' || isThing(r.e), kind: (r.e === 'tpl' ? f.for ?? 'proto' : r.e) as Entity, more: hasFields(r) ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
   const plain = f.archived ? { text: 'В архіві', tone: '' as Tone } : f.draft ? { text: 'Чернетка', tone: '' as Tone } : null;
   if (r.e === 'item') {
     return { ...base, l1: join(typeName(f.type), f.note), l2: join(drawing(r) && `кресл. ${drawing(r)}`, revision(r) && `рев. ${revision(r)}`, within(r.id)), state: itemState(r) };

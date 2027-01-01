@@ -6,7 +6,7 @@ import { Erase } from './erase.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoreError, createVault, MIN_PASSWORD_LENGTH, readBackup, unlockVault, type Bytes, type KeyFile, type VaultFile } from '../../core/src/index.ts';
-import { getLocal, guest, live, loadFile, me, openStore, setLocal, setVault, theVault } from './store.ts';
+import { getLocal, guest, live, loadFile, me, openStore, readAllNews, setLocal, setVault, theVault } from './store.ts';
 import { byOrder } from './domain.ts';
 import { checkPin, hasPin, pinLength, pinWait, resetTries } from './pin.ts';
 import { explain, readFile } from './exchange.tsx';
@@ -98,8 +98,9 @@ export function Start({ onDone }: { onDone: () => void }) {
       await openStore(keys);
       await setVault(file!.vault);
       const bad = (await loadFile(file!.bytes)).find((r) => !r.ok);
+      await readAllNews();
       keep();
-      if (bad && !bad.ok) say('Частину файлу пошкоджено. Попросіть зберегти його ще раз і додайте в «Сьогодні», вкладка «Обмін».');
+      if (bad && !bad.ok) say('Частину файлу пошкоджено. Попросіть зберегти його ще раз і додайте його в розділі «База».');
       setMode('who');
     } catch (e) {
       if (wantsKey(e) && file!.parts) say('Пароль не підходить. Якщо це пароль бази, додайте ще файл-ключ.');

@@ -1,0 +1,143 @@
+/** Профіль: хто працює на цьому пристрої й налаштування, які діють лише тут. У файл бази вони не потрапляють. */
+import { useEffect, useState } from 'preact/hooks';
+import { unlockVault, type KeyFile } from '../../core/src/index.ts';
+import { parseShift, setZone, showShift, zone, zoneOffset } from './time.ts';
+import { guest, live, me, setLocal, syncState, theVault, useStore } from './store.ts';
+import { byOrder, clock, day, plural } from './domain.ts';
+import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
+import { Ask, Btn, Chips, go, Link, Sec, Select, Text } from './ui.tsx';
+import { KeyFilePick } from './keyfile.tsx';
+import { unsent } from './guest.ts';
+import { Avatar, EditCode } from './person.tsx';
+import { Erase } from './erase.tsx';
+import { News } from './news.tsx';
+
+/** Назви поясів зі зсувом; перелік той самий, доки відкрито застосунок. */
+let zones: { v: string; name: string }[] | undefined;
+const allZones = () => (zones ??= [{ v: '', name: 'Виберіть пояс' }, ...Intl.supportedValuesOf('timeZone').map((v) => ({ v, name: `${v.replace(/_/g, ' ').replace('Kiev', 'Kyiv')} (UTC${showShift(zoneOffset(v, Date.now()))})` }))]);
+
+function Time() {
+  const z = zone();
+  const [t, set] = useState(showShift(z.min ?? 0));
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const i = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(i);
+  }, []);
+  const bad = Number.isNaN(parseShift(t));
+  return (
+    <Sec title="Дата й час"><div class="a-box a-pad">
+      <div class="n-f"><span>Зараз у застосунку</span><strong class="x-code">{day(Date.now())}, {clock(Date.now(), true)}</strong></div>
+      <div class="n-f"><span>Часовий пояс</span><Chips label="Часовий пояс" value={z.mode} opts={[{ v: '', name: 'Як у браузері' }, { v: 'zone', name: 'Вибрати пояс' }, { v: 'shift', name: 'Поправка' }]} onPick={(v) => void setZone({ ...z, mode: v as typeof z.mode })} /></div>
+      {z.mode === 'zone' && <div class="n-f"><span>Пояс</span><Select label="Пояс" value={z.zone ?? ''} opts={allZones()} onPick={(v) => void setZone({ ...z, zone: v })} /><small>Літній і зимовий час враховано.</small></div>}
+      {z.mode === 'shift' && <Text name="Поправка до часу браузера, год:хв" value={t} bad={bad} note={bad ? 'Введіть, наприклад, +2:00 або -1:30' : 'Після переходу на літній чи зимовий час поправку треба змінити.'} onInput={(v) => { set(v); const min = parseShift(v); if (!Number.isNaN(min)) void setZone({ ...z, min }); }} />}
+      <p>Діє лише на цьому пристрої. Дата й час, уже записані в полях протоколів, не зміняться.</p>
+    </div></Sec>
+  );
+}
+
+const LOCKS: [string, string][] = [['0', 'Одразу після згортання'], ['60', 'Через 1 хвилину'], ['300', 'Через 5 хвилин'], ['-1', 'Лише після закриття']];
+
+function PinCode() {
+  const has = hasPin();
+  const [act, setAct] = useState<'' | 'set' | 'off'>('');
+  const [old, setOld] = useState('');
+  // Забутий PIN-код замінює пароль бази.
+  const [forgot, setForgot] = useState(false);
+  const [kf, setKf] = useState<KeyFile | null>(null);
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, say] = useState('');
+  const open = (x: typeof act) => {
+    setAct(x);
+    setForgot(false);
+    setOld('');
+    setA('');
+    setB('');
+    say('');
+  };
+  const save = async () => {
+    setBusy(true);
+    const known = !has || (forgot ? await unlockVault(theVault(), { password: old, keyFile: kf ?? undefined }).then(() => true, () => false) : await checkPin(old));
+    if (!known) say(forgot ? 'Пароль не підходить.' : pinWait() ? `Забагато спроб. Повторіть через ${pinWait()} с.` : 'Поточний PIN-код не підходить.');
+    else {
+      const done = act === 'off' ? 'PIN-код вимкнено.' : 'PIN-код збережено.';
+      await (act === 'off' ? removePin() : setPin(a));
+      open('');
+      say(done);
+    }
+    setBusy(false);
+  };
+  const why = has && !old ? (forgot ? 'Введіть пароль бази.' : 'Введіть поточний PIN-код.') : act === 'off' ? '' : !PIN.test(a) ? 'PIN-код: від 4 до 8 цифр.' : a !== b ? 'PIN-коди не збігаються.' : '';
+  const field = (name: string, v: string, set: (v: string) => void) => <Text name={name} type="password" mode="numeric" value={v} onInput={(x) => set(x.replace(/\D/g, '').slice(0, 8))} />;
+  return (
+    <Sec title="PIN-код"><div class="a-box a-pad">
+      {!act && <p>{has ? 'Застосунок просить PIN-код після кожного відкриття. Якщо його забули, увійдіть паролем бази.' : 'Закриває екран застосунку на цьому пристрої. На кожному пристрої PIN-код свій.'}</p>}
+      {has && !act && <div class="n-f"><span>Коли ще блокувати</span><Chips label="Коли ще блокувати" value={String(lockAfter())} opts={LOCKS.map(([v, name]) => ({ v, name }))} onPick={(v) => void setLocal('lockAfter', +v)} /></div>}
+      {act && has && (forgot ? <Text name="Пароль бази" type="password" auto="current-password" value={old} onInput={setOld} /> : field('Поточний PIN-код', old, setOld))}
+      {act && has && forgot && theVault().password.keyFile && <KeyFilePick value={kf} onPick={setKf} />}
+      {act && has && <Link onClick={() => { setForgot(!forgot); setOld(''); say(''); }}>{forgot ? 'Увести поточний PIN-код' : 'Не пам\'ятаю PIN-код'}</Link>}
+      {act === 'set' && <>{field('Новий PIN-код', a, setA)}{field('Новий PIN-код ще раз', b, setB)}</>}
+      <div class="a-cs">{act ? <><Btn second off={busy || !!why} onClick={() => void save()}>{busy ? 'Перевіряю…' : act === 'off' ? 'Вимкнути PIN-код' : 'Зберегти PIN-код'}</Btn><Btn second onClick={() => open('')}>Скасувати</Btn></>
+        : <><Btn second onClick={() => open('set')}>{has ? 'Змінити PIN-код' : 'Увімкнути PIN-код'}</Btn>{has && <Btn second onClick={() => open('off')}>Вимкнути</Btn>}</>}</div>
+      {(msg || (act && why)) && <p role="status">{msg || why}</p>}
+    </div></Sec>
+  );
+}
+
+
+function Stored() {
+  const g = guest();
+  const [kept, setKept] = useState<boolean | null>(null);
+  const [used, setUsed] = useState(0);
+  useEffect(() => {
+    void navigator.storage?.persisted?.().then(setKept);
+    void navigator.storage?.estimate?.().then((e) => setUsed(e.usage ?? 0));
+  }, []);
+  return (
+    <Sec title="Дані в цьому браузері"><div class="a-box a-pad">
+      <p>{used > 0 && `Зайнято ${(used / 1e6).toFixed(1).replace('.', ',')} МБ. `}{kept ? 'Браузер обіцяє не стирати дані сам.' : 'Браузер може стерти дані, якщо на пристрої закінчиться місце. Регулярно зберігайте ' + (g ? 'зміни' : 'базу') + ' у файл.'}</p>
+      <p>Тут дані захищає лише блокування самого пристрою. PIN-код і «Вийти» закривають екран застосунку, але дані не шифрують.</p>
+      {!kept && <div class="a-cs"><Btn second onClick={() => void navigator.storage?.persist?.().then(setKept)}>Просити браузер не стирати</Btn></div>}
+      <Erase />
+    </div></Sec>
+  );
+}
+
+function Version() {
+  const [news, setNews] = useState(false);
+  return <><p class="x-ver">Версія {__BUILD__} <Link onClick={() => setNews(true)}>Що нового</Link></p>{news && <News onClose={() => setNews(false)} />}</>;
+}
+
+export function Profile({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
+  useStore();
+  const [act, setAct] = useState<'' | 'name' | 'out'>('');
+  const p = me();
+  const g = guest();
+  const unsaved = g ? unsent().length : syncState().unsaved;
+  const people = live('person').filter((x) => !x.f.guest).sort(byOrder);
+  return (
+    <>
+      <div class="a-hd">
+        <div class="a-tt"><div class="x-who"><Avatar p={p} /><div><h1>{p?.f.name ?? 'Людину не вибрано'}</h1><p>{g ? `Вам відкрито: ${plural(Object.keys(g.rights).length, 'запис', 'записи', 'записів')}` : 'Працює на цьому пристрої'}</p></div></div>
+          <div class="a-cs">{hasPin() && <Btn second onClick={onLock}>Заблокувати</Btn>}<Btn second onClick={() => setAct('out')}>Вийти</Btn></div></div>
+        {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть {g ? 'їх' : 'базу'}.</p><div class="a-cs"><Btn onClick={() => go('/file')}>Зберегти у файл</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
+          : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onExit)} />)}
+      </div>
+      <div class="a-td">
+        <div class="a-col">
+          {!g && p && <Sec title="ID і людина"><div class="a-box a-pad">
+            {act === 'name' ? <EditCode p={p} onDone={() => setAct('')} onCancel={() => setAct('')} />
+              : <div class="n-f"><span>Ваш ID</span><div class="x-pick"><strong>{p.f.name}</strong><Link onClick={() => setAct('name')}>Змінити ID</Link></div><small>Ним підписано ваші протоколи. Зміна оновить усі записи.</small></div>}
+            {people.length > 1 && <div class="n-f"><span>Хто зараз працює на цьому пристрої</span><Chips label="Люди" value={p.id} opts={people.map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id)} /></div>}
+          </div></Sec>}
+          {g && <Sec title="Ваш пароль"><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec>}
+          <PinCode />
+        </div>
+        <div class="a-col"><Time /><Stored /></div>
+      </div>
+      <Version />
+    </>
+  );
+}

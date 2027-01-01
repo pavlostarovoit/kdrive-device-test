@@ -366,6 +366,9 @@ async function readSync(): Promise<void> {
   sync = { unsaved: f.ids.size, oldest: f.oldest, saved, total: seq, received };
 }
 export const syncState = (): SyncState => sync;
+/** Записи зі змінами, яких ще немає у файлі, останні перші. */
+export const unsavedRecs = (): Rec[] => [...(fresh?.ids ?? [])].reverse().map((k) => { const [e, id] = k.split(' '); return get(e as Entity, id); }).filter((r): r is Rec => !!r);
+export const isUnsaved = (r: Rec): boolean => !!fresh?.ids.has(`${r.e} ${r.id}`);
 
 export async function makeFile(parts?: () => Promise<Bytes[]>): Promise<{ bytes: Bytes; name: string; saved: Saved }> {
   await settled();
@@ -441,6 +444,13 @@ async function readEvents(older: boolean): Promise<Event[]> {
   // Той самий масив означає, що нічого не змінилося і перемальовувати не треба.
   if (found.length) now.list = [...now.list, ...found].sort((a, b) => b.at - a.at);
   return now.list;
+}
+
+/** Усе, що вже отримано з інших пристроїв, вважається прочитаним: на новому пристрої давня історія не є новиною. */
+export async function readAllNews(): Promise<void> {
+  const to = Object.fromEntries((await replica!.db.getAll('peers')).map((p) => [p.device, p.ranges.at(-1)?.[1] ?? 0]));
+  await setLocal('newsFrom', to);
+  await setLocal('read', {});
 }
 
 /** Стирає базу лише з цього пристрою. */
