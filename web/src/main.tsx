@@ -54,6 +54,10 @@ const useMedia = (q: string) => {
 const NAV: Record<string, [string, string]> = {
   today: ['Завдання', ICONS.tasks], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp], file: ['База', ICONS.base], setup: ['Шаблони й типи', ICONS.setup], people: ['Люди й доступи', ICONS.people],
 };
+/** Робота: що зробити, протоколи й порівняння за ними. */
+const WORK = ['today', 'protos', 'cmp'];
+/** Те, з чого й на чому роблять: рівні між собою розділи, жоден не головний. */
+const STOCK = ['items', 'lots', 'tools', 'draws'];
 /** Розділи, які на телефоні відкриваються зі сторінки «Ще». */
 const UNDER = ['draws', 'lots', 'tools', 'cmp', 'file', 'setup', 'people', 'profile'];
 
@@ -153,9 +157,8 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
           <div class="a-lg"><button type="button" class="a-home" title="Завдання" aria-label="LIMS, на сторінку «Завдання»" onClick={() => go('/today')}><Logo /><strong>LIMS</strong></button>
             <label class="a-tg" title="Згорнути або розгорнути меню"><input type="checkbox" aria-label="Згорнути меню" checked={getLocal('fold', false)} onChange={(e) => void setLocal('fold', e.currentTarget.checked)} /><Icon d={ICONS.fold} /></label></div>
           <button type="button" class="x-find" title="Знайти запис" onClick={() => setSeek(true)}><Icon d={ICONS.find} /><span>Знайти запис</span><kbd>/</kbd></button>
-          {nav('today')}<hr class="a-hr a-h2" />{shown('items') && nav('items')}
-          <div class="a-kids" role="group" aria-label="Пов'язане з виробами">{['protos', 'lots', 'tools', 'draws'].filter(shown).map(nav)}</div>
-          {shown('cmp') && <><hr class="a-hr a-h2" />{nav('cmp')}</>}<hr class="a-hr" />
+          {WORK.filter(shown).map(nav)}
+          {STOCK.some(shown) && <hr class="a-hr a-h2" />}{STOCK.filter(shown).map(nav)}<hr class="a-hr" />
           <button type="button" class="a-me" title={`${NAV.file[0]}. ${fileNote(box)[0]}`} aria-current={section === 'file' ? 'page' : undefined} onClick={() => go('/file')}><Icon d={NAV.file[1]} /><span class="a-who">{NAV.file[0]}<small data-t={fileNote(box)[1]}>{fileNote(box)[0]}</small></span>{fileNote(box)[1] && <i class="x-dot" data-t={fileNote(box)[1]} />}</button>
           {!guest() && <div class="a-kids" role="group" aria-label="Спільне в базі">{['setup', 'people'].map(nav)}</div>}
           <hr class="a-hr a-h2" />
@@ -175,7 +178,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     </div>
       {!wide && (
         <nav class="a-tabs" aria-label="Розділи">
-          {['today', 'items', 'protos'].filter(shown).map(nav)}
+          {['today', 'protos', 'items'].filter(shown).map(nav)}
           <button type="button" aria-current={section === 'more' || UNDER.includes(section) ? 'page' : undefined} onClick={() => go('/more')}><Icon d={ICONS.more} /><span>Ще</span></button>
         </nav>
       )}

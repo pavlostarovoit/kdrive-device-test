@@ -122,6 +122,8 @@ function ToDo({ box, wide }: { box: Inbox; wide: boolean }) {
   const { first, todo, sign, drafts } = box;
   const left = first?.f.body ? missing(first.f.body as Body, first.f, protoPlaces(first.f)).length : 0;
   const none = !first && !todo.length && !sign.length && !drafts.length;
+  // Людина з доступом сама записів не створює: без виданих їй записів починати ні з чого.
+  const has = every('item').length > 0 || (!!guest() && (['proto', 'lot', 'tool', 'draw'] as Entity[]).some((e) => every(e).length > 0));
   const main = first || todo.length > 0 || none;
   const more = drafts.length > 0 || sign.length > 0;
   return (
@@ -137,7 +139,7 @@ function ToDo({ box, wide }: { box: Inbox; wide: boolean }) {
             </div></Sec>
           )}
           {todo.length > 0 && <Todos title="Потребує уваги" list={todo} />}
-          {none && <Sec title={every('item').length ? 'Усе зроблено' : 'З чого почати'}><div class="a-box a-pad"><p>{every('item').length ? 'Незавершених протоколів і записів немає.' : 'Почніть із виробу: створіть його, а потім додайте протокол за шаблоном.'}</p>{!every('item').length && <div class="a-cs"><Btn second onClick={() => go(newPath('item'))}>+ Новий виріб</Btn></div>}</div></Sec>}
+          {none && <Sec title={has ? 'Усе зроблено' : guest() ? 'Записів ще немає' : 'З чого почати'}><div class="a-box a-pad"><p>{has ? 'Незавершених протоколів і записів немає.' : guest() ? 'Вам ще не надали жодного запису. Коли нададуть, додайте новий файл у розділі «База».' : 'Почніть із виробу: створіть його, а потім додайте протокол за шаблоном.'}</p>{!has && !guest() && <div class="a-cs"><Btn second onClick={() => go(newPath('item'))}>+ Новий виріб</Btn></div>}</div></Sec>}
         </div>}
         {more && <div class="a-col">
           {sign.length > 0 && <Todos title="Перевірити й затвердити" list={sign} />}
