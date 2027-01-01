@@ -122,8 +122,8 @@ export function Profile({ onLock, onExit }: { onLock: () => void; onExit: () => 
       <div class="a-hd">
         <div class="a-tt"><div class="x-who"><Avatar p={p} /><div><h1>{p?.f.name ?? 'Людину не вибрано'}</h1><p>{g ? `Вам відкрито: ${plural(Object.keys(g.rights).length, 'запис', 'записи', 'записів')}` : 'Працює на цьому пристрої'}</p></div></div>
           <div class="a-cs">{hasPin() && <Btn second onClick={onLock}>Заблокувати</Btn>}<Btn second onClick={() => setAct('out')}>Вийти</Btn></div></div>
-        {act === 'out' && (unsaved ? <div class="n-note"><p>Є зміни, яких немає у файлі. Спершу збережіть {g ? 'їх' : 'базу'}.</p><div class="a-cs"><Btn onClick={() => go('/file')}>Зберегти у файл</Btn><Btn second onClick={() => setAct('')}>Скасувати</Btn></div></div>
-          : <Ask text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onExit)} />)}
+        {act === 'out' && (unsaved ? <Ask title={`Спершу збережіть ${g ? 'зміни' : 'базу'} у файл`} text="Є зміни, яких немає у файлі." yes="Зберегти у файл" onNo={() => setAct('')} onYes={() => go('/file')} />
+          : <Ask title="Вийти з бази?" text="Для входу знову знадобиться пароль бази." yes="Вийти" onNo={() => setAct('')} onYes={() => void setLocal('locked', true).then(onExit)} />)}
       </div>
       <div class="a-td">
         <div class="a-col">

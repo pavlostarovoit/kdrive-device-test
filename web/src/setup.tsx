@@ -25,7 +25,7 @@ function Dict({ r, children, first }: { r: Rec; children?: preact.ComponentChild
     <div class="x-line">
       <div class="a-rw"><button type="button" class="a-row" aria-expanded={on} onClick={() => set(!on)}><i class="x-mk" title="Позначка для номера">{r.f.mark || '?'}</i><span class="a-rt"><strong>{r.f.name}</strong>{first && <span>{first}</span>}</span></button>
         <Menu plain label={`Дії: ${r.f.name}`} items={[{ name: on ? 'Закрити' : 'Редагувати', go: () => set(!on) }, ...a.menu.filter((m) => !['Редагувати', 'Архівувати'].includes(m.name))]} /></div>
-      {a.notice && <div class="a-ask">{a.notice}</div>}
+      {a.notice}
       {on && <div class="a-pad"><Lazy name="Назва" value={r.f.name} onSave={(name) => name && void save(r.e, r.id, { name })} />{children}<Link onClick={() => set(false)}>Готово</Link></div>}
     </div>
   );

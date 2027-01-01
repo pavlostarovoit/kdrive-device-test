@@ -4,7 +4,7 @@ import { MIN_PASSWORD_LENGTH } from '../../core/src/index.ts';
 import { find, isUnsaved, save, type Mode, type Rec } from './store.ts';
 import { titleOf } from './domain.ts';
 import { addGuest, guests, passwordTaken, shareOf, type Share } from './guest.ts';
-import { Btn, go, Link, Select, Text } from './ui.tsx';
+import { Btn, go, Link, Select, Text, Modal } from './ui.tsx';
 import { badCode, CodeField } from './person.tsx';
 
 export const TAKEN = 'Цей пароль уже відкриває іншу частину бази. Задайте інший.';
@@ -59,13 +59,12 @@ export function ShareBox({ r, onClose }: { r: Rec; onClose: () => void }) {
   const list = guests();
   const open = list.filter((p) => shareOf(p, r.id));
   return (
-    <div class="n-note a-calm x-share">
-      <h3>Доступ до {titleOf(r)}</h3>
+    <Modal title={`Доступ до ${titleOf(r)}`} onClose={onClose}><div class="x-share">
       <p>Людина побачить цей запис і те, що до нього прив'язано. Решту її пароль не відкриває.</p>
       {list.map((p) => <div class="a-row" key={p.id}><span class="a-rt"><strong>{p.f.name}</strong><WithProtos p={p} r={r} /></span><Level p={p} r={r} /></div>)}
       {add || !list.length ? <NewGuest onDone={(id) => { setAdd(false); void setShare(find(id)!, r.id, { m: 'view' }); }} onCancel={list.length ? () => setAdd(false) : undefined} /> : <Link onClick={() => setAdd(true)}>+ Нова людина</Link>}
       {open.some(isUnsaved) && <p>Доступ подіє, коли ви збережете базу у файл, а людина його додасть.</p>}
       <div class="a-cs"><Btn second onClick={onClose}>Готово</Btn>{open.some(isUnsaved) && <Btn second onClick={() => go('/file')}>Зберегти базу у файл</Btn>}</div>
-    </div>
+    </div></Modal>
   );
 }

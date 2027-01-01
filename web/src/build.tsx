@@ -474,7 +474,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         <div class="n-f"><span>Про що протокол</span><Chips label="Про що протокол" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, ...THINGS.map((e) => ({ v: WHO[e], name: THING[e].one, icon: REC_ICON[e] }))]} onPick={(v) => set('type', v)} /></div>
       </section>
       <LinkBox items f={f} set={set} note="Новий протокол за цим шаблоном одразу матиме ці прив'язки." />
-      {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює всі кроки й поля цього шаблону.</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => (b.steps.some((x) => x.s.length) ? setAsk(t.id) : takeSteps(t))}>{t.f.name}</Btn>)}</div>{others.filter((t) => t.id === ask).map((t) => <Ask key={t.id} text={`Замінити всі кроки й поля на кроки шаблону «${t.f.name}»? Повернути їх не можна.`} yes="Замінити" onYes={() => takeSteps(t)} onNo={() => setAsk('')} />)}</section>}
+      {others.length > 0 && <section class="b-c"><h2>Узяти кроки з іншого шаблону</h2><p>Вибір замінює всі кроки й поля цього шаблону.</p><div class="a-cs">{others.map((t) => <Btn second key={t.id} onClick={() => (b.steps.some((x) => x.s.length) ? setAsk(t.id) : takeSteps(t))}>{t.f.name}</Btn>)}</div>{others.filter((t) => t.id === ask).map((t) => <Ask key={t.id} title={`Замінити всі кроки й поля на кроки шаблону «${t.f.name}»?`} text={`Повернути їх не можна.`} yes="Замінити" onYes={() => takeSteps(t)} onNo={() => setAsk('')} />)}</section>}
     </>
   ) : tab === 1 ? (
     <>
@@ -490,7 +490,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
         {b.steps.length > 1 && <span class="b-lv">Крок {si + 1} з {b.steps.length}</span>}
         <div class="b-r"><input class="b-in" type="text" autocomplete="off" aria-label="Назва кроку" placeholder="Назва кроку" value={st.t} onInput={(e) => { const v = e.currentTarget.value; edit((x) => { x.steps[si].t = v; }); }} />
           <Ib name="Крок раніше" off={!si} onClick={() => { edit((x) => move(x.steps, si, -1)); toStep(si - 1); }}>←</Ib><Ib name="Крок пізніше" off={si === b.steps.length - 1} onClick={() => { edit((x) => move(x.steps, si, 1)); toStep(si + 1); }}>→</Ib><Ib name="Видалити крок" off={b.steps.length < 2} onClick={() => (st.s.some((x) => x.f.length) ? setAsk(st.id) : dropStep())}>✕</Ib></div>
-        {ask === st.id && <Ask text={`Видалити «${st.t || 'Без назви'}» з усіма секціями й полями? Повернути їх не можна.`} yes="Видалити крок" onYes={dropStep} onNo={() => setAsk('')} />}
+        {ask === st.id && <Ask title={`Видалити крок «${st.t || 'Без назви'}»?`} text="Разом із ним зникнуть усі його секції й поля. Повернути їх не можна." yes="Видалити крок" onYes={dropStep} onNo={() => setAsk('')} />}
       </section>
       {st.s.length > 1 && <div class="b-all"><span>Секцій: {st.s.length}</span><Link onClick={() => setWide(st.s.some((s) => wide.includes(s.id)) ? [] : st.s.map((s) => s.id))}>{st.s.some((s) => wide.includes(s.id)) ? 'Згорнути секції' : 'Розгорнути секції'}</Link></div>}
       {st.s.map((s, j) => {
@@ -502,7 +502,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
             <div class="b-r b-hd">{(st.s.length > 1 || b.steps.length > 1) && grip(s, j)}<input class="b-in" type="text" autocomplete="off" aria-label="Назва секції" placeholder="Назва секції" value={s.t} onInput={(e) => { const v = e.currentTarget.value; inStep((y) => { y[j].t = v; }); }} />
               <Ib name="Секцію вище" off={!j} onClick={() => inStep((y) => move(y, j, -1))}>↑</Ib><Ib name="Секцію нижче" off={j === st.s.length - 1} onClick={() => inStep((y) => move(y, j, 1))}>↓</Ib><Ib name="Копіювати секцію" onClick={() => { const c = copySection(s); inStep((y) => y.splice(j + 1, 0, c)); unfold(c.id); }}>⧉</Ib><Ib name="Видалити секцію" onClick={() => (s.f.length ? setAsk(s.id) : inStep((y) => y.splice(j, 1)))}>✕</Ib></div>
             {ask === `to${s.id}` && <div class="n-f"><span>Перенести в крок</span><Chips label="Перенести в крок" value="" opts={b.steps.map((x, i) => ({ v: String(i), name: `${i + 1}. ${x.t || 'Без назви'}` })).filter((x) => x.v !== String(si))} onPick={(v) => toOther(s.id, +v)} /></div>}
-            {ask === s.id && <Ask text={`Видалити «${s.t || 'Без назви'}» з усіма полями? Повернути їх не можна.`} yes="Видалити секцію" onYes={() => inStep((y) => y.splice(j, 1))} onNo={() => setAsk('')} />}
+            {ask === s.id && <Ask title={`Видалити секцію «${s.t || 'Без назви'}»?`} text="Разом із нею зникнуть усі її поля. Повернути їх не можна." yes="Видалити секцію" onYes={() => inStep((y) => y.splice(j, 1))} onNo={() => setAsk('')} />}
             {!hid && <>
             {s.f.length > 0 && <div class="b-fl">{s.f.map((x, n) => (
               <FieldEditor key={x.id} s={s} x={x} links_={{ ...f, body: undefined }} first={!n} last={n === s.f.length - 1} open={open === x.id && !drag} grip={fieldGrip(s, j, x, n)} lift={{ 'data-fld': x.id, 'data-drag': drag?.id === x.id ? 'yes' : undefined, 'data-drop': drag?.kind === 'fld' && drag.sec === s.id ? mark(n, s.f.length) : undefined }} onOpen={() => setOpen(open === x.id ? '' : x.id)}

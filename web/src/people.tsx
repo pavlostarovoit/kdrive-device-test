@@ -111,7 +111,7 @@ function Person({ p }: { p: Rec }) {
           {act === 'id' && <EditCode p={p} name="ID" onDone={close} onCancel={close} />}
           {act === 'pass' && <div class="x-idf"><Text name="Новий пароль людини" value={pass} onInput={setPass} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів. Діятиме для наступних файлів бази; раніше збережені відкриває старий.`} />
             <div class="a-cs"><Btn off={[...pass].length < MIN_PASSWORD_LENGTH} onClick={() => void passwordTaken(pass, p.id).then(async (no) => { if (no) return say(TAKEN); await setGuestPassword(p, pass); say('Пароль змінено.'); close(); })}>Змінити пароль</Btn><Btn second onClick={close}>Скасувати</Btn></div></div>}
-          {act === 'del' && <Ask text={`Видалити ${p.f.name}? Змін від цієї людини база більше не прийме. Файл, який вона вже має, у неї лишиться.`} yes="Видалити" onYes={() => { page(); void remove(p); }} onNo={close} />}
+          {act === 'del' && <Ask title={`Видалити ${p.f.name}?`} text="Змін від цієї людини база більше не прийме. Файл, який вона вже має, у неї лишиться." yes="Видалити" onYes={() => { page(); void remove(p); }} onNo={close} />}
           {msg && <p role="status">{msg}</p>}
           <p>{g ? 'Відкриває файл бази власним паролем. Решти бази з ним не видно.' : `Бачить усю базу, бо відкриває її паролем бази.${mine ? ' Працює на цьому пристрої.' : ''}`}</p>
           {g && given && (isUnsaved(p) ? <div class="n-note"><p>Зміни доступу ще не у файлі. Збережіть базу й передайте файл людині, а пароль повідомте окремо.</p><div class="a-cs"><Btn onClick={() => go('/file')}>Зберегти базу у файл</Btn></div></div>

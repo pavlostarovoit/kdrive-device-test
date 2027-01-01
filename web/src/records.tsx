@@ -74,9 +74,10 @@ export function useActions(r: Rec | null, page = false): Actions {
   }
   const used = ask !== 'del' ? 0 : r.e === 'item' ? protosOf(r.id).length : isThing(r.e) ? usedIn(r.id).length : 0;
   const no = () => setAsk('');
-  const notice = ask === 'share' ? <ShareBox r={r} onClose={no} /> : ask === 'del' ? (
+  const modal = ask === 'share' ? <ShareBox r={r} onClose={no} /> : ask === 'del' ? (
     <Ask
-      text={signed ? `Скасувати протокол ${name}? Підписаний протокол не видаляють: він лишиться в списку зі станом «Скасовано» й причиною.` : `${r.f.draft ? 'Видалити чернетку' : 'Видалити'} ${name}? ${used ? `Запис використано в інших: ${used}. Вони лишаться. ` : ''}Відновити можна через фільтр «Видалені».`}
+      title={signed ? `Скасувати протокол ${name}?` : `${r.f.draft ? 'Видалити чернетку' : 'Видалити'} ${name}?`}
+      text={signed ? 'Підписаний протокол не видаляють: він лишиться в списку зі станом «Скасовано» й причиною.' : `${used ? `Запис використано в інших: ${used}. Вони лишаться. ` : ''}Відновити можна через фільтр «Видалені».`}
       yes={signed ? 'Скасувати протокол' : 'Видалити'} no="Не змінювати" why={signed ? 'Причина скасування' : undefined}
       onYes={(why) => {
         no();
@@ -86,19 +87,20 @@ export function useActions(r: Rec | null, page = false): Actions {
       onNo={no}
     />
   ) : ask === 'edit' && review ? (
-    <Ask text={`Редагувати протокол ${name}? Він повернеться до заповнення, підписи буде знято. Відповіді залишаться.`} yes="Редагувати" no="Не змінювати" onNo={no}
+    <Ask title={`Редагувати протокол ${name}?`} text={`Він повернеться до заповнення, підписи буде знято. Відповіді залишаться.`} yes="Редагувати" no="Не змінювати" onNo={no}
       onYes={() => { no(); startAt(r.id); void reopen(r, '').then(() => go(pathOf(r, '/edit'))); }} />
   ) : ask === 'edit' && state === 'approved' ? (
-    <Ask text={`Протокол ${name} затверджено, тому правки підуть у його нову редакцію з тим самим номером. Ця редакція діятиме, доки нову не затвердять.`} yes="Редагувати в новій редакції" no="Не змінювати" onNo={no}
+    <Ask title={`Редагувати протокол ${name}?`} text={`Його затверджено, тому правки підуть у його нову редакцію з тим самим номером. Ця редакція діятиме, доки нову не затвердять.`} yes="Редагувати в новій редакції" no="Не змінювати" onNo={no}
       onYes={() => { no(); void startRevision(r); }} />
   ) : ask === 'back' && review ? (
-    <Ask text="Протокол повернеться до заповнення, підписи буде знято." why="Що виправити" yes="Повернути" no="Не змінювати" onNo={no} onYes={(why) => { no(); void reopen(r, why); }} />
-  ) : page && r.deleted ? (
+    <Ask title={`Повернути протокол ${name} на доопрацювання?`} text="Він повернеться до заповнення, підписи буде знято." why="Що виправити" yes="Повернути" no="Не змінювати" onNo={no} onYes={(why) => { no(); void reopen(r, why); }} />
+  ) : null;
+  const note = page && r.deleted ? (
     <div class="n-note"><p>{NAMES[r.e]} видалено.</p><div class="a-cs"><Btn second onClick={() => void restore(r)}>Відновити</Btn></div></div>
   ) : page && r.f.archived ? (
     <div class="n-note"><p>Запис в архіві: його не пропонують для вибору.</p><div class="a-cs"><Btn second onClick={() => void save(r.e, r.id, { archived: false })}>Повернути з архіву</Btn></div></div>
   ) : null;
-  return { menu, notice, edit };
+  return { menu, notice: <>{modal}{note}</>, edit };
 }
 
 // ---- списки
@@ -209,7 +211,7 @@ function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolea
     return (
       <>
         <div class="a-rw" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} /><button type="button" class="a-row" onClick={r.deleted ? undefined : open}><Thumb c={c} tpl={r.e === 'tpl'} /><CardText c={c} /><Chip s={state} /></button>{fold}{menu}</div>
-        {a.notice && <div class="a-ask">{a.notice}</div>}
+        {a.notice}
       </>
     );
   }
@@ -218,9 +220,8 @@ function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolea
       <tr>
         <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у запис вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}{fold}</div></th>
         {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : <Long>{x.get(r)}</Long>}</td>)}
-        <td class="a-tm">{menu}</td>
+        <td class="a-tm">{menu}{a.notice}</td>
       </tr>
-      {a.notice && <tr><td class="a-ask" colSpan={cols.length + 2}>{a.notice}</td></tr>}
     </>
   );
 }

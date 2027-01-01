@@ -133,7 +133,9 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const shown = (k: string) => !guest() || (k === 'today' ? true : k !== 'cmp' && every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'setup' : page === 'conflict' ? 'today' : page;
   const badge = box.n.todo > 0 && <span class="a-n" aria-label={`Чекають на вас: ${box.n.todo}`}>{box.n.todo > 99 ? '99+' : box.n.todo}</span>;
-  const nav = (k: string) => <button type="button" key={k} title={NAV[k][0]} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
+  // Підказка з назвою потрібна лише там, де самої назви не видно.
+  const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
+  const nav = (k: string) => <button type="button" key={k} title={hint(NAV[k][0])} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
   const name = me()?.f.name ?? '';
   const profile = <Profile onLock={onLock} onExit={onExit} />;
   const body = page === 'file' ? <BasePage tab={id} />
@@ -154,15 +156,15 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     <div class="a"><div class="a-fr"><div class="a-mid">
       {wide && (
         <nav class="a-side" aria-label="Розділи">
-          <div class="a-lg"><button type="button" class="a-home" title="Завдання" aria-label="LIMS, на сторінку «Завдання»" onClick={() => go('/today')}><Logo /><strong>LIMS</strong></button>
+          <div class="a-lg"><button type="button" class="a-home" aria-label="LIMS, на сторінку «Завдання»" onClick={() => go('/today')}><Logo /><strong>LIMS</strong></button>
             <label class="a-tg" title="Згорнути або розгорнути меню"><input type="checkbox" aria-label="Згорнути меню" checked={getLocal('fold', false)} onChange={(e) => void setLocal('fold', e.currentTarget.checked)} /><Icon d={ICONS.fold} /></label></div>
-          <button type="button" class="x-find" title="Знайти запис" onClick={() => setSeek(true)}><Icon d={ICONS.find} /><span>Знайти запис</span><kbd>/</kbd></button>
+          <button type="button" class="x-find" title={hint('Знайти запис')} onClick={() => setSeek(true)}><Icon d={ICONS.find} /><span>Знайти запис</span><kbd>/</kbd></button>
           {WORK.filter(shown).map(nav)}
           {STOCK.some(shown) && <hr class="a-hr a-h2" />}{STOCK.filter(shown).map(nav)}<hr class="a-hr" />
-          <button type="button" class="a-me" title={`${NAV.file[0]}. ${fileNote(box)[0]}`} aria-current={section === 'file' ? 'page' : undefined} onClick={() => go('/file')}><Icon d={NAV.file[1]} /><span class="a-who">{NAV.file[0]}<small data-t={fileNote(box)[1]}>{fileNote(box)[0]}</small></span>{fileNote(box)[1] && <i class="x-dot" data-t={fileNote(box)[1]} />}</button>
+          <button type="button" class="a-me" title={hint(`${NAV.file[0]}. ${fileNote(box)[0]}`)} aria-current={section === 'file' ? 'page' : undefined} onClick={() => go('/file')}><Icon d={NAV.file[1]} /><span class="a-who">{NAV.file[0]}<small data-t={fileNote(box)[1]}>{fileNote(box)[0]}</small></span>{fileNote(box)[1] && <i class="x-dot" data-t={fileNote(box)[1]} />}</button>
           {!guest() && <div class="a-kids" role="group" aria-label="Спільне в базі">{['setup', 'people'].map(nav)}</div>}
           <hr class="a-hr a-h2" />
-          <div class="x-meb"><button type="button" class="a-me" title={`${name}, профіль`} aria-current={section === 'profile' ? 'page' : undefined} onClick={() => go('/profile')}><Avatar p={me()} /><span class="a-who">{name}<small>Профіль</small></span></button>
+          <div class="x-meb"><button type="button" class="a-me" title={hint(`${name}, профіль`)} aria-current={section === 'profile' ? 'page' : undefined} onClick={() => go('/profile')}><Avatar p={me()} /><span class="a-who">{name}<small>Профіль</small></span></button>
             {hasPin() && <button type="button" class="x-lockb" title="Заблокувати" aria-label="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /></button>}</div>
           <Clock />
         </nav>

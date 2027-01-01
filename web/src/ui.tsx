@@ -183,15 +183,32 @@ export function Menu({ label, items, plain }: { label: string; items: MenuItem[]
   );
 }
 
-/** Підтвердження в сторінці замість системного вікна. `why` — потрібне пояснення. */
-export function Ask({ text, yes, no = 'Скасувати', why, onYes, onNo }: { text: ComponentChildren; yes: string; no?: string; why?: string; onYes: (why: string) => void; onNo: () => void }) {
+/** Модальне вікно. `soft` — закрити можна й натисканням повз нього: лише там, де нічого не вводять. */
+export function Modal({ title, soft, onClose, children }: { title: string; soft?: boolean; onClose: () => void; children: ComponentChildren }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = box.current!;
+    d.showModal();
+    // Спершу поле вводу, а без нього безпечна кнопка: Enter не має підтвердити дію випадково.
+    (d.querySelector<HTMLElement>('textarea,input') ?? d.querySelector<HTMLElement>('[data-no] button:last-child') ?? d).focus();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog ref={box} class="x-ask" aria-label={title} tabIndex={-1} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => soft && e.target === box.current && onClose()}>
+      <div><h2>{title}</h2>{children}</div>
+    </dialog>
+  );
+}
+
+/** Підтвердження дії. `why` — потрібне пояснення. */
+export function Ask({ title, text, yes, no = 'Скасувати', why, onYes, onNo }: { title: string; text?: ComponentChildren; yes: string; no?: string; why?: string; onYes: (why: string) => void; onNo: () => void }) {
   const [t, set] = useState('');
   return (
-    <div class="n-note">
-      <p>{text}</p>
+    <Modal title={title} soft={!why} onClose={onNo}>
+      {text && <p>{text}</p>}
       {why && <Text name={why} value={t} onInput={set} area />}
-      <div class="a-cs"><Btn off={!!why && !t.trim()} onClick={() => onYes(t.trim())}>{yes}</Btn><Btn second onClick={onNo}>{no}</Btn></div>
-    </div>
+      <div class="a-cs" data-no><Btn off={!!why && !t.trim()} onClick={() => onYes(t.trim())}>{yes}</Btn><Btn second onClick={onNo}>{no}</Btn></div>
+    </Modal>
   );
 }
 
