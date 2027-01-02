@@ -6,6 +6,7 @@ import { plural, titleOf, when } from './domain.ts';
 import { sha256, toHex, type Bytes } from '../../core/src/bytes.ts';
 import { explain } from './explain.ts';
 import { NewKey } from './keyfile.tsx';
+import { Labs } from './labs.tsx';
 import { Safety } from './pass.tsx';
 import { Btn, Empty, go, hasPage, Icon, ICONS, Link, pathOf, RecRow, Sec, Tabs } from './ui.tsx';
 import { takeFiles, useIncoming } from './incoming.ts';
@@ -209,16 +210,25 @@ export function FileIn() {
   );
 }
 
+/** Правки людини, якій надали окремі записи: скільки ще не передано і файл із ними. */
+export function GuestOut() {
+  useStore();
+  const n = new Set(unsent().map((c) => c.id)).size;
+  return (
+    <>
+      <div class="a-rt"><strong>{n ? `${plural(n, 'запис', 'записи', 'записів')} не передано` : 'Непереданих змін немає'}</strong></div>
+      <SaveFile primary label="Зберегти зміни у файл" make={async () => { const x = await makeBackFile(theKeys()); last.sent = x.sent; return x; }} onSaved={() => wasSent(last.sent)} />
+    </>
+  );
+}
 /** Обмін для людини, якій надали окремі записи: її правки й нові дані від власника. */
 function GuestExchange() {
   useStore();
   const g = guest()!;
-  const n = new Set(unsent().map((c) => c.id)).size;
   return (
     <div class="a-td"><div class="a-col">
       <Sec title="Мої зміни"><div class="a-box a-pad">
-        <div class="a-rt"><strong>{n ? `${plural(n, 'запис', 'записи', 'записів')} не передано` : 'Непереданих змін немає'}</strong></div>
-        <SaveFile primary label="Зберегти зміни у файл" make={async () => { const x = await makeBackFile(theKeys()); last.sent = x.sent; return x; }} onSaved={() => wasSent(last.sent)} />
+        <GuestOut />
         <p>Передайте файл тому, хто надав вам доступ. У файлі лише ваші зміни, його зашифровано.</p>
       </div></Sec></div>
       <div class="a-col"><Sec title="Оновлення даних"><div class="a-box a-pad"><FileIn /><p>Дані від {when(g.at)}. Новий файл замінює їх. Ваші непередані зміни залишаться, якщо редагування цих записів досі дозволено.</p></div></Sec></div>
@@ -227,21 +237,21 @@ function GuestExchange() {
 }
 const last: { sent: Record<string, string> } = { sent: {} };
 
-/** База: зберегти й додати файл; окремими вкладками пристрої та пароль, бо їх відкривають рідко. */
+/** База: зберегти й додати файл; окремими вкладками те, що відкривають рідко. */
 export function BasePage({ tab }: { tab: string }) {
   useStore();
   if (guest()) return <><div class="a-hd"><div class="a-tt"><h1>База</h1></div></div><GuestExchange /></>;
-  const at = ['devices', 'pass'].includes(tab) ? tab : '';
+  const at = ['devices', 'pass', 'labs'].includes(tab) ? tab : '';
   return (
     <>
       <div class="a-hd"><div class="a-tt"><h1>База</h1></div>
-        <Tabs label="База" base="file" at={at} tabs={[['', 'Файл', syncState().unsaved, 'warn'], ['devices', 'Пристрої'], ['pass', 'Пароль']]} /></div>
-      {at === 'devices' ? <Devices /> : at === 'pass' ? <Safety /> : <FullExchange />}
+        <Tabs label="База" base="file" at={at} tabs={[['', 'Файл', syncState().unsaved, 'warn'], ['devices', 'Пристрої'], ['pass', 'Пароль'], ['labs', 'Експериментальне']]} /></div>
+      {at === 'devices' ? <Devices /> : at === 'pass' ? <Safety /> : at === 'labs' ? <Labs /> : <FullExchange />}
     </>
   );
 }
 
-const OTHER: Partial<Record<Rec['e'], string>> = { org: 'Назва, логотип, номери, нагадування', type: 'Тип виробу', work: 'Тип робіт', person: 'Людина й доступи' };
+const OTHER: Partial<Record<Rec['e'], string>> = { org: 'Налаштування бази', type: 'Тип виробу', work: 'Тип робіт', person: 'Людина й доступи' };
 /** Які саме записи змінено після останнього файлу. */
 function Unsaved() {
   const [open, set] = useState(false);
@@ -254,6 +264,14 @@ function Unsaved() {
     </div>
   );
 }
+/** Чи всі зміни вже є у файлі. */
+export function FileState() {
+  const s = syncState();
+  return (
+    <div class="a-rt"><strong>{s.unsaved ? `${plural(s.unsaved, 'запис', 'записи', 'записів')} не збережено у файл` : s.saved ? 'Усі зміни є у файлі' : 'Змін ще немає'}</strong>
+      {s.unsaved > 0 && s.oldest && <span>Найдавніша зміна: {when(s.oldest)}</span>}<span>{s.saved ? `Останній файл: ${when(s.saved.at)}` : 'Базу ще не зберігали у файл'}</span></div>
+  );
+}
 function FullExchange() {
   useStore();
   const s = syncState();
@@ -262,8 +280,7 @@ function FullExchange() {
   return (
     <div class="a-td"><div class="a-col">
       <Sec title="Мої зміни"><div class="a-box a-pad">
-        <div class="a-rt"><strong>{s.unsaved ? `${plural(s.unsaved, 'запис', 'записи', 'записів')} не збережено у файл` : s.saved ? 'Усі зміни є у файлі' : 'Змін ще немає'}</strong>
-          <span>{s.unsaved && s.oldest ? `Найдавніша зміна: ${when(s.oldest)}. ` : ''}{s.saved ? `Останній файл: ${when(s.saved.at)}.` : 'Базу ще не зберігали у файл.'}</span></div>
+        <FileState />
         <ol class="a-st">{steps.map(([n, on]) => <li key={n} data-on={on ? 'yes' : undefined}>{n}</li>)}</ol>
         <FileOut primary />
         <p>Файл містить усю базу з фото й зашифрований паролем бази{theVault().password.keyFile ? ' і файлом-ключем' : ''}.{people.length > 0 && ` Цей самий файл передайте людям із доступом: ${people.map((p) => p.f.name).join(', ')}. Вони відкриють його своїм паролем і побачать лише надані записи.`}</p>

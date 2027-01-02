@@ -41,7 +41,7 @@
 .b-hd>.b-in,.b-hd>.b-grip+.b-in{flex-basis:140px}.b-hd>.a-c{margin-right:0}
 .b-g[data-hide="yes"],.b-pv[data-hide="yes"]{display:flex}
 .b-t>.b-pv{grid-area:pv;position:relative;z-index:3;margin:calc(-1*(4px + var(--th))) -24px 0 0;padding:0;box-shadow:-4px 0 16px rgba(0,0,0,.18)}
-.b-in2{box-sizing:border-box;position:sticky;top:0;height:calc(100vh - var(--sb));overflow:auto}
+.b-in2{box-sizing:border-box;position:sticky;top:var(--hd);height:calc(100vh - var(--sb) - var(--hd));overflow:auto}
 .b .b-hide{display:inline-flex}
 .b[data-w="min"] .b-in2{overflow:hidden;background:#2E2E2E}.b[data-w="min"] .b-ph0{padding:12px 7px}.b[data-w="min"] .b-in2>:not(.b-ph0),.b[data-w="min"] .b-ph0>.a-cs{display:none}
 .b[data-w="min"] .b-ph0{flex-direction:column-reverse;gap:12px}.b[data-w="min"] .b-ph0 strong{writing-mode:vertical-rl;font-size:14px;line-height:20px}.b[data-w="min"] .b-ph0 span{display:none}
@@ -71,7 +71,7 @@ button.b-lv{min-height:24px;margin:-4px 0 -8px -4px}button.b-lv:hover{color:#000
 /* перетягування секцій */
 .b-grip{cursor:grab;touch-action:none;margin-left:-8px;color:#545454}
 .b-g[data-drag=yes],.b-g[data-drag=yes] *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
-.b-g[data-drag=yes] .b-step{position:sticky;top:0;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.b-g[data-drag=yes] .b-step{position:sticky;top:var(--hd);z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.12)}
 .b-sec{position:relative}.b-sec[data-drag=yes]{opacity:.45}
 .b-sec[data-drop]::before{content:'';position:absolute;left:0;right:0;height:3px;border-radius:2px;background:#000}.b-sec[data-drop=up]::before{top:-10px}.b-sec[data-drop=low]::before{bottom:-10px}
 .b .x-steps [data-over=yes]{border-color:#000;background:#000;color:#fff}

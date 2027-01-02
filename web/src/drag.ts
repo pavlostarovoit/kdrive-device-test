@@ -64,7 +64,8 @@ export function useDrag(at: number, onDrop: (d: Drag) => void) {
     const roll = () => {
       const card = root.current?.querySelector('.b-step')?.getBoundingClientRect();
       const row = root.current?.querySelector('.x-steps');
-      const [up, low] = [Math.max(0, card?.bottom ?? 0), innerHeight - 64];
+      const top = document.querySelector('.x-hdr')?.getBoundingClientRect().bottom ?? 0;
+      const [up, low] = [Math.max(top, card?.bottom ?? 0), innerHeight - 64];
       if (row && card && y > card.top && y < card.bottom) {
         const r = row.getBoundingClientRect();
         if (x < r.left + 32) row.scrollLeft -= 6;

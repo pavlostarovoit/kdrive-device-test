@@ -343,6 +343,8 @@ export async function addFile(file: File): Promise<Attached> {
 // ---- номери
 
 export const org = (): Fields => get('org', ORG)?.f ?? {};
+/** Порівняння ще доопрацьовуємо, тому його вмикають окремо й одразу для всієї бази. */
+export const cmpOn = (): boolean => org()['lab.cmp'] === true;
 export const codeRule = (e: Coded): CodeRule => org()[`code.${e}`] ?? CODES[e];
 export const freeNumber = (e: Coded, mark = '', except = ''): string => nextNumber(codeRule(e), mark, every(e).filter((r) => r.id !== except).map((r) => r.f.num ?? ''), wall());
 

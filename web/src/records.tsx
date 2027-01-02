@@ -275,7 +275,7 @@ export function List({ page, wide, head }: { page: string; wide: boolean; head?:
   const sorted = o.order.map((k) => can.find((x) => x.k === k)!);
   const cols = sorted.filter((x) => chosen.includes(x.k));
   const w = useWidths(page, ['_', ...cols.map((x) => x.k)], 48);
-  const actions = <div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div>;
+  const actions = <div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}{wide && page === 'protos' && !guest() && <Btn second onClick={() => go('/setup/tpls')}>Шаблони</Btn>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div>;
   const tools = (
       <>
         <div class="a-flt">

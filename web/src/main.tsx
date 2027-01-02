@@ -5,7 +5,7 @@ import './sheet.css';
 import './extra.css';
 import { Component, render, type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import { canEdit, every, find, get, getLocal, guest, isOpen, me, openStore, setLocal, syncState, useStore } from './store.ts';
+import { canEdit, cmpOn, every, find, get, getLocal, guest, isOpen, me, openStore, useStore } from './store.ts';
 import { protoName, titleOf } from './domain.ts';
 import { hasPin, lockAfter } from './pin.ts';
 import { drop, listen, reload as resetRuns, ringing } from './clock.ts';
@@ -22,9 +22,11 @@ import { BasePage } from './exchange.tsx';
 import { People } from './people.tsx';
 import { Profile } from './profile.tsx';
 import { Seek } from './seek.tsx';
+import { fileNote, Header } from './header.tsx';
+import { Off } from './labs.tsx';
 import { markSeen, News, unseen } from './news.tsx';
 import { Setup } from './setup.tsx';
-import { AskCode, Locked, Logo, Start } from './start.tsx';
+import { AskCode, Locked, Start } from './start.tsx';
 import { Avatar, needsCode } from './person.tsx';
 import { useIncoming } from './incoming.ts';
 import { Unlocked } from './lock.ts';
@@ -54,7 +56,7 @@ const useMedia = (q: string) => {
 const NAV: Record<string, [string, string]> = {
   today: ['Завдання', ICONS.tasks], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp], file: ['База', ICONS.base], setup: ['Шаблони й типи', ICONS.setup], people: ['Люди й доступи', ICONS.people],
 };
-/** Робота: що зробити, протоколи й порівняння за ними. */
+/** Робота: що зробити, протоколи й порівняння за ними. У меню ця група темніша за склад. */
 const WORK = ['today', 'protos', 'cmp'];
 /** Те, з чого й на чому роблять: рівні між собою розділи, жоден не головний. */
 const STOCK = ['items', 'lots', 'tools', 'draws'];
@@ -130,13 +132,12 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const { page, id, query } = r;
   // Без права редагувати замість форми відкривається сам запис.
   const act = canEdit(id) ? r.act : '';
-  const shown = (k: string) => !guest() || (k === 'today' ? true : k !== 'cmp' && every(LISTS[k].e).length > 0);
+  const shown = (k: string) => (k === 'cmp' ? cmpOn() : !guest() || k === 'today' || every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'setup' : page === 'conflict' ? 'today' : page;
   const badge = box.n.todo > 0 && <span class="a-n" aria-label={`Чекають на вас: ${box.n.todo}`}>{box.n.todo > 99 ? '99+' : box.n.todo}</span>;
   // Підказка з назвою потрібна лише там, де самої назви не видно.
   const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
-  const nav = (k: string) => <button type="button" key={k} title={hint(NAV[k][0])} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
-  const name = me()?.f.name ?? '';
+  const nav = (k: string) => <button type="button" key={k} class={WORK.includes(k) ? 'x-main' : undefined} title={hint(NAV[k][0])} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
   const profile = <Profile onLock={onLock} onExit={onExit} />;
   const body = page === 'file' ? <BasePage tab={id} />
     : page === 'profile' || (guest() && ['setup', 'people'].includes(page)) ? profile
@@ -144,6 +145,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     : page === 'people' ? <People key={id} id={id} />
       : page === 'more' ? <More box={box} onLock={onLock} onSeek={() => setSeek(true)} />
         : page === 'conflict' ? <Conflict id={id} />
+          : page === 'cmp' && !cmpOn() ? <Off name={NAV.cmp[0]} />
           : !(page in LISTS) ? <Tasks box={box} wide={wide} tab={id} onSeek={() => setSeek(true)} />
             : !id ? <List key={page} page={page} wide={wide} />
               : page === 'items' ? (act ? <ItemForm key={id} id={id} query={query} /> : <ItemPage key={id} id={id} />)
@@ -153,19 +155,13 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
                       : (act ? <ThingForm key={id} e={LISTS[page].e as Thing} id={id} query={query} /> : <ThingPage key={id} e={LISTS[page].e as Thing} id={id} />);
   const up = parentPage(page, id, act, wide);
   return (
-    <div class="a"><div class="a-fr"><div class="a-mid">
+    <div class="a"><div class="a-fr">
+      {wide && <Header box={box} at={`/${section}${page === 'file' && id ? `/${id}` : ''}`} onSeek={() => setSeek(true)} onLock={onLock} />}
+      <div class="a-mid">
       {wide && (
-        <nav class="a-side" aria-label="Розділи">
-          <div class="a-lg"><button type="button" class="a-home" aria-label="LIMS, на сторінку «Завдання»" onClick={() => go('/today')}><Logo /><strong>LIMS</strong></button>
-            <label class="a-tg" title="Згорнути або розгорнути меню"><input type="checkbox" aria-label="Згорнути меню" checked={getLocal('fold', false)} onChange={(e) => void setLocal('fold', e.currentTarget.checked)} /><Icon d={ICONS.fold} /></label></div>
-          <button type="button" class="x-find" title={hint('Знайти запис')} onClick={() => setSeek(true)}><Icon d={ICONS.find} /><span>Знайти запис</span><kbd>/</kbd></button>
+        <nav class="a-side" aria-label="Розділи" data-fold={getLocal('fold', false) ? 'yes' : undefined}>
           {WORK.filter(shown).map(nav)}
-          {STOCK.some(shown) && <hr class="a-hr a-h2" />}{STOCK.filter(shown).map(nav)}<hr class="a-hr" />
-          <button type="button" class="a-me" title={hint(`${NAV.file[0]}. ${fileNote(box)[0]}`)} aria-current={section === 'file' ? 'page' : undefined} onClick={() => go('/file')}><Icon d={NAV.file[1]} /><span class="a-who">{NAV.file[0]}<small data-t={fileNote(box)[1]}>{fileNote(box)[0]}</small></span>{fileNote(box)[1] && <i class="x-dot" data-t={fileNote(box)[1]} />}</button>
-          {!guest() && <div class="a-kids" role="group" aria-label="Спільне в базі">{['setup', 'people'].map(nav)}</div>}
-          <hr class="a-hr a-h2" />
-          <div class="x-meb"><button type="button" class="a-me" title={hint(`${name}, профіль`)} aria-current={section === 'profile' ? 'page' : undefined} onClick={() => go('/profile')}><Avatar p={me()} /><span class="a-who">{name}<small>Профіль</small></span></button>
-            {hasPin() && <button type="button" class="x-lockb" title="Заблокувати" aria-label="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} /></button>}</div>
+          {STOCK.some(shown) && <><hr /><p>Склад</p></>}{STOCK.filter(shown).map(nav)}
           <Clock />
         </nav>
       )}
@@ -189,12 +185,6 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   );
 }
 
-/** Стан файлу бази одним рядком: видно з будь-якої сторінки. */
-function fileNote(box: Inbox): [string, string] {
-  if (box.n.sync) return [`Не збережено: ${box.n.sync}`, box.lateSync ? 'bad' : 'warn'];
-  return [guest() || syncState().saved ? 'Усе збережено' : 'Ще не зберігали', ''];
-}
-
 const MoreRow = ({ k, note, tone }: { k: string; note?: string; tone?: string }) => <button type="button" class="a-row x-mr" onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} size={24} /><span class="a-rt"><strong>{NAV[k][0]}</strong>{note && <span data-t={tone}>{note}</span>}</span></button>;
 /** Решта розділів на телефоні. Профіль — окрема картка вгорі: це людина й пристрій, а не розділ бази. */
 function More({ box, onLock, onSeek }: { box: Inbox; onLock: () => void; onSeek: () => void }) {
@@ -207,7 +197,8 @@ function More({ box, onLock, onSeek }: { box: Inbox; onLock: () => void; onSeek:
       <div class="x-mine"><button type="button" onClick={() => go('/profile')}><Avatar p={me()} /><span class="a-rt"><strong>{me()?.f.name ?? 'Людину не вибрано'}</strong><span>Профіль і цей пристрій</span></span></button>
         {hasPin() && <button type="button" class="x-lockb" aria-label="Заблокувати" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} size={24} /></button>}</div>
       <button type="button" class="x-find" onClick={onSeek}><Icon d={ICONS.find} /><span>Знайти запис</span></button>
-      {(recs.length > 0 || !g) && <section class="x-idx"><h2>Записи</h2><div class="a-box">{[...recs, ...(g ? [] : ['cmp'])].map((k) => <MoreRow key={k} k={k} />)}</div></section>}
+      {cmpOn() && <section class="x-idx"><h2>Робота</h2><div class="a-box"><MoreRow k="cmp" /></div></section>}
+      {recs.length > 0 && <section class="x-idx"><h2>Склад</h2><div class="a-box">{recs.map((k) => <MoreRow key={k} k={k} />)}</div></section>}
       <section class="x-idx"><h2>Спільне для всіх</h2><div class="a-box"><MoreRow k="file" note={note} tone={tone} />{!g && ['setup', 'people'].map((k) => <MoreRow key={k} k={k} />)}</div></section>
       <Clock />
     </>

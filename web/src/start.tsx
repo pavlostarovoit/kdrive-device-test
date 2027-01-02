@@ -99,6 +99,7 @@ export function Start({ onDone }: { onDone: () => void }) {
       await setVault(file!.vault);
       const bad = (await loadFile(file!.bytes)).find((r) => !r.ok);
       await readAllNews();
+      await markSeen();
       keep();
       if (bad && !bad.ok) say('Частину файлу пошкоджено. Попросіть зберегти його ще раз і додайте його в розділі «База».');
       setMode('who');

@@ -1,6 +1,6 @@
 /** Завдання: що чекає на людину, і окремою вкладкою — що змінилося. Кожен запис названо один раз, поруч дія. */
 import { useEffect, useState } from 'preact/hooks';
-import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, hasOlder, org, readAllNews, save, setLocal, syncState, useStore, type Event, type Rec } from './store.ts';
+import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, hasOlder, cmpOn, org, readAllNews, save, setLocal, syncState, useStore, type Event, type Rec } from './store.ts';
 import { day, duplicates, personName, plural, progress, protoPlaces, signName, subjectOf, titleOf, when } from './domain.ts';
 import { missing, ORG, type Body, type Entity } from './model.ts';
 import { Btn, Chips, Empty, go, Icon, ICONS, Link, KIND_ICON, newPath, NewProto, pathOf, RecRow, Sec, Tabs } from './ui.tsx';
@@ -35,7 +35,7 @@ export function useInbox() {
   }, [v]);
   const late = { ...LATE, ...(org().late ?? {}) };
   const mine = all('proto').filter((x) => !x.f.archived && canEdit(x.id));
-  const drafts = (['proto', 'item', 'draw', 'lot', 'tool', 'tpl', 'cmp'] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
+  const drafts = (['proto', 'item', 'draw', 'lot', 'tool', 'tpl', ...(cmpOn() ? ['cmp'] : [])] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
   /** Останній розпочатий протокол: його найімовірніше й відкриють. */
   const first = drafts.find((r) => r.e === 'proto' && !r.f.back);
   const todo: Todo[] = [];

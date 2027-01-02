@@ -1,6 +1,6 @@
 /** Пошук запису в усій базі за номером, назвою чи описом: не треба знати, у якому він розділі. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { every } from './store.ts';
+import { cmpOn, every } from './store.ts';
 import { card, matches } from './domain.ts';
 import type { Entity } from './model.ts';
 import { CardText, Chip, go, Icon, ICONS, Link, pathOf, Thumb } from './ui.tsx';
@@ -20,7 +20,7 @@ export function Seek({ onClose }: { onClose: () => void }) {
   const t = q.trim();
   /** Спершу записи, у чиєму номері чи назві є запит, потім ті, де він лише в описі. */
   const rank = (title: string) => (title.toLowerCase().startsWith(t.toLowerCase()) ? 2 : +title.toLowerCase().includes(t.toLowerCase()));
-  const found = !t ? [] : KIND.flatMap(([e, name]) => every(e).filter((r) => !r.deleted).map((r) => ({ r, name, c: card(r) })).filter((x) => matches(x.c, t))
+  const found = !t ? [] : KIND.filter(([e]) => e !== 'cmp' || cmpOn()).flatMap(([e, name]) => every(e).filter((r) => !r.deleted).map((r) => ({ r, name, c: card(r) })).filter((x) => matches(x.c, t))
     .sort((a, b) => rank(b.c.title) - rank(a.c.title) || (b.r.f.at ?? 0) - (a.r.f.at ?? 0)));
   const list = found.slice(0, MAX);
   const open = (i: number) => {
