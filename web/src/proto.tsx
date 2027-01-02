@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
 import { card, deepParts, links, nextOf, progress, verdict, edition, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
-import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
+import { pageAt, pagesOf, partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
 import { markIcon, TAB_ICON } from './icons.ts';
 import { Done, Measures, TabStrip } from './viz.tsx';
-import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Icon, ICONS, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, type Form } from './ui.tsx';
+import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Icon, ICONS, Link, LinkBox, Menu, Modal, pathOf, Picker, RecRow, Sec, signer, Text, useForm, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
-import { Records, Sheet, signs } from './sheet.tsx';
+import { Basis, Records, Sheet, signs, stepsIn } from './sheet.tsx';
 import { upgrade } from './upgrade.ts';
 import { snapshot } from './used.tsx';
 import { External } from './external.tsx';
@@ -295,13 +295,13 @@ function Fill({ form, r, was }: { form: Form; r: Rec; /** Готовий про�
   const body = f.body as Body;
   const one = body.look === 1;
   const log = body.look === 2 && body.steps.length > 1;
-  const pages = one ? ['Усі дані'] : log ? [body.steps[0].t, 'Заміри'] : body.steps.map((s) => s.t);
+  const pages = pagesOf(body);
   const [opened, setAt] = useState(viewed.get(r.id));
   // У новій редакції шаблону кроків може бути менше.
   const at = Math.min(opened, pages.length - 1);
   const [show, setShow] = useState(false);
   const [own, setOwn] = useState<Fields>({});
-  const pageOf = (i: number) => (one ? 0 : log ? Math.min(i, 1) : i);
+  const pageOf = (i: number) => pageAt(body, i);
   const pick = (i: number) => {
     // Доки вибір на кроці 0 не завершено, решта кроків ще не відома.
     if (Object.keys(own).length) return;
@@ -379,16 +379,20 @@ function Fill({ form, r, was }: { form: Form; r: Rec; /** Готовий про�
 
 const PATH = [['draft', 'Заповнення'], ['filled', 'Перевірка'], ['checked', 'Затвердження'], ['approved', 'Затверджено']];
 /** Браузер називає файл PDF за заголовком сторінки. */
+const paperOf = (r: Rec) => <table class="d-w" role="presentation"><thead><tr><td /></tr></thead><tbody><tr><td><Sheet r={r} f={r.f} title={r.f.name || r.f.tplName || 'Протокол'} /></td></tr></tbody><tfoot><tr><td /></tr></tfoot></table>;
 const fileTitle = (r: Rec): string => `${protoName(r)} ${r.f.name ?? ''}`.replace(/[\\/:*?"<>|\s]+/g, ' ').trim();
-const VIEWS = [['Огляд', TAB_ICON.sum], ['Усі записи', TAB_ICON.list], ['Документ A4', ICONS.print]];
 
 export function ProtoPage({ id, query }: { id: string; query: URLSearchParams }) {
   useStore();
   const r = get('proto', id);
   const hit = query.get('part') ?? '';
-  const [view, setView] = useState(hit ? 1 : 0);
+  // -1 — огляд, далі кроки шаблону.
+  const steps = r ? stepsIn(r.f, hit) : [];
+  const [picked, setView] = useState(() => steps.find((s) => s.hit)?.at ?? -1);
+  const view = steps.some((s) => s.at === picked) ? picked : -1;
+  const [a4, setA4] = useState(false);
   const a = useActions(r, true);
-  const paper = r && view === 2 ? fileTitle(r) : '';
+  const paper = r && a4 ? fileTitle(r) : '';
   useEffect(() => {
     if (!paper) return;
     const old = document.title;
@@ -416,20 +420,26 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           {a.notice}
           {f.cancel && <div class="n-note"><p>Скасовано: {f.cancel}</p></div>}
           {f.back && f.draft && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
-          <TabStrip label="Перегляд протоколу">{VIEWS.map(([n, icon], i) => <button type="button" key={n} aria-current={view === i} onClick={() => setView(i)}><Icon d={icon} size={18} /><span>{n}</span></button>)}</TabStrip>
+          <TabStrip label="Перегляд протоколу"><button type="button" aria-current={view < 0} onClick={() => setView(-1)}><Icon d={TAB_ICON.sum} size={18} /><span>Огляд</span></button>{steps.map((s) => <button type="button" key={s.at} aria-current={view === s.at} onClick={() => setView(s.at)}><span>{s.at + 1}. {s.name}</span></button>)}</TabStrip>
         </>
       }>
         <Chip s={protoState(r)} />
         {live1 && may && state === 'draft' && <Btn onClick={() => go(pathOf(r, '/edit'))}>Продовжити заповнення</Btn>}
         {live1 && may && SIGN[state] && <Btn onClick={() => void signNext(r)}>{SIGN[state]}</Btn>}
         {a.edit && (state !== 'draft' || f.body) && <Btn second onClick={a.edit}>Редагувати</Btn>}
-        {view === 2 && <Btn second onClick={() => print()}>Друк або PDF</Btn>}
+        {f.body && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Друк" title="Друк або PDF" onClick={() => setA4(true)}><Icon d={ICONS.print} /></button>}
         {!r.deleted && <CopyLink r={r} />}
         <Menu label="Інші дії" items={a.menu} />
       </Head>
-      {view === 1 && (f.body ? <Records f={f} hit={hit} /> : <p>Шаблон ще не вибрано.</p>)}
-      {view === 2 && <table class="d-w" role="presentation"><thead><tr><td /></tr></thead><tbody><tr><td><Sheet r={r} f={f} title={f.name || f.tplName || 'Протокол'} /></td></tr></tbody><tfoot><tr><td /></tr></tfoot></table>}
-      {view === 0 && (
+      {view >= 0 && <Records key={view} f={f} at={view} hit={hit} />}
+      {a4 && (
+        <>
+          <Modal wide title="Документ A4" onClose={() => setA4(false)}><div class="x-pap">{paperOf(r)}</div><div class="a-cs" data-no><Btn onClick={() => print()}>Друк або PDF</Btn><Btn second onClick={() => setA4(false)}>Закрити</Btn></div></Modal>
+          {/* Друкується ця копія: вміст вікна браузери ділять на сторінки ненадійно. */}
+          <div class="x-prn" aria-hidden="true">{paperOf(r)}</div>
+        </>
+      )}
+      {view < 0 && (
         <div class="a-two">
           <div class="a-g">
             {f.note && <Sec title="Опис"><div class="a-box a-pad"><p class="x-pre">{f.note}</p></div></Sec>}
@@ -447,7 +457,8 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           </div>
         </div>
       )}
-      {view === 0 && <Comments key={r.id} r={r} />}
+      {view < 0 && <Basis f={f} />}
+      {view < 0 && <Comments key={r.id} r={r} />}
     </>
   );
 }

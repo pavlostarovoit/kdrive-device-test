@@ -249,7 +249,7 @@ export function Menu({ label, items, plain }: { label: string; items: MenuItem[]
 }
 
 /** Модальне вікно. `soft` — закрити можна й натисканням повз нього: лише там, де нічого не вводять. */
-export function Modal({ title, soft, onClose, children }: { title: string; soft?: boolean; onClose: () => void; children: ComponentChildren }) {
+export function Modal({ title, soft, wide, onClose, children }: { title: string; soft?: boolean; /** Для перегляду документа. */ wide?: boolean; onClose: () => void; children: ComponentChildren }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current!;
@@ -259,7 +259,7 @@ export function Modal({ title, soft, onClose, children }: { title: string; soft?
     return () => d.close();
   }, []);
   return (
-    <dialog ref={box} class="x-ask" aria-label={title} tabIndex={-1} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => soft && e.target === box.current && onClose()}>
+    <dialog ref={box} class="x-ask" data-wide={wide ? 'yes' : undefined} aria-label={title} tabIndex={-1} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => soft && e.target === box.current && onClose()}>
       <div><h2>{title}</h2>{children}</div>
     </dialog>
   );

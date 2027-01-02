@@ -1,6 +1,9 @@
 /** Дані застосунку без інтерфейсу: шаблони, шляхи полів, перевірки, номери. */
 
 export type Fields = Record<string, any>;
+/** Сторінки заповнення: усе разом, журнал замірів або по одній на крок. */
+export const pagesOf = (b: Body): string[] => (b.look === 1 ? ['Усі дані'] : b.look === 2 && b.steps.length > 1 ? [b.steps[0].t, 'Заміри'] : b.steps.map((s) => s.t));
+export const pageAt = (b: Body, step: number): number => (b.look === 1 ? 0 : b.look === 2 && b.steps.length > 1 ? Math.min(step, 1) : step);
 export type Entity = 'person' | 'type' | 'work' | 'item' | 'draw' | 'lot' | 'tool' | 'tpl' | 'proto' | 'cmp' | 'org';
 export const ENTITIES: Entity[] = ['person', 'type', 'work', 'item', 'draw', 'lot', 'tool', 'tpl', 'proto', 'cmp', 'org'];
 /** Спільні налаштування мають сталий id, тож на всіх пристроях це той самий запис. */

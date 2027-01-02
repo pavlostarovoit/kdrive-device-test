@@ -3,7 +3,7 @@ import { org, type Rec } from './store.ts';
 import { edition, signName, day, drawing, filledOnly, revision, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
 import { Fragment, type ComponentChildren } from 'preact';
-import { grouped, type Body, type Fields } from './model.ts';
+import { grouped, pageAt, pagesOf, type Body, type Fields } from './model.ts';
 import { PhotoButton } from './gallery.tsx';
 import { Scale, TablePlots } from './viz.tsx';
 import { Empty, Full, linkOf, To } from './ui.tsx';
@@ -29,19 +29,31 @@ const tieName = (id: string): string => {
 };
 
 /** `hit` — складник, креслення, матеріал або обладнання, з чиєї сторінки перейшли: його розділи виділено. */
-export function Records({ f, hit }: { f: Fields; hit?: string }) {
-  const all = grouped(filledOnly(sections(f)));
+const hits = (s: DocSec, id: string): boolean => s.part === id || s.with.includes(id) || s.ties.includes(id) || s.refs.some((x) => x.id === id);
+/** Вкладки протоколу: ті самі кроки, що й під час заповнення, крім порожніх. `hit` — запис, якого вкладка стосується. */
+export function stepsIn(f: Fields, hit = ''): { at: number; name: string; hit: boolean }[] {
+  if (!f.body) return [];
+  const body = f.body as Body;
+  const secs = filledOnly(sections(f));
+  return pagesOf(body).map((name, at) => ({ name, at, own: secs.filter((s) => pageAt(body, s.index) === at) })).filter((x) => x.own.length)
+    .map(({ name, at, own }) => ({ at, name, hit: !!hit && own.some((s) => hits(s, hit)) }));
+}
+/** Дані записів, на яких тримається протокол, якими вони були під час заповнення. */
+export function Basis({ f }: { f: Fields }) {
+  const u = usedOf(f, filledOnly(sections(f)).flatMap(idsOf));
+  return u.list.length > 0 && <div class="v v-all"><p class="r-t">{u.note}</p><UsedCards u={u} top /><UsedCards u={u} /></div>;
+}
+export function Records({ f, at, hit }: { f: Fields; at: number; hit?: string }) {
+  const all = grouped(filledOnly(sections(f)).filter((s) => pageAt(f.body as Body, s.index) === at));
   const u = usedOf(f, all.flat().flatMap(idsOf));
   return (
     <div class="v">
-      {u.list.length > 0 && <p class="r-t">{u.note}</p>}
-      <UsedCards u={u} top />
       {!all.length && <Empty>Ще нічого не заповнено</Empty>}
       {all.map((g) => {
         const once = new Set<string>();
         const about = near(u, [g[0].part, ...g[0].with], once);
         return (
-        <section class="v-c" key={g[0].id} data-hit={hit && g.some((s) => s.part === hit || s.with.includes(hit) || s.ties.includes(hit) || s.refs.some((x) => x.id === hit)) ? 'yes' : undefined}>
+        <section class="v-c" key={g[0].id} data-hit={hit && g.some((s) => hits(s, hit)) ? 'yes' : undefined}>
           <div class="v-h"><h2>{g[0].title}</h2></div>
           {about && <div class="r-s">{about}</div>}
           {g.map((s) => <Fragment key={s.id}>
@@ -57,7 +69,6 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
         </section>
         );
       })}
-      <UsedCards u={u} />
     </div>
   );
 }

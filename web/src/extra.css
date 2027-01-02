@@ -346,3 +346,8 @@ body,.a{background:#fff}
 .a-tb button>svg{flex:none}
 .x-mk:has(svg){display:flex;align-items:center;justify-content:center;padding:0}
 .x-ig{display:flex;flex-wrap:wrap;gap:4px}.a .x-ig>button{width:36px;height:36px;padding:0;border:1px solid transparent;border-radius:4px;background:#F7F7F7;color:#000;font-size:12px;font-weight:500;display:flex;align-items:center;justify-content:center}.x-ig>button:hover{background:#EFEFEF}.a .x-ig>button[aria-checked=true]{background:#DFDFDF;border-color:#666}@media(pointer:coarse){.a .x-ig>button{width:44px;height:44px}}
+
+/* Документ A4 у вікні: гортається аркуш, кнопки завжди видно. */
+.x-ask[data-wide]{width:min(880px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}.x-ask[data-wide]>div{max-height:calc(100dvh - 32px);box-sizing:border-box;grid-template-rows:auto minmax(0,1fr) auto}.x-pap{min-height:0;overflow:auto;margin:0 -24px;padding:16px;background:#EFEFEF;border:solid #DFDFDF;border-width:1px 0}
+.x-prn{display:none}@media print{.x-prn{display:block}.x-ask,.a-main:has(>.x-prn)>:not(.x-prn){display:none!important}}
+.v-all{margin-top:24px}
