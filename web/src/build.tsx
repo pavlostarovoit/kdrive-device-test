@@ -7,6 +7,7 @@ import {
   blank, cardFields, STD_FIELDS, TYPE_GROUPS, isMoment, grouped, mixed, checkFields, checkTemplate, OWN, OWN_TYPES, isPicked, tieIds, AGAIN, isSpan, canSplit, inName, type In, type Again, isKind, THINGS, KINDS, type Kind, WHO, whoThing, field, FIELD_TYPES, isNumber, KIND, list, places, prefill, prefills, PREFILL, section, sid, step as newStep,
   type Body, type Field, type Fields, type Problem, type FieldKind, type Section,
 } from './model.ts';
+import { TabStrip } from './viz.tsx';
 import { CopyLink, Ask, Kv, type Form, back, Bar, Btn, Chip, Chips, Head, Icon, ICONS, REC_ICON, Link, LinkBox, Menu, pathOf, Sec, Text, Optional, useForm, go } from './ui.tsx';
 import { useDrag, type Drag } from './drag.ts';
 import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
@@ -309,7 +310,7 @@ function CardTemplate({ form, id }: { form: Form; id: string }) {
   return (
     <div class="b" data-w={min ? 'min' : 'std'}>
       <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? 'Новий шаблон' : `Редагувати ${f.name || 'шаблон'}`}</h1><p>{form.auto ? 'Чернетка' : 'Нові поля з\'являться і в наявних записах. Уже введене не зникне.'}</p></div></div>
-        <div class="a-tb b-nar2" role="group" aria-label="Частини шаблону">{[['Поля', TAB_ICON.steps], ['Перегляд', TAB_ICON.eye]].map(([n, icon], i) => <button type="button" key={n} aria-current={tab === i} onClick={() => setTab(i)}><Icon d={icon} size={18} />{n}</button>)}</div></div>
+        <TabStrip group cls=" b-nar2" label="Частини шаблону">{[['Поля', TAB_ICON.steps], ['Перегляд', TAB_ICON.eye]].map(([n, icon], i) => <button type="button" key={n} aria-current={tab === i} onClick={() => setTab(i)}><Icon d={icon} size={18} />{n}</button>)}</TabStrip></div>
       <div class="b-t">
         <div class="b-g" data-hide={tab ? 'yes' : 'no'}>
           <section class="b-c"><h2>Для чого шаблон</h2><ForPick form={form} /><Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />
@@ -528,7 +529,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
   return (
     <div class="b" data-w={min ? 'min' : view === '1' ? 'wide' : 'std'}>
       <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? 'Новий шаблон' : `Редагувати ${f.name || 'шаблон'}`}</h1><p>{form.auto ? 'Чернетка' : `Після збереження буде редакція ${(f.rev ?? 1) + 1}. Наявні протоколи не зміняться.`}</p></div></div>
-        <div class="a-tb" role="group" aria-label="Частини шаблону">{tabs.map(([n, icon], i) => <button type="button" key={n} class={i === 3 ? 'b-nar' : ''} aria-current={tab === i} onClick={() => setTab(i)}><Icon d={icon} size={18} />{n}</button>)}</div></div>
+        <TabStrip group label="Частини шаблону">{tabs.map(([n, icon], i) => <button type="button" key={n} class={i === 3 ? 'b-nar' : ''} aria-current={tab === i} onClick={() => setTab(i)}><Icon d={icon} size={18} />{n}</button>)}</TabStrip></div>
       <div class="b-t">
         <div class="b-g" ref={root} data-hide={tab === 3 ? 'yes' : 'no'} data-drag={drag ? 'yes' : undefined}>
           {editor}

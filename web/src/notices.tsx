@@ -5,6 +5,7 @@ import { getLocal, guest, me, readAllNews } from './store.ts';
 import { clock, day, personName, plural, titleOf, when } from './domain.ts';
 import { ACT } from './icons.ts';
 import { about, lateRule, mark, visit, type Inbox } from './tasks.tsx';
+import { Nothing } from './viz.tsx';
 import { Chips, Empty, go, Icon, ICONS, KIND_ICON, Link, pathOf } from './ui.tsx';
 
 type Kind = 'late' | 'news' | 'app';
@@ -77,7 +78,7 @@ export function NoteList({ notes, onGo = () => {} }: { notes: Note[]; onGo?: () 
       <div class="x-feed">{notes.map((x) => (
         <Fragment key={x.key}>{row(x)}{x.list && open === x.key && <div class="x-nin">{x.list.slice(0, OPEN).map((y) => row(y, true))}{x.list.length > OPEN && <Link onClick={to('/file/log')}>Решта в журналі змін</Link>}</div>}</Fragment>
       ))}</div>
-      {!notes.length && <p class="x-nn">Сповіщень немає. Тут з'являються нагадування, зміни з інших пристроїв і оновлення застосунку.</p>}
+      {!notes.length && <Nothing art="bell" title="Сповіщень немає" text="Тут з'являються нагадування, зміни з інших пристроїв і оновлення застосунку." />}
       {!guest() && <div class="x-nb"><Link onClick={to('/file/log')}>Усі зміни в базі</Link></div>}
     </>
   );

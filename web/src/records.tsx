@@ -3,6 +3,8 @@ import { Comments } from './comments.tsx';
 import { useWidths } from './widths.tsx';
 import { useOrder } from './order.tsx';
 import { ACT, TAB_ICON } from './icons.ts';
+import { Nothing, STAGES, stageOf, Trends } from './viz.tsx';
+import { toast } from './toast.tsx';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ShareBox } from './share.tsx';
@@ -11,6 +13,7 @@ import {
   byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, linkedFrom, mentions, type Mention, numberTaken, nextOf, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
+  sections,
 } from './domain.ts';
 import { isKind, cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
@@ -82,7 +85,7 @@ export function useActions(r: Rec | null, page = false): Actions {
       yes={signed ? 'Скасувати протокол' : 'Видалити'} no="Не змінювати" why={signed ? 'Причина скасування' : undefined}
       onYes={(why) => {
         no();
-        void (signed ? save(r.e, r.id, { state: 'cancelled', cancel: why }) : remove(r));
+        void (signed ? save(r.e, r.id, { state: 'cancelled', cancel: why }) : remove(r).then(() => toast({ text: `${name}: видалено`, act: 'Повернути', on: () => !!find(r.id)?.deleted, go: () => void restore(find(r.id) ?? r) })));
         if (page && !signed) go(`/${pathOf(r).split('/')[1]}`);
       }}
       onNo={no}
@@ -156,13 +159,13 @@ export const LISTS: Record<string, ListDef> = {
     drops: [{ k: 'type', label: 'Усі типи', opts: typeOpts }, { k: 'tpl', label: 'Усі шаблони', opts: () => (recTpls('item').length > 1 ? named(recTpls('item')) : []) }],
   },
   protos: {
-    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['name', 'kind', 'item', 'at', 'state'],
+    e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['name', 'kind', 'item', 'ed', 'at', 'state'],
     cols: () => [
       col('name', 'Назва'), col('kind', 'Тип робіт', (r) => workName(r.f.kind)), col('item', 'Для чого', (r) => subjectOf(r.f)?.f.num ?? ''), col('about', 'Тип або назва', about), col('tpl', 'Шаблон', (r) => r.f.tplName ?? ''), col('note', 'Опис'),
       ...[['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']].map(([k, name]) => col(k, name, (r) => signName(r.f[`sign.${k}`]))),
-      { ...MADE, name: 'Дата' }, STATE,
+      col('ed', 'Редакція', (r) => String(r.f.ed ?? 1)), { ...MADE, name: 'Дата' }, STATE,
     ],
-    drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],
+    drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }, { k: 'state', label: 'Усі стани', opts: () => STAGES.map(([v, name]) => ({ v, name })), is: stageOf, when: (d) => !!d.state }],
   },
   draws: { e: 'draw', title: 'Креслення', add: '+ Нове креслення', first: 'Номер', std: ['name', 'rev', 'date', 'state'], cols: () => thingCols('draw'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('draw')) }] },
   lots: { e: 'lot', title: 'Матеріали', add: '+ Новий матеріал', first: 'Номер', std: ['name', 'maker', 'batch', 'state'], cols: () => thingCols('lot'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('lot')) }] },
@@ -242,6 +245,9 @@ function useParts(total: number) {
   return { max, end: total > max && <div ref={end} aria-hidden="true" /> };
 }
 
+/** Відкрити список протоколів, звужений до одного стану. */
+export const showState = (state: string): void => void (kept.protos = { q: '', show: '', drop: { state } });
+
 export function List({ page, wide }: { page: string; wide: boolean }) {
   useStore();
   const def = LISTS[page];
@@ -271,7 +277,7 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
   const own = getLocal<string[] | null>(`cols.${page}`, null);
   // Доки стовпців не вибрано, за вибраним шаблоном таблиця показує його поля.
   const byTpl = isThing(base.e) || base.e === 'item' ? cardFields(find(st.drop.tpl ?? '')?.f ?? {}).filter((x) => !x.off && !x.k).slice(0, 5).map((x) => x.id) : [];
-  const chosen = own ?? (byTpl.length ? [base.e === 'item' ? 'type' : 'name', ...byTpl, 'state'] : def.std);
+  const chosen = own ?? (byTpl.length ? [base.e === 'item' ? 'type' : 'name', ...byTpl, 'state'] : def.std.filter((k) => k !== 'ed' || pool.some((r) => (r.f.ed ?? 1) > 1)));
   const o = useOrder(page, can.map((x) => x.k), (k) => chosen.includes(k));
   const sorted = o.order.map((k) => can.find((x) => x.k === k)!);
   const cols = sorted.filter((x) => chosen.includes(x.k));
@@ -309,8 +315,8 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
         : <div class="a-box">{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide={false} depth={x.depth} fold={fold(x)} />)}</div>)}
       {parts.end}
       {!rows.length && (none && !st.show
-        ? <p>{page === 'items' ? 'Виробів ще немає. Створіть перший.' : page === 'cmp' ? 'Порівнянь ще немає.' : 'Записів ще немає.'}</p>
-        : <><p>Нічого не знайдено.</p>{(st.q || st.show || Object.values(st.drop).some(Boolean)) && <Link onClick={() => put({ q: '', show: '', drop: {} })}>Прибрати пошук і фільтри</Link>}</>)}
+        ? <div class="a-box"><Nothing art={['protos', 'tpls', 'draws', 'cmp'].includes(page) ? 'doc' : 'box'} title={page === 'items' ? 'Виробів ще немає' : page === 'protos' ? 'Протоколів ще немає' : page === 'cmp' ? 'Порівнянь ще немає' : 'Записів ще немає'} text={guest() ? undefined : `Натисніть «${def.add}» вгорі сторінки.`} /></div>
+        : <div class="a-box"><Nothing art="find" title="Нічого не знайдено" text={narrow ? 'Перевірте номер або приберіть фільтри.' : undefined}>{(st.q || st.show || Object.values(st.drop).some(Boolean)) && <Link onClick={() => put({ q: '', show: '', drop: {} })}>Прибрати пошук і фільтри</Link>}</Nothing></div>)}
     </>
   );
 }
@@ -413,7 +419,7 @@ function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Re
                 </div>
               );
             })}
-            {!lines.length && <div class="a-box"><Empty>Протоколів ще немає. Тут з'являться протоколи цього запису й усе, що в них про нього записано.</Empty></div>}
+            {!lines.length && <div class="a-box"><Nothing art="doc" title="Протоколів ще немає" text="Тут з'являться протоколи цього запису й усе, що в них про нього записано." /></div>}
           </div>
         ) : (
           <div class="a-two">
@@ -422,6 +428,7 @@ function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Re
               {data.some(([, x]) => x) && <Sec title="Дані"><Kv rows={data} /></Sec>}
               {url}
               {made && <p class="x-made">{made[0].toUpperCase() + made.slice(1)}</p>}
+              <Trends list={lines.map(({ last: p }) => ({ p, secs: p.f.item === r.id ? sections(p.f) : told.get(p.id)?.secs ?? [] }))} />
             </div>
             <div class="a-g">
               {lines[0] && <Sec title="Останній протокол" action={lines.length > 1 && <Link onClick={() => go(pathOf(r, '/protos'))}>{`Усі протоколи: ${lines.length}`}</Link>}><div class="a-box">{protoRow(lines[0].last, mine.has(lines[0].last.id))}</div></Sec>}

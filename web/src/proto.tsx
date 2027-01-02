@@ -2,10 +2,11 @@ import { Comments } from './comments.tsx';
 import { Clock } from './clockface.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
-import { card, deepParts, links, nextOf, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
+import { card, deepParts, links, nextOf, progress, verdict, edition, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
 import { markIcon, TAB_ICON } from './icons.ts';
+import { Done, Measures, TabStrip } from './viz.tsx';
 import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Icon, ICONS, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
@@ -300,6 +301,9 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   };
   const places = protoPlaces(f);
   const left = [...missing(body, f, places), ...runsOf(r.id).map((x) => ({ text: `${x.name}: відлік ще триває, зупиніть його`, index: places.find((p) => x.k.startsWith(`v.${p.scope}`) && x.k.includes(`.${p.section.id}.`))?.index ?? 0, part: undefined }))];
+  // Частка кроку: скільки обов'язкових відповідей уже є з тих, які потрібні.
+  const need = missing(body, Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith('v.'))), places);
+  const share = pages.map((_, i) => { const [n, m] = [need, left].map((a) => a.filter((x) => pageOf(x.index) === i).length); return m ? Math.max(0, 1 - m / Math.max(n, m)) : 1; });
   const here = places.filter((p) => pageOf(p.index) === at);
   const item = subjectOf(f);
   const last = at === pages.length - 1;
@@ -320,12 +324,12 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   return (
     <>
       <div class="a-hd">
-        <div class="a-tt"><div><h1>{protoName(r)}</h1><p>{[f.name, workName(f.kind), item && titleOf(item)].filter(Boolean).join(', ')}</p></div>
+        <div class="a-tt"><div><h1>{protoName(r)}</h1><p>{[f.name, workName(f.kind), item && titleOf(item), edition(f)].filter(Boolean).join(', ')}</p></div>
           <div class="a-cs a-ac"><Chip s={protoState(r)} /><Btn second onClick={() => void form.flush().then(() => go(pathOf(r)))}>Переглянути</Btn><Menu label="Інші дії" items={act.menu.filter((m) => m.name !== 'Редагувати')} /></div></div>
         {act.notice}
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
         <NewRevision form={form} f={f} id={r.id} always={at < 0} />
-        <Steps zero names={['Дані', ...(one || pages.length > 1 ? pages : [pages[0] || 'Заповнення'])]} at={at + 1} done={[!!item && !!f.num?.trim() && !Object.keys(own).length, ...pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))]} onPick={(i) => pick(i - 1)} />
+        <Steps zero names={['Дані', ...(one || pages.length > 1 ? pages : [pages[0] || 'Заповнення'])]} at={at + 1} part={[+(!!item && !!f.num?.trim() && !Object.keys(own).length), ...share]} done={[!!item && !!f.num?.trim() && !Object.keys(own).length, ...pages.map((_, i) => !left.some((m) => pageOf(m.index) === i))]} onPick={(i) => pick(i - 1)} />
       </div>
       {/* На телефоні бічного меню немає, тому час закріплено вгорі. */}
       <div class="x-now"><span>{at < 0 ? '0. Дані' : pages.length > 1 ? `${at + 1}. ${pages[at]}` : protoName(r)}</span><Clock /></div>
@@ -395,13 +399,13 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   const step = PATH.findIndex(([k]) => k === state);
   return (
     <>
-      <Head title={protoName(r)} sub={[f.name, workName(f.kind), item && titleOf(item)].filter(Boolean).join(', ')} below={
+      <Head title={protoName(r)} sub={[f.name, workName(f.kind), item && titleOf(item), edition(f)].filter(Boolean).join(', ')} below={
         <>
           {step >= 0 && <ol class="a-st">{PATH.map(([k, n], i) => <li key={k} data-on={i <= step ? 'yes' : undefined}>{n}</li>)}</ol>}
           {a.notice}
           {f.cancel && <div class="n-note"><p>Скасовано: {f.cancel}</p></div>}
           {f.back && f.draft && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
-          <nav class="a-tb" aria-label="Перегляд протоколу">{VIEWS.map(([n, icon], i) => <button type="button" key={n} aria-current={view === i} onClick={() => setView(i)}><Icon d={icon} size={18} /><span>{n}</span></button>)}</nav>
+          <TabStrip label="Перегляд протоколу">{VIEWS.map(([n, icon], i) => <button type="button" key={n} aria-current={view === i} onClick={() => setView(i)}><Icon d={icon} size={18} /><span>{n}</span></button>)}</TabStrip>
         </>
       }>
         <Chip s={protoState(r)} />
@@ -419,8 +423,9 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           <div class="a-g">
             {f.note && <Sec title="Опис"><div class="a-box a-pad"><p class="x-pre">{f.note}</p></div></Sec>}
             {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : SUBJECT[(item?.e ?? 'item') as Subject].whole}</span><strong>{d}</strong></div>)}</div></Sec>}
+            <Measures f={f} />
             {f.draft && f.body && <Sec title="Хід заповнення"><div class="a-box a-pad"><p>{progress(f, missing(f.body as Body, f, places).length)}</p></div></Sec>}
-            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="a-kv" key={s.name}><span>{s.name}</span><strong>{s.who ? `${s.who}, ${s.at}` : 'Ще немає'}</strong></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && may && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p>{!guest() && <Link onClick={() => go('/profile')}>Змінити</Link>}</div>}</Sec>
+            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="z-sg" key={s.name}>{s.who ? <Done /> : <i />}<span>{s.name}</span><div>{s.who ? <><strong>{s.who}</strong><small>{s.at}</small></> : <small>Ще немає</small>}</div></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && may && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p>{!guest() && <Link onClick={() => go('/profile')}>Змінити</Link>}</div>}</Sec>
             {(old || newer) && <Sec title="Редакції"><div class="a-box">{[old, newer].filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
           </div>
           <div class="a-g">

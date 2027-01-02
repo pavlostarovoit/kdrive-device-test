@@ -1,3 +1,4 @@
+import { TabStrip } from './viz.tsx';
 import type { ComponentChildren } from 'preact';
 import { ACT } from './icons.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -80,7 +81,7 @@ export const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
 );
 export const Chip = ({ s }: { s: State | null | undefined }) => (s?.text ? <span class="a-c" data-t={s.tone || 'info'}>{s.text}</span> : null);
 /** Фото запису, а поки його немає, іконка виду: у довгому списку рядки легше розрізнити. */
-export const Thumb = ({ c, tpl }: { c: Card; tpl?: boolean }) => (c.pic ? <img class="a-th" src={c.pic} alt="" /> : c.hasPic || tpl ? <span class={`a-th ${c.hasPic ? 'a-th0' : 'x-thi'}`}><Icon d={c.icon ?? KIND_ICON[c.kind] ?? ICONS.protos} /></span> : null);
+export const Thumb = ({ c, tpl }: { c: Card; tpl?: boolean }) => (c.pic ? <img class="a-th" src={c.pic} alt="" /> : c.hasPic || tpl ? <span class={`a-th ${c.hasPic ? 'a-th0' : 'x-thi'}`} data-k={c.kind}><Icon d={c.icon ?? KIND_ICON[c.kind] ?? ICONS.protos} /></span> : null);
 
 export const Link = ({ onClick, children, label }: { onClick: () => void; children: ComponentChildren; label?: string }) => (
   <button type="button" class="a-lk" aria-label={label} onClick={onClick}>{children}</button>
@@ -138,7 +139,7 @@ export const NewProto = ({ go: act, second }: { go: () => void; second?: boolean
 /** Вкладки, які перемикають уміст на місці, без зміни адреси. */
 export type Tab<K extends string = string> = [k: K, name: string, count?: number, tone?: string, icon?: string];
 export function PickTabs<K extends string>({ label, at, tabs, onPick, more, end }: { label: string; at: K; tabs: Tab<K>[]; onPick: (k: K) => void; more?: (k: K) => object; end?: ComponentChildren }) {
-  return <nav class="a-tb" aria-label={label}>{tabs.map(([k, name, n, tone, icon]) => <button type="button" key={k} aria-current={at === k} {...more?.(k)} onClick={() => onPick(k)}>{icon && <Icon d={icon} size={18} />}<span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}{end}</nav>;
+  return <TabStrip label={label}>{tabs.map(([k, name, n, tone, icon]) => <button type="button" key={k} aria-current={at === k} {...more?.(k)} onClick={() => onPick(k)}>{icon && <Icon d={icon} size={18} />}<span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}{end}</TabStrip>;
 }
 export const Tabs = ({ label, base, at, tabs }: { label: string; base: string; at: string; tabs: Tab[] }) => (
   <PickTabs label={label} at={at} tabs={tabs} onPick={(k) => go(`/${base}${k && `/${k}`}`)} />

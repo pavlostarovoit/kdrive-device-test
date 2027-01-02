@@ -4,6 +4,7 @@ import { bind, drop, elapsed, listen, pause, runOf, start, stop } from './clock.
 import { find, get, live, type Rec } from './store.ts';
 import { card, drawsOf, protoParts, usesOf, localTime, subjectOf, THING, titleOf, typeName } from './domain.ts';
 import { attempts, inputs, inName, firstTry, tryKey, whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tiesOf } from './model.ts';
+import { Under } from './viz.tsx';
 import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, REC_ICON, Optional } from './ui.tsx';
 
 export interface Vals {
@@ -206,6 +207,7 @@ export function One({ s, f, scope, v, bare, day, say }: { s: Section; f: Field; 
       {say != null ? say && <span class="x-l">{say}</span> : (label || (f.no && !f.req)) && <span class="x-l">{label}{!f.req && (f.n || f.no) && <Optional />}</span>}
       {input}
       {bad ? <small class="n-e">Введіть число</small> : lim && !(s.k === 'g' && s.sty === 1) && <small class={off ? 'n-e' : ''}>{off ? 'Поза допуском: ' : s.k === 'g' ? 'Ціль ' : 'Допустимо '}{lim}</small>}
+      {!bare && !bad && <Under f={v.f} self={v.rec ?? ''} s={s} x={f} scope={scope} />}
       {isSpan(f) && Number.isNaN(span(x)) && <small class="n-e">Введіть час, наприклад 5:00 або 1:05:00</small>}
       {v.f[`pre.${f.id}`] === true && <small>{prefill(s, f) === 2 ? 'З попереднього протоколу, перевірте' : 'З шаблону, перевірте'}</small>}
     </div>
@@ -353,11 +355,11 @@ export function SectionFill({ ps, v }: { ps: Place[]; v: Vals }) {
 }
 
 /** Кроки з назвами: номер окремо лише допомагає рахувати. */
-export const Steps = ({ names, at, done, over, zero, onPick }: { names: string[]; at: number; /** Лічба від нуля. */ zero?: boolean; done?: boolean[]; /** Крок, на який зараз перетягують секцію. */ over?: number; onPick: (i: number) => void }) => (
+export const Steps = ({ names, at, done, part, over, zero, onPick }: { names: string[]; at: number; /** Лічба від нуля. */ zero?: boolean; done?: boolean[]; /** Частка заповненого в кожному кроці. */ part?: number[]; /** Крок, на який зараз перетягують секцію. */ over?: number; onPick: (i: number) => void }) => (
   <nav class="x-steps" aria-label="Кроки">
     {names.map((n, i) => (
       <button type="button" key={i} aria-current={i === at ? 'step' : undefined} data-done={done?.[i] ? 'yes' : undefined} data-over={over === i ? 'yes' : undefined} onClick={() => onPick(i)}>
-        <span>{zero ? i : i + 1}.</span> {n || 'Без назви'}{done?.[i] && <b aria-label="заповнено"> ✓</b>}
+        <span>{zero ? i : i + 1}.</span> {n || 'Без назви'}{done?.[i] && <b aria-label="заповнено"> ✓</b>}{part && <span class="z-b" aria-hidden="true"><i data-full={done?.[i] ? 'yes' : undefined} style={{ width: `${Math.round((part[i] ?? 0) * 100)}%` }} /></span>}
       </button>
     ))}
   </nav>

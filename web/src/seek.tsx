@@ -1,4 +1,5 @@
 /** Пошук запису в усій базі за номером, назвою чи описом: не треба знати, у якому він розділі. */
+import { Nothing } from './viz.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cmpOn, every } from './store.ts';
 import { card, matches } from './domain.ts';
@@ -51,7 +52,7 @@ export function Seek({ onClose }: { onClose: () => void }) {
       {list.length > 0 && <div class="x-seek-l">{list.map(({ r, name, c }, i) => <>{list[i - 1]?.name !== name && <h3 class="x-gh">{name}</h3>}
         <button type="button" class="a-row" key={r.id} aria-current={i === at ? 'true' : undefined} onClick={() => open(i)}><Thumb c={c} tpl={r.e === 'tpl'} /><CardText c={c} /><Chip s={r.f.archived ? { text: 'Архів', tone: '' } : c.state} /></button></>)}
         {found.length > MAX && <p class="a-pad">Показано перші {MAX}. Уточніть пошук.</p>}</div>}
-      {t && !list.length && <p class="a-pad">Нічого не знайдено.</p>}
+      {t && !list.length && <Nothing art="find" title="Нічого не знайдено" text="Перевірте номер, назву або опис." />}
     </dialog>
   );
 }

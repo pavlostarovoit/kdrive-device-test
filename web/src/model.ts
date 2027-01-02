@@ -478,6 +478,15 @@ export function places(b: Body, f: Fields, type: string, parts: { id: string; ty
 
 export const filled = (v: unknown): boolean => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 
+/** Межі поля числами; null — межі немає. */
+export function bounds(s: Section, f: Field, v: Fields = {}, scope = '0'): [number | null, number | null] {
+  const ok = (x: unknown) => { const n = num(x); return n == null || Number.isNaN(n) ? null : n; };
+  if (s.k !== 'g') return f.ty === 0 && !f.k ? [ok(f.lo), ok(f.hi)] : [null, null];
+  const [t, d] = s.sty === 0 ? [f.lo, f.hi] : [v[key(scope, s, `${f.id}_t`)], v[key(scope, s, `${f.id}_d`)]];
+  const at = ok(t);
+  return at == null ? [null, null] : [at - (ok(d) ?? 0), at + (ok(d) ?? 0)].map((x) => Number(x.toPrecision(12))) as [number, number];
+}
+
 /** Допустиме значення поля або порожній рядок. */
 export function limits(s: Section, f: Field, v: Fields = {}, scope = '0'): string {
   if (s.k === 'g') {

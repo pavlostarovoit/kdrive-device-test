@@ -2,11 +2,7 @@
 import { markIcon } from './icons.ts';
 import { all, canEdit, every, find, get, guest, live, once, org, type Rec } from './store.ts';
 import { wall } from './time.ts';
-import {
-  OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
-  type Body, type Field, type Entity, type Fields, type Photo, type Place, type Section,
-  canSplit, inName,
-} from './model.ts';
+import { OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing, type Body, type Field, type Entity, type Fields, type Photo, type Place, type Section, canSplit, inName, bounds, num, span } from './model.ts';
 
 export type Tone = '' | 'ok' | 'warn' | 'bad';
 export interface State {
@@ -150,7 +146,9 @@ export function protoState(p: Rec): State {
   if (s === 'cancelled') return { text: 'Скасовано', tone: '' };
   return { text: p.f.back ? 'Повернуто' : 'Чернетка', tone: p.f.back ? 'warn' : '' };
 }
-export const protoName = (p: Rec): string => `${p.f.num ?? 'Без номера'}${(p.f.ed ?? 1) > 1 ? `, ред. ${p.f.ed}` : ''}`;
+export const protoName = (p: Rec): string => p.f.num ?? 'Без номера';
+/** Номер у всіх редакцій той самий, тому редакцію названо окремо; першу не називаємо. */
+export const edition = (f: Fields): string => ((f.ed ?? 1) > 1 ? `редакція ${f.ed}` : '');
 export const protosOf = index('protos', () => all('proto').sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)), (p) => (p.f.item ? [p.f.item] : []));
 /** Чернетка нової редакції цього протоколу. */
 export const nextOf = index('next', () => all('proto').filter((p) => p.f.draft), (p) => (p.f.prev ? [p.f.prev] : []));
@@ -281,7 +279,7 @@ function makeCard(r: Rec): Card {
   }
   if (r.e === 'proto') {
     const it = subjectOf(f);
-    return { ...base, more: f.note ?? '', l1: join(f.name, workName(f.kind), it && titleOf(it)), l2: join(f.tplName, f.at && day(f.at)), state: protoState(r) };
+    return { ...base, more: f.note ?? '', l1: join(f.name, workName(f.kind), it && titleOf(it)), l2: join(edition(f), f.tplName, f.at && day(f.at)), state: protoState(r) };
   }
   if (r.e === 'draw') return { ...base, l1: f.name ?? '', l2: join(f.rev && `рев. ${f.rev}`, f.date && date(f.date), f.files?.length && `файлів: ${f.files.length}`), state: plain ?? thingState(r) };
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
@@ -353,6 +351,17 @@ const refOf = (f: Field, v: unknown): string | undefined => (isRef(f) && filled(
 /** Варіанти вибору; власна відповідь стоїть останньою. */
 const chosen = (all: string[], v: string) => [...all, ...(v && !all.includes(v) ? [v] : [])].map((name) => ({ name, on: name === v }));
 
+/** Число з межами: для шкал і графіків. */
+export interface Num { x: number | null; lo: number | null; hi: number | null; u?: string }
+const numOf = (s: Section, f: Field, v: Fields, scope: string): Num | undefined => {
+  const time = isSpan(f);
+  if (!time && !isNumber(s, f)) return undefined;
+  const raw = v[key(scope, s, f.id)];
+  const x = time ? span(raw) : num(raw);
+  const [lo, hi] = time ? [null, null] : bounds(s, f, v, scope);
+  return { x: x == null || Number.isNaN(x) ? null : x, lo, hi, u: time ? 'с' : f.u };
+};
+interface Cell { text: string; bad: boolean; ref?: string; n?: Num; /** Тривалість: вона може бути лише віссю графіка. */ time?: boolean }
 export interface DocSec {
   id: string;
   title: string;
@@ -376,8 +385,8 @@ export interface DocSec {
   /** Місце поля без назви. */
   no: string;
   cols: number;
-  cells?: { name: string; /** Назва або місце поля без назви. */ called: string; value: string; note: string; bad: boolean; path: string; /** Запис, вибраний у полі. */ ref?: string; /** Поле з кількома вводами: його назва й підпис цього вводу. */ of?: { id: string; name: string; input: string } }[];
-  table?: { head: string[]; rows: { text: string; bad: boolean; ref?: string }[][] };
+  cells?: { name: string; /** Назва або місце поля без назви. */ called: string; value: string; note: string; bad: boolean; n?: Num; path: string; /** Запис, вибраний у полі. */ ref?: string; /** Поле з кількома вводами: його назва й підпис цього вводу. */ of?: { id: string; name: string; input: string } }[];
+  table?: { head: string[]; rows: Cell[][] };
   /** Таблиця «ціль і факт»: рядок заповнено, коли є факт. */
   goal?: boolean;
   photos?: Photo[];
@@ -412,7 +421,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
         ...base,
         table: {
           head: s.f.map((x) => `${x.n}${isNumber(s, x) && x.u ? `, ${x.u}` : ''}`),
-          rows: rows(f, scope, s).map((r) => s.f.map((x) => ({ ref: refOf(x, f[key(rowScope(scope, r), s, x.id)]), text: show(s, { ...x, u: '' }, f[key(rowScope(scope, r), s, x.id)]), bad: outside(s, x, f, rowScope(scope, r)) }))),
+          rows: rows(f, scope, s).map((r) => s.f.map((x) => ({ ref: refOf(x, f[key(rowScope(scope, r), s, x.id)]), text: show(s, { ...x, u: '' }, f[key(rowScope(scope, r), s, x.id)]), bad: outside(s, x, f, rowScope(scope, r)), n: numOf(s, x, f, rowScope(scope, r)), time: isSpan(x) }))),
         },
       };
     }
@@ -422,7 +431,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
         goal: true,
         table: {
           head: ['Параметр', 'Ціль і допуск', 'Факт'],
-          rows: s.f.map((x) => [{ text: `${x.n}${x.u ? `, ${x.u}` : ''}`, bad: false }, { text: limits(s, x, f, scope), bad: false }, { text: show(s, { ...x, u: '' }, f[key(scope, s, x.id)]), bad: outside(s, x, f, scope) }]),
+          rows: s.f.map((x) => [{ text: `${x.n}${x.u ? `, ${x.u}` : ''}`, bad: false }, { text: limits(s, x, f, scope), bad: false }, { text: show(s, { ...x, u: '' }, f[key(scope, s, x.id)]), bad: outside(s, x, f, scope), n: numOf(s, x, f, scope) }]),
         },
         cells: undefined,
       };
@@ -431,7 +440,7 @@ export function sections(f: Fields, blank = false): DocSec[] {
     if (s.k === 'd') return { ...base, opts: chosen(list(s.o), String(f[key(scope, s, 'd')] ?? '')) };
     if (s.k === 'r') return { ...base, note: s.o };
     if (s.k === 'n') return { ...base, text: f[key(scope, s, 'n')] ?? '' };
-    return { ...base, cells: s.f.flatMap((y) => withTries(f, scope, y).map((x, i) => ({ x, of: ofField(y, i) }))).map(({ x, of }) => ({ of, name: x.n, called: called(x), value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), path: key(scope, s, x.id), ref: refOf(x, f[key(scope, s, x.id)]) })) };
+    return { ...base, cells: s.f.flatMap((y) => withTries(f, scope, y).map((x, i) => ({ x, of: ofField(y, i) }))).map(({ x, of }) => ({ of, name: x.n, called: called(x), value: show(s, x, f[key(scope, s, x.id)]), note: limits(s, x), bad: outside(s, x, f, scope), n: isSpan(x) ? undefined : numOf(s, x, f, scope), path: key(scope, s, x.id), ref: refOf(x, f[key(scope, s, x.id)]) })) };
   });
 }
 

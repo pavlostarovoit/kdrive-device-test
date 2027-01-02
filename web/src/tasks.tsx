@@ -3,9 +3,11 @@ import { isSay, toComments } from './comments.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, hasOlder, cmpOn, org, setLocal, syncState, useStore, type Event, type Rec } from './store.ts';
 import { day, duplicates, personName, plural, progress, protoPlaces, signName, subjectOf, titleOf } from './domain.ts';
-import { missing, type Body, type Entity } from './model.ts';
+import { missing, type Body, type Entity, type Fields } from './model.ts';
 import { Btn, go, Icon, ICONS, Link, KIND_ICON, newPath, NewProto, pathOf, RecRow, Sec } from './ui.tsx';
 import { clashes, unsent } from './guest.ts';
+import { Done, Nothing, Stages } from './viz.tsx';
+import { showState } from './records.tsx';
 
 const LATE = { draft: 24, sync: 24 };
 /** Через скільки годин нагадувати, 0 — ніколи. Кожна людина задає це в профілі; доти діє значення, збережене в базі раніше. */
@@ -92,9 +94,11 @@ export const visit = ({ e }: Inbox['news'][number]) => {
   if (isSay(e.field)) toComments();
 };
 
-const Todos = ({ title, list }: { title: string; list: Todo[] }) => (
-  <Sec title={title}><div class="a-box">{list.map((t) => (
-    <button type="button" class="a-row" key={t.key} onClick={t.go}><Icon d={KIND_ICON[t.e] ?? ICONS.protos} /><span class="a-rt"><strong>{t.title}</strong>{t.sub && <span>{t.sub}</span>}{t.why && <span data-bad={t.bad ? 'bad' : undefined}>{t.why}</span>}</span><span class="a-lk x-lk">{t.act}</span></button>
+/** Затверджене зникає зі списку не відразу: спершу галочка, потім рядок згортається. */
+const Gone = ({ t }: { t: Todo }) => <div class="z-fo" aria-hidden="true"><div><div class="a-row"><Icon d={ICONS.protos} /><span class="a-rt"><strong>{t.title}</strong>{t.sub && <span>{t.sub}</span>}</span><b><Done />Затверджено</b></div></div></div>;
+const Todos = ({ title, list, gone = [] }: { title: string; list: Todo[]; gone?: Todo[] }) => (
+  <Sec title={title}><div class="a-box">{gone.map((t) => <Gone key={t.key} t={t} />)}{list.map((t) => (
+    <button type="button" class="a-row" key={t.key} data-k={t.e} onClick={t.go}><Icon d={KIND_ICON[t.e] ?? ICONS.protos} /><span class="a-rt"><strong>{t.title}</strong>{t.sub && <span>{t.sub}</span>}{t.why && <span data-bad={t.bad ? 'bad' : undefined}>{t.why}</span>}</span><span class="a-lk x-lk">{t.act}</span></button>
   ))}</div></Sec>
 );
 
@@ -108,31 +112,46 @@ export function Tasks({ box, wide, unread, onSeek }: { box: Inbox; wide: boolean
   );
 }
 
+/** Поступ за кроками протоколу. */
+function Way({ f }: { f: Fields }) {
+  const b = f.body as Body;
+  if (b.look || b.steps.length < 2) return null;
+  const at = protoPlaces(f);
+  const [need, left] = [Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith('v.'))), f].map((v) => missing(b, v, at));
+  return <div class="z-bars" aria-hidden="true">{b.steps.map((s, i) => { const [n, m] = [need, left].map((a) => a.filter((x) => x.index === i).length); return <div key={i}><span class="z-b" style={{ margin: 0 }}><i data-full={m ? undefined : 'yes'} style={{ width: m ? `${Math.round(Math.max(0, 1 - m / Math.max(n, m)) * 100)}%` : '100%' }} /></span><span>{s.t}</span></div>; })}</div>;
+}
+
+let waited: Todo[] = [];
 function ToDo({ box, wide }: { box: Inbox; wide: boolean }) {
   const { first, todo, sign, drafts } = box;
   const left = first?.f.body ? missing(first.f.body as Body, first.f, protoPlaces(first.f)).length : 0;
   const none = !first && !todo.length && !sign.length && !drafts.length;
   // Людина з доступом сама записів не створює: без виданих їй записів починати ні з чого.
   const has = every('item').length > 0 || (!!guest() && (['proto', 'lot', 'tool', 'draw'] as Entity[]).some((e) => every(e).length > 0));
+  // Що людина затвердила, відколи востаннє бачила цей список.
+  const [gone] = useState(() => waited.filter((t) => get('proto', t.key.slice(1))?.f.state === 'approved'));
+  useEffect(() => void (waited = sign), [sign]);
   const main = first || todo.length > 0 || none;
-  const more = drafts.length > 0 || sign.length > 0;
+  const more = drafts.length > 0 || sign.length > 0 || gone.length > 0;
   return (
     <>
       {!wide && box.n.sync > 0 && <div class="x-strip" data-bad={box.lateSync ? 'bad' : undefined}><Icon d={ICONS.base} /><span>{plural(box.n.sync, 'запис', 'записи', 'записів')} не збережено у файл</span><Link onClick={() => go('/file')}>Зберегти</Link></div>}
+      <Stages onPick={(k) => { showState(k); go('/protos'); }} />
       <div class={main && more ? 'a-td x-two' : 'a-td a-one'}>
         {main && <div class="a-col">
           {first && (
             <Sec title="Продовжити"><div class="a-box a-pad a-hero">
               <div class="a-rt"><strong>{titleOf(first)}</strong><span>{about(first)}</span>{box.late && <span data-bad="bad">Не заповнено з {day(first.f.at)}</span>}</div>
+              {first.f.body && <Way f={first.f} />}
               <p>{progress(first.f, left)}</p>
               <Btn onClick={() => open(first)}>Продовжити заповнення</Btn>
             </div></Sec>
           )}
           {todo.length > 0 && <Todos title="Потребує уваги" list={todo} />}
-          {none && <Sec title={has ? 'Усе зроблено' : guest() ? 'Записів ще немає' : 'З чого почати'}><div class="a-box a-pad"><p>{has ? 'Незавершених протоколів і записів немає.' : guest() ? 'Вам ще не надали жодного запису. Коли нададуть, додайте новий файл у розділі «База».' : 'Почніть із виробу: створіть його, а потім додайте протокол за шаблоном.'}</p>{!has && !guest() && <div class="a-cs"><Btn second onClick={() => go(newPath('item'))}>+ Новий виріб</Btn></div>}</div></Sec>}
+          {none && <Sec title={has ? 'Усе зроблено' : guest() ? 'Записів ще немає' : 'З чого почати'}><div class="a-box"><Nothing art={has ? 'done' : 'box'} title={has ? 'Усе зроблено' : guest() ? 'Записів ще немає' : 'Створіть перший виріб'} text={has ? 'Незавершених протоколів і записів немає.' : guest() ? 'Вам ще не надали жодного запису. Коли нададуть, додайте новий файл у розділі «База».' : 'Почніть із виробу: створіть його, а потім додайте протокол за шаблоном.'}>{!has && !guest() && <Btn second onClick={() => go(newPath('item'))}>+ Новий виріб</Btn>}</Nothing></div></Sec>}
         </div>}
         {more && <div class="a-col">
-          {sign.length > 0 && <Todos title="Перевірити й затвердити" list={sign} />}
+          {(sign.length > 0 || gone.length > 0) && <Todos title="Перевірити й затвердити" list={sign} gone={gone} />}
           {drafts.length > 0 && <Sec title={first ? 'Інші чернетки' : 'Чернетки'}><div class="a-box">{drafts.map((r) => <RecRow key={r.id} r={r} onClick={() => open(r)} />)}</div></Sec>}
         </div>}
       </div>

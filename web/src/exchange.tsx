@@ -1,4 +1,5 @@
 /** Передавання бази файлом: зберегти, перевірити збережене, додати файл з іншого пристрою. */
+import { SaveArt } from './viz.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoreError, isNewerVault, readBackup, type VaultFile } from '../../core/src/index.ts';
 import { getLocal, guest, loadFile, theKeys, theVault, makeFile, markSaved, peers, setLocal, syncState, unsavedRecs, useStore, type Rec, type Saved } from './store.ts';
@@ -275,7 +276,7 @@ function FullExchange() {
   return (
     <div class="a-td"><div class="a-col">
       <Sec title="Мої зміни"><div class="a-box a-pad">
-        <FileState />
+        <div class="z-fs"><FileState /><SaveArt left={s.unsaved} saved={!!s.saved} /></div>
         <ol class="a-st">{steps.map(([n, on]) => <li key={n} data-on={on ? 'yes' : undefined}>{n}</li>)}</ol>
         <FileOut primary />
         <p>Файл містить усю базу з фото й зашифрований паролем бази{theVault().password.keyFile ? ' і файлом-ключем' : ''}.{people.length > 0 && ` Цей самий файл передайте людям із доступом: ${people.map((p) => p.f.name).join(', ')}. Вони відкриють його своїм паролем і побачать лише надані записи.`}</p>

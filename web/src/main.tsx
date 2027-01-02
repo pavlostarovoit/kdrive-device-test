@@ -3,6 +3,8 @@ import './app.css';
 import './build.css';
 import './sheet.css';
 import './extra.css';
+import './motion.css';
+import { Toast } from './toast.tsx';
 import { Component, render, type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { canEdit, cmpOn, every, find, get, getLocal, guest, isOpen, me, openStore, useStore } from './store.ts';
@@ -152,7 +154,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const badge = box.n.todo > 0 && <span class="a-n" aria-label={`Чекають на вас: ${box.n.todo}`}>{box.n.todo > 99 ? '99+' : box.n.todo}</span>;
   // Підказка з назвою потрібна лише там, де самої назви не видно.
   const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
-  const nav = (k: string) => <button type="button" key={k} class={WORK.includes(k) ? 'x-main' : undefined} title={hint(NAV[k][0])} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
+  const nav = (k: string) => <button type="button" key={k} data-k={k} class={WORK.includes(k) ? 'x-main' : undefined} title={hint(NAV[k][0])} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
   const mine = page === 'profile';
   // Бічне меню провалюється в базу або в профіль; стрілка повертає на сторінку, з якої прийшли.
   const inner = at && !guest() ? { title: 'База', now: at, groups: BASE } : mine ? { title: 'Профіль', now: `/profile/${profileAt(id) || profileRows()[0][0]}`, groups: [['', profileRows().map(([k, name, icon]) => [`/profile/${k}`, name, icon])]] as typeof BASE } : null;
@@ -175,7 +177,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
                       : (act ? <ThingForm key={id} e={LISTS[page].e as Thing} id={id} query={query} /> : <ThingPage key={id} e={LISTS[page].e as Thing} id={id} tab={tab} />);
   const up = parentPage(page, id, act, wide);
   return (
-    <div class="a"><div class="a-fr">
+    <div class="a"><Toast /><div class="a-fr">
       {wide && <Header box={box} notes={notes} at={page === 'profile' ? page : at} onSeek={() => setSeek(true)} onLock={onLock} onExit={onExit} />}
       <div class="a-mid">
       {wide && (
@@ -208,7 +210,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   );
 }
 
-const MoreRow = ({ k }: { k: string }) => <button type="button" class="a-row x-mr" onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} size={24} /><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>;
+const MoreRow = ({ k }: { k: string }) => <button type="button" class="a-row x-mr" data-k={k} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} size={24} /><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>;
 /** Решта розділів на телефоні. Профіль — окрема картка вгорі: це людина й пристрій, а не розділ бази. */
 function More({ box, onLock, onSeek }: { box: Inbox; onLock: () => void; onSeek: () => void }) {
   const g = guest();

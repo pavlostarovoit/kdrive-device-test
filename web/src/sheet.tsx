@@ -1,10 +1,11 @@
 /** Протокол лише для читання: записи на екрані й документ A4 для друку. */
 import { org, type Rec } from './store.ts';
-import { signName, day, drawing, filledOnly, revision, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
+import { edition, signName, day, drawing, filledOnly, revision, protoName, protoState, sections, SUBJECT, subjectKind, subjectOf, type Subject, titleOf, typeName, when, workName, type DocSec } from './domain.ts';
 import { find } from './store.ts';
 import { Fragment, type ComponentChildren } from 'preact';
 import { grouped, type Body, type Fields } from './model.ts';
 import { PhotoButton } from './gallery.tsx';
+import { Scale, TablePlots } from './viz.tsx';
 import { Empty, Full, linkOf, To } from './ui.tsx';
 import { idsOf, MainCells, MainPhotos, near, UsedCards, usedOf, UsedSheet, type Used } from './used.tsx';
 import { ExtList, extOf } from './external.tsx';
@@ -45,8 +46,8 @@ export function Records({ f, hit }: { f: Fields; hit?: string }) {
           {about && <div class="r-s">{about}</div>}
           {g.map((s) => <Fragment key={s.id}>
           {s.sub && (s.table || s.photos || s.note !== undefined) && <h3 class="v-s">{s.sub}</h3>}
-          {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path} data-w="12" class={c.ref ? 'r-f' : ''}><div>{(c.name || c.note) && <span>{[c.name, c.note].filter(Boolean).join(', ')}</span>}<strong class={c.bad ? 'n-e' : ''}><To id={c.ref}>{c.value}</To>{c.bad && ' (поза межами)'}</strong></div>{near(u, [c.ref], once, true)}</div>)}</div>}
-          {s.table && <><div class="v-o"><Table s={s} /></div>{s.refs.length > 0 && <div class="r-s">{near(u, s.refs.map((x) => x.id), once)}</div>}</>}
+          {s.cells && <div class="v-k">{s.cells.map((c) => <div key={c.path} data-w="12" class={c.ref ? 'r-f' : ''}><div>{(c.name || c.note) && <span>{[c.name, c.note].filter(Boolean).join(', ')}</span>}<strong class={c.bad ? 'n-e' : ''}><To id={c.ref}>{c.value}</To>{c.bad && ' (поза межами)'}</strong></div>{c.n?.x != null && <Scale n={c.n} />}{near(u, [c.ref], once, true)}</div>)}</div>}
+          {s.table && <><div class="v-o"><Table s={s} /></div><TablePlots s={s} />{s.refs.length > 0 && <div class="r-s">{near(u, s.refs.map((x) => x.id), once)}</div>}</>}
           {s.opts && <div class="v-k"><div data-w="12">{s.sub && <span>{s.sub}</span>}<strong>{s.opts.find((o) => o.on)?.name}</strong></div></div>}
           {s.note !== undefined && <p class="v-n x-pre">{s.note}</p>}
           {s.text !== undefined && <div class="v-k"><div data-w="12">{s.sub && <span>{s.sub}</span>}<strong class="x-pre">{s.text}</strong></div></div>}
@@ -151,7 +152,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
       {ext > 0 && <section class="d-s"><h2>Зовнішні документи</h2><ExtList f={f} /></section>}
       {!blank && u.list.length > 0 && <p class="d-ref">{u.note}</p>}
       {b?.sign && <section class="d-s d-g"><h2>Підписи</h2><div class="d-b">{signs(f).map((s) => <div key={s.name} data-w="4"><span>{s.name}</span><strong>{s.who || ' '}</strong><span>{s.at || ' '}</span></div>)}</div></section>}
-      <footer class="d-e"><span>{name ?? title}</span><span>Редакція шаблону {f.tplRev ?? f.rev ?? 1}</span></footer>
+      <footer class="d-e"><span>{name ?? title}{edition(f) && `, ${edition(f)}`}</span><span>Редакція шаблону {f.tplRev ?? f.rev ?? 1}</span></footer>
     </article>
   );
 }
