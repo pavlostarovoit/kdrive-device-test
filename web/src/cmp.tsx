@@ -87,7 +87,7 @@ export function CmpPage({ id }: { id: string }) {
         <tbody>{shown.map((l) => {
           const head = l.group !== group && <tr class="a-gr" key={`g${l.group}`}><th colSpan={items.length + 1} scope="colgroup">{(group = l.group)}</th></tr>;
           const d = differs(l);
-          return <>{head}<tr key={`${l.group}${l.name}`}><th scope="row">{l.name}</th>{place.map((n) => l.values[n]).map((x, i) => <td key={i} data-ch={d ? 'yes' : 'no'} class={x.bad ? 'n-e' : ''}><Long>{x.text || '—'}</Long></td>)}</tr></>;
+          return <>{head}<tr key={`${l.group}${l.name}`}><th scope="row">{l.name}</th>{place.map((n) => l.values[n]).map((x, i) => <td key={i} data-ch={d ? 'yes' : 'no'} class={x.bad ? 'n-e' : ''}><Long rows={3}>{x.text || '—'}</Long></td>)}</tr></>;
         })}</tbody></table></div>
       {!shown.length && <p>{rows.length ? 'Відмінностей немає.' : 'Порівнювати ще нічого: заповнених протоколів немає.'}</p>}
       <p>Темнішим тлом позначено рядки, де значення різні. Червоним — поза межами.</p>

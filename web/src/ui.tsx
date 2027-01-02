@@ -80,7 +80,7 @@ export const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
 );
 export const Chip = ({ s }: { s: State | null | undefined }) => (s?.text ? <span class="a-c" data-t={s.tone || 'info'}>{s.text}</span> : null);
 /** Фото запису, а поки його немає, іконка виду: у довгому списку рядки легше розрізнити. */
-export const Thumb = ({ c, tpl }: { c: Card; tpl?: boolean }) => (c.pic ? <img class="a-th" src={c.pic} alt="" /> : c.hasPic || tpl ? <span class={`a-th ${c.hasPic ? 'a-th0' : 'x-thi'}`}><Icon d={KIND_ICON[c.kind] ?? ICONS.protos} /></span> : null);
+export const Thumb = ({ c, tpl }: { c: Card; tpl?: boolean }) => (c.pic ? <img class="a-th" src={c.pic} alt="" /> : c.hasPic || tpl ? <span class={`a-th ${c.hasPic ? 'a-th0' : 'x-thi'}`}><Icon d={c.icon ?? KIND_ICON[c.kind] ?? ICONS.protos} /></span> : null);
 
 export const Link = ({ onClick, children, label }: { onClick: () => void; children: ComponentChildren; label?: string }) => (
   <button type="button" class="a-lk" aria-label={label} onClick={onClick}>{children}</button>
@@ -136,18 +136,19 @@ export const Empty = ({ children }: { children: ComponentChildren }) => <div cla
 export const NewProto = ({ go: act, second }: { go: () => void; second?: boolean }) => <Btn second={second} onClick={act}><span>+ <span class="x-nl">Новий </span><span class="x-ns">протокол</span></span></Btn>;
 /** Вкладки сторінки. Кожна має свою адресу, тож «Назад» і збережені посилання відкривають саме її. */
 /** Вкладки, які перемикають уміст на місці, без зміни адреси. */
-export function PickTabs<K extends string>({ label, at, tabs, onPick, more, end }: { label: string; at: K; tabs: [k: K, name: string, count?: number, tone?: string][]; onPick: (k: K) => void; more?: (k: K) => object; end?: ComponentChildren }) {
-  return <nav class="a-tb" aria-label={label}>{tabs.map(([k, name, n, tone]) => <button type="button" key={k} aria-current={at === k} {...more?.(k)} onClick={() => onPick(k)}><span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}{end}</nav>;
+export type Tab<K extends string = string> = [k: K, name: string, count?: number, tone?: string, icon?: string];
+export function PickTabs<K extends string>({ label, at, tabs, onPick, more, end }: { label: string; at: K; tabs: Tab<K>[]; onPick: (k: K) => void; more?: (k: K) => object; end?: ComponentChildren }) {
+  return <nav class="a-tb" aria-label={label}>{tabs.map(([k, name, n, tone, icon]) => <button type="button" key={k} aria-current={at === k} {...more?.(k)} onClick={() => onPick(k)}>{icon && <Icon d={icon} size={18} />}<span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}{end}</nav>;
 }
-export const Tabs = ({ label, base, at, tabs }: { label: string; base: string; at: string; tabs: [k: string, name: string, count?: number, tone?: string][] }) => (
+export const Tabs = ({ label, base, at, tabs }: { label: string; base: string; at: string; tabs: Tab[] }) => (
   <PickTabs label={label} at={at} tabs={tabs} onPick={(k) => go(`/${base}${k && `/${k}`}`)} />
 );
 
 export const Kv = ({ rows }: { rows: [string, ComponentChildren][] }) => (
   <div class="a-box">{!rows.some(([, b]) => b) && <Empty>Ще нічого не заповнено</Empty>}{rows.filter(([, b]) => b).map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b}</strong></div>)}</div>
 );
-/** Довгий текст у таблиці: перші три рядки, решта — за натисканням. */
-export function Long({ children: text }: { children: string }) {
+/** Довгий текст у таблиці: один рядок, щоб усі рядки таблиці були однакової висоти; решта — за натисканням. `rows` — скільки рядків видно, якщо порівнюють самі тексти. */
+export function Long({ children: text, rows = 1 }: { children: string; rows?: 1 | 3 }) {
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -161,8 +162,9 @@ export function Long({ children: text }: { children: string }) {
   }, [open, text]);
   return (
     <>
-      <div ref={box} class="x-long" data-open={open ? 'yes' : undefined}>{text}</div>
-      {more && <button type="button" class="a-lk" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Згорнути' : 'Розгорнути'}</button>}
+      <div class={rows === 1 ? 'x-lg' : undefined}><div ref={box} class="x-long" data-rows={rows} data-open={open ? 'yes' : undefined}>{text}</div>
+        {more && (rows === 1 ? <button type="button" class="x-lgb" aria-label={open ? 'Згорнути' : 'Розгорнути'} title={open ? 'Згорнути' : 'Розгорнути'} aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={ACT.fold} size={18} /></button>
+          : <button type="button" class="a-lk" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Згорнути' : 'Розгорнути'}</button>)}</div>
     </>
   );
 }

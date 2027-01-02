@@ -12,7 +12,7 @@ import { useDrag, type Drag } from './drag.ts';
 import { ownStart, ThingFields, History, Missing, NewWork, useActions } from './records.tsx';
 import { Chosen, RecPick, SectionFill, Steps } from './fill.tsx';
 import { Sheet } from './sheet.tsx';
-import { ACT, TYPE_ICON } from './icons.ts';
+import { ACT, markIcon, TAB_ICON, TYPE_ICON } from './icons.ts';
 
 const STY: Partial<Record<FieldKind, [string, string[]]>> = {
   t: ['Рядки', ['Додають під час роботи', 'Три готові рядки']], g: ['Цільове значення', ['Задано в шаблоні', 'Вводять у протоколі']], p: ['Фото в ряд на аркуші', ['1', '2', '4']],
@@ -309,7 +309,7 @@ function CardTemplate({ form, id }: { form: Form; id: string }) {
   return (
     <div class="b" data-w={min ? 'min' : 'std'}>
       <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? 'Новий шаблон' : `Редагувати ${f.name || 'шаблон'}`}</h1><p>{form.auto ? 'Чернетка' : 'Нові поля з\'являться і в наявних записах. Уже введене не зникне.'}</p></div></div>
-        <div class="a-tb b-nar2" role="group" aria-label="Частини шаблону">{['Поля', 'Перегляд'].map((n, i) => <button type="button" key={n} aria-current={tab === i} onClick={() => setTab(i)}>{n}</button>)}</div></div>
+        <div class="a-tb b-nar2" role="group" aria-label="Частини шаблону">{[['Поля', TAB_ICON.steps], ['Перегляд', TAB_ICON.eye]].map(([n, icon], i) => <button type="button" key={n} aria-current={tab === i} onClick={() => setTab(i)}><Icon d={icon} size={18} />{n}</button>)}</div></div>
       <div class="b-t">
         <div class="b-g" data-hide={tab ? 'yes' : 'no'}>
           <section class="b-c"><h2>Для чого шаблон</h2><ForPick form={form} /><Text name="Назва" value={f.name ?? ''} onInput={(x) => set('name', x)} />
@@ -460,7 +460,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
     setOpen('');
     setAsk('');
   };
-  const tabs = ['Основа', 'Вигляд', 'Кроки й поля', 'Перегляд'];
+  const tabs = [['Основа', TAB_ICON.base], ['Вигляд', TAB_ICON.look], ['Кроки й поля', TAB_ICON.steps], ['Перегляд', TAB_ICON.eye]];
   const isItem = subjectKind(f.type) === 'item';
   const typeOpts = allTypes();
 
@@ -470,7 +470,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
       <section class="b-c"><h2>Для чого шаблон</h2>
         <ForPick form={form} />
         <Text name="Назва" value={f.name ?? ''} onInput={(v) => set('name', v)} />
-        <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={(v) => set('kind', v)} /><NewWork onAdd={(v) => set('kind', v)} /></div>
+        <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name, icon: markIcon(w.f.icon) }))} onPick={(v) => set('kind', v)} /><NewWork onAdd={(v) => set('kind', v)} /></div>
         <div class="n-f"><span>Про що протокол</span><Chips label="Про що протокол" value={f.type ?? ''} opts={[{ v: '', name: 'Усі типи виробів' }, ...typeOpts, ...THINGS.map((e) => ({ v: WHO[e], name: THING[e].one, icon: REC_ICON[e] }))]} onPick={(v) => set('type', v)} /></div>
       </section>
       <LinkBox items f={f} set={set} note="Новий протокол за цим шаблоном одразу матиме ці прив'язки." />
@@ -528,7 +528,7 @@ function ProtoTemplate({ form, id }: { form: Form; id: string }) {
   return (
     <div class="b" data-w={min ? 'min' : view === '1' ? 'wide' : 'std'}>
       <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? 'Новий шаблон' : `Редагувати ${f.name || 'шаблон'}`}</h1><p>{form.auto ? 'Чернетка' : `Після збереження буде редакція ${(f.rev ?? 1) + 1}. Наявні протоколи не зміняться.`}</p></div></div>
-        <div class="a-tb" role="group" aria-label="Частини шаблону">{tabs.map((n, i) => <button type="button" key={n} class={i === 3 ? 'b-nar' : ''} aria-current={tab === i} onClick={() => setTab(i)}>{n}</button>)}</div></div>
+        <div class="a-tb" role="group" aria-label="Частини шаблону">{tabs.map(([n, icon], i) => <button type="button" key={n} class={i === 3 ? 'b-nar' : ''} aria-current={tab === i} onClick={() => setTab(i)}><Icon d={icon} size={18} />{n}</button>)}</div></div>
       <div class="b-t">
         <div class="b-g" ref={root} data-hide={tab === 3 ? 'yes' : 'no'} data-drag={drag ? 'yes' : undefined}>
           {editor}

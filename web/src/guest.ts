@@ -163,7 +163,7 @@ async function makePart(p: Rec): Promise<Bytes> {
   const records: Out['records'] = [...seen.keys()].map((id) => find(id)!).map((r) => ({ e: r.e, id: r.id, f: clean(r, seen) }));
   // Довідники: лише ті типи, роботи й шаблони полів, про які йдеться в цих записах.
   const ids = new Set(JSON.stringify(records).match(UUID) ?? []);
-  for (const e of ['type', 'work'] as const) for (const r of all(e)) if (ids.has(r.id)) records.push({ e, id: r.id, f: { name: r.f.name, ord: r.f.ord ?? null } });
+  for (const e of ['type', 'work'] as const) for (const r of all(e)) if (ids.has(r.id)) records.push({ e, id: r.id, f: { name: r.f.name, ord: r.f.ord ?? null, icon: r.f.icon ?? null } });
   for (const r of all('tpl')) if (r.f.for && records.some((x) => isKind(x.e) && x.f.tpl === r.id)) records.push({ e: 'tpl', id: r.id, f: { ...r.f } });
   const { company, logo } = org();
   records.push({ e: 'person', id: p.id, f: { name: p.f.name, face: p.f.face ?? null } }, { e: 'org', id: ORG, f: { company: company ?? '', logo: logo ?? null } });

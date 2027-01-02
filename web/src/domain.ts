@@ -1,4 +1,5 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
+import { markIcon } from './icons.ts';
 import { all, canEdit, every, find, get, guest, live, once, org, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
@@ -39,9 +40,9 @@ export const types = (): Rec[] => live('type').sort(byOrder);
 /** Групи типів виробів: збережений порядок, далі ті, яких у ньому ще немає. Група може бути й порожньою. */
 export const typeGroups = (): string[] => [...new Set([...((org().groups as string[] | undefined) ?? []), ...types().map((t) => t.f.group as string | undefined)].filter((x): x is string => !!x))];
 /** Типи виробів для вибору: з групами, щойно є хоч одна. */
-export const typeOpts = (): { v: string; name: string; group?: string }[] => {
+export const typeOpts = (): { v: string; name: string; group?: string; icon?: string }[] => {
   const groups = typeGroups();
-  return types().map((t) => ({ v: t.id, name: t.f.name as string, group: groups.length ? t.f.group || 'Без групи' : undefined }))
+  return types().map((t) => ({ v: t.id, name: t.f.name as string, icon: markIcon(t.f.icon), group: groups.length ? t.f.group || 'Без групи' : undefined }))
     .sort((a, b) => (groups.indexOf(a.group ?? '') + 1 || 999) - (groups.indexOf(b.group ?? '') + 1 || 999));
 };
 export const works = (): Rec[] => live('work').sort(byOrder);
@@ -255,6 +256,8 @@ export interface Card {
   hasPic: boolean;
   /** Чия іконка стоїть, поки фото немає. У шаблону це вид запису, для якого він. */
   kind: Entity;
+  /** Іконка типу виробу, якщо її вибрали. */
+  icon?: string;
 }
 const join = (...x: unknown[]) => x.filter(Boolean).join(', ');
 export const titleOf = (r: Rec): string => {
@@ -274,7 +277,7 @@ function makeCard(r: Rec): Card {
   const base = { id: r.id, title: titleOf(r), pic: (f.photos as Photo[] | undefined)?.[0]?.t ?? null, hasPic: r.e === 'item' || isThing(r.e), kind: (r.e === 'tpl' ? f.for ?? 'proto' : r.e) as Entity, more: hasFields(r) ? ownFields(f).map((x) => ownShow(f, x)).join(' ') : '' };
   const plain = f.archived ? { text: 'В архіві', tone: '' as Tone } : f.draft ? { text: 'Чернетка', tone: '' as Tone } : null;
   if (r.e === 'item') {
-    return { ...base, l1: join(typeName(f.type), f.note), l2: join(drawing(r) && `кресл. ${drawing(r)}`, revision(r) && `рев. ${revision(r)}`, within(r.id)), state: itemState(r) };
+    return { ...base, icon: markIcon(get('type', f.type)?.f.icon), l1: join(typeName(f.type), f.note), l2: join(drawing(r) && `кресл. ${drawing(r)}`, revision(r) && `рев. ${revision(r)}`, within(r.id)), state: itemState(r) };
   }
   if (r.e === 'proto') {
     const it = subjectOf(f);

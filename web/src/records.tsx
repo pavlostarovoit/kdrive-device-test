@@ -2,7 +2,7 @@
 import { Comments } from './comments.tsx';
 import { useWidths } from './widths.tsx';
 import { useOrder } from './order.tsx';
-import { ACT } from './icons.ts';
+import { ACT, TAB_ICON } from './icons.ts';
 import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ShareBox } from './share.tsx';
@@ -15,7 +15,7 @@ import {
 import { isKind, cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, PickTabs, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { type Opt, copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, PickTabs, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
 import { newProto, reopen, SIGN, signNext, startAt, startRevision } from './proto.tsx';
 
@@ -292,7 +292,7 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
   const hidden = wide ? +!!st.show : picked;
   const tools = (
     <>
-      {kinds && <PickTabs label={kinds.label} at={st.drop[kinds.k] ?? ''} tabs={[{ v: '', name: 'Усі' }, ...kinds.opts()].map((x) => [x.v, x.name, pool.filter((r) => fits(r, kinds.k, x.v)).length, 'calm'])} onPick={(v) => put({ drop: { [kinds.k]: v } })} />}
+      {kinds && <PickTabs label={kinds.label} at={st.drop[kinds.k] ?? ''} tabs={[{ v: '', name: 'Усі', icon: TAB_ICON.all }, ...kinds.opts()].map((x: Opt) => [x.v, x.name, pool.filter((r) => fits(r, kinds.k, x.v)).length, 'calm', x.icon])} onPick={(v) => put({ drop: { [kinds.k]: v } })} />}
       <div class="a-flt">
         <div class="x-q"><input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
           <button type="button" class="a-b a-b2 x-cols-b" aria-label={`${wide ? 'Чернетки, архів, видалені' : 'Фільтри'}${hidden ? `, вибрано: ${hidden}` : ''}`} title={wide ? 'Чернетки, архів, видалені' : undefined} aria-expanded={filters} onClick={() => setFilters(!filters)}><Icon d={ICONS.filter} />{hidden > 0 && !filters && <i class="x-dot" />}</button></div>
@@ -385,7 +385,7 @@ const protoRow = (p: Rec, own: boolean, extra = '') => <RecRow key={p.id} r={p} 
 /** Рядок зв'язку. `bad` — застереження біля запису; без `r` видно лише `name` і `note`. */
 interface Rel { id: string; r?: Rec | null; kind?: string; name?: string; note?: string; bad?: string }
 type Group = [title: string, list: Rel[]];
-const TAB: [string, string][] = [['', 'Огляд'], ['protos', 'Протоколи'], ['log', 'Історія']];
+const TAB: [string, string, string][] = [['', 'Огляд', TAB_ICON.sum], ['protos', 'Протоколи', ICONS.protos], ['log', 'Історія', ICONS.history]];
 function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Rec; tab: string; v: number; sub: string; why?: string; data: [string, preact.ComponentChildren][]; groups: Group[]; files?: preact.ComponentChildren; url?: preact.ComponentChildren; ver: Rec[] }) {
   const a = useActions(r, true);
   const told = new Map(mentions(r).map((m) => [m.p.id, m]));
@@ -397,7 +397,7 @@ function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Re
   const made = [find(r.f.tpl ?? '') && `Шаблон «${find(r.f.tpl)!.f.name}»`, r.f.at && `створено ${day(r.f.at)}`].filter(Boolean).join(', ');
   return (
     <>
-      <Head title={titleOf(r)} sub={sub} photos={r.f.photos} below={<>{why && <p>{why}</p>}{a.notice}<Tabs label="Розділи запису" base={pathOf(r).slice(1)} at={at} tabs={TAB.map(([k, name]) => [k, name, k === 'protos' ? lines.length : 0, 'calm'])} /></>}>
+      <Head title={titleOf(r)} sub={sub} photos={r.f.photos} below={<>{why && <p>{why}</p>}{a.notice}<Tabs label="Розділи запису" base={pathOf(r).slice(1)} at={at} tabs={TAB.map(([k, name, icon]) => [k, name, k === 'protos' ? lines.length : 0, 'calm', icon])} /></>}>
         <Chip s={card(r).state} />{fresh && <NewProto second go={() => go(newPath('proto', `?item=${r.id}`))} />}{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
       </Head>
       {at === 'log' ? <div class="a-td a-one"><History r={r} v={v} /></div>
@@ -576,8 +576,8 @@ function markFor(e: 'type' | 'work', name: string): string {
   for (let i = 2; used.has(mark); i++) mark = `${base}${i}`;
   return mark;
 }
-export const addType = (name: string, id = crypto.randomUUID(), group = ''): Promise<void> => save('type', id, { name, mark: markFor('type', name), kids: [], group, ord: all('type').length + 1 }) as Promise<void>;
-export const addWork = (name: string, id = crypto.randomUUID()): Promise<void> => save('work', id, { name, mark: markFor('work', name), ord: all('work').length + 1 }) as Promise<void>;
+export const addType = (name: string, id = crypto.randomUUID(), group = '', more: Fields = {}): Promise<void> => save('type', id, { ...more, name, mark: markFor('type', name), kids: [], group, ord: all('type').length + 1 }) as Promise<void>;
+export const addWork = (name: string, id = crypto.randomUUID(), more: Fields = {}): Promise<void> => save('work', id, { ...more, name, mark: markFor('work', name), ord: all('work').length + 1 }) as Promise<void>;
 /** Новий тип робіт просто у формі: у новій базі довідник порожній. */
 export function NewWork({ onAdd }: { onAdd: (id: string) => void }) {
   const [name, set] = useState<string | null>(null);

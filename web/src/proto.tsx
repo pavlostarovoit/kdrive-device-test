@@ -5,7 +5,8 @@ import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, 
 import { card, deepParts, links, nextOf, progress, verdict, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
-import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, type Form } from './ui.tsx';
+import { markIcon, TAB_ICON } from './icons.ts';
+import { CopyLink, back, Bar, Btn, Chip, Chips, Empty, Head, go, Icon, ICONS, Link, LinkBox, Menu, pathOf, Picker, RecRow, Sec, signer, Text, useForm, type Form } from './ui.tsx';
 import { Missing, NewWork, tplsFor, useActions, useNumber } from './records.tsx';
 import { SectionFill, Steps } from './fill.tsx';
 import { Records, Sheet, signs } from './sheet.tsx';
@@ -202,7 +203,7 @@ function Setup({ form: base, id, again }: { form: Form; id: string; again?: Agai
       <div class="a-two">
         <div class="a-g">
           <Sec title="Дані"><div class="a-box a-pad">
-            <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name }))} onPick={ofKind} /><NewWork onAdd={ofKind} /></div>
+            <div class="n-f"><span>Тип робіт</span><Chips label="Тип робіт" value={f.kind ?? ''} opts={works().map((w) => ({ v: w.id, name: w.f.name, icon: markIcon(w.f.icon) }))} onPick={ofKind} /><NewWork onAdd={ofKind} /></div>
             <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
             <Text name="Назва" opt value={f.name ?? ''} onInput={(x) => set('name', x)} />
             <Text name="Опис" opt area value={f.note ?? ''} onInput={(x) => set('note', x)} />
@@ -364,7 +365,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
 const PATH = [['draft', 'Заповнення'], ['filled', 'Перевірка'], ['checked', 'Затвердження'], ['approved', 'Затверджено']];
 /** Браузер називає файл PDF за заголовком сторінки. */
 const fileTitle = (r: Rec): string => `${protoName(r)} ${r.f.name ?? ''}`.replace(/[\\/:*?"<>|\s]+/g, ' ').trim();
-const VIEWS = ['Огляд', 'Усі записи', 'Документ A4'];
+const VIEWS = [['Огляд', TAB_ICON.sum], ['Усі записи', TAB_ICON.list], ['Документ A4', ICONS.print]];
 
 export function ProtoPage({ id, query }: { id: string; query: URLSearchParams }) {
   useStore();
@@ -400,7 +401,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           {a.notice}
           {f.cancel && <div class="n-note"><p>Скасовано: {f.cancel}</p></div>}
           {f.back && f.draft && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
-          <nav class="a-tb" aria-label="Перегляд протоколу">{VIEWS.map((n, i) => <button type="button" key={n} aria-current={view === i} onClick={() => setView(i)}><span>{n}</span></button>)}</nav>
+          <nav class="a-tb" aria-label="Перегляд протоколу">{VIEWS.map(([n, icon], i) => <button type="button" key={n} aria-current={view === i} onClick={() => setView(i)}><Icon d={icon} size={18} /><span>{n}</span></button>)}</nav>
         </>
       }>
         <Chip s={protoState(r)} />

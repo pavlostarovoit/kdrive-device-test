@@ -5,9 +5,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { addPhoto, all, CanvasBlocked, codeRule, every, org, save, useStore, type Rec } from './store.ts';
 import { plural, typeGroups, types, typeName, works } from './domain.ts';
 import { addPart, CODE_PARTS, countsBy, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
-import { ACT } from './icons.ts';
+import { ACT, markIcon, TAB_ICON } from './icons.ts';
+import { IconPick } from './iconpick.tsx';
 import { useDrag } from './sort.ts';
-import { Ask, BLOCKED, Btn, Chips, Empty, Icon, ICONS, Link, Menu, type MenuItem, Modal, PickTabs, REC_ICON, Sec, Text } from './ui.tsx';
+import { type Tab, Ask, BLOCKED, Btn, Chips, Empty, Icon, ICONS, Link, Menu, type MenuItem, Modal, PickTabs, REC_ICON, Sec, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
 
 const setOrg = (f: Record<string, any>) => save('org', ORG, f);
@@ -23,7 +24,7 @@ function Dict({ r, onEdit, first, extra = [], row, grip }: { r: Rec; onEdit: () 
   const a = useActions(r);
   return (
     <div class="x-line" {...row}>
-      <div class="a-rw">{grip}<button type="button" class="a-row" onClick={onEdit}><i class="x-mk" title="Позначка для номера">{r.f.mark || '?'}</i><span class="a-rt"><strong>{r.f.name}</strong>{first && <span>{first}</span>}</span></button>
+      <div class="a-rw">{grip}<button type="button" class="a-row" onClick={onEdit}><i class="x-mk" title={markIcon(r.f.icon) ? undefined : 'Позначка для номера'}>{markIcon(r.f.icon) ? <Icon d={markIcon(r.f.icon)!} /> : r.f.mark || '?'}</i><span class="a-rt"><strong>{r.f.name}</strong><span>{[markIcon(r.f.icon) && r.f.mark && `позначка ${r.f.mark}`, first].filter(Boolean).join(', ')}</span></span></button>
         <Menu plain label={`Дії: ${r.f.name}`} items={[{ name: 'Редагувати', go: onEdit }, ...extra, ...a.menu.filter((m) => !['Редагувати', 'Архівувати'].includes(m.name))]} /></div>
       {a.notice}
     </div>
@@ -35,10 +36,24 @@ function Edit({ r, onClose, children }: { r: Rec; onClose: () => void; children?
   const shut = () => { (document.activeElement as HTMLElement | null)?.blur(); onClose(); };
   return <Modal title={r.f.name} onClose={shut}><Lazy name="Назва" value={r.f.name} onSave={(name) => name && void save(r.e, r.id, { name })} />{children}<div class="a-cs" data-no><Btn onClick={shut}>Готово</Btn></div></Modal>;
 }
-function Add({ label, onAdd }: { label: string; onAdd: (n: string) => void }) {
+/** Новий тип у вікні. `group` — відкрита група; undefined, якщо груп у цьому довіднику немає. */
+function NewOne({ title, yes, group, onAdd, onClose }: { title: string; yes: string; group?: string; onAdd: (name: string, icon: string, group: string) => void; onClose: () => void }) {
   const [t, set] = useState('');
-  return <form class="a-pad x-add" onSubmit={(e) => { e.preventDefault(); if (t.trim()) onAdd(t.trim()); set(''); }}><input class="a-find" type="text" aria-label={label} placeholder={label} value={t} onInput={(e) => set(e.currentTarget.value)} /><button type="submit" class="a-b a-b2" disabled={!t.trim()}>Додати</button></form>;
+  const [icon, setIcon] = useState('');
+  const [g, setG] = useState(group ?? '');
+  const name = t.trim();
+  return (
+    <Modal title={title} onClose={onClose}><form class="a-g" onSubmit={(e) => { e.preventDefault(); if (!name) return; onAdd(name, icon, g); onClose(); }}>
+      <Text name="Назва" value={t} onInput={set} note="Позначка для номера надається за назвою, її можна змінити потім." />
+      {group !== undefined && typeGroups().length > 0 && <div class="n-f"><span>Група</span><Chips label="Група" value={g} opts={[{ v: '', name: 'Без групи' }, ...typeGroups().map((v) => ({ v, name: v, icon: groupIcon(v) }))]} onPick={setG} /></div>}
+      <IconPick value={icon} plain={['Без іконки', 'АБ']} onPick={setIcon} />
+      <div class="a-cs" data-no><button type="submit" class="a-b" disabled={!name}>{yes}</button><Btn second onClick={onClose}>Скасувати</Btn></div>
+    </form></Modal>
+  );
 }
+/** Іконки груп зберігаються поруч із їхнім порядком. */
+const groupIcons = (): Record<string, string> => (org().groupIcons as Record<string, string> | undefined) ?? {};
+const groupIcon = (g: string): string => markIcon(Object.hasOwn(groupIcons(), g) ? groupIcons()[g] : '') ?? TAB_ICON.group;
 
 const CODED: [Coded, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['lot', 'Матеріали'], ['tool', 'Обладнання'], ['draw', 'Креслення']];
 const codeIcon = (k: Coded): string => (k === 'proto' ? ICONS.protos : REC_ICON[k]);
@@ -116,16 +131,19 @@ function Group({ value, onPick }: { value: string; onPick: (g: string) => void }
 /** Назва нової або наявної групи. */
 function GroupName({ name, onClose }: { name: string; onClose: (g?: string) => void }) {
   const [t, set] = useState(name);
+  const [icon, setIcon] = useState((name && groupIcons()[name]) || '');
   const g = t.trim();
   const taken = g !== name && typeGroups().includes(g);
   const put = (e: Event) => {
     e.preventDefault();
     if (!g || taken) return;
-    void setOrg({ groups: name ? typeGroups().map((x) => (x === name ? g : x)) : [...typeGroups(), g] });
-    if (name) for (const x of every('type').filter((y) => y.f.group === name)) void save('type', x.id, { group: g });
+    const { [name]: _, ...rest } = groupIcons();
+    const icons = icon ? { ...rest, [g]: icon } : rest;
+    void setOrg({ groups: name ? typeGroups().map((x) => (x === name ? g : x)) : [...typeGroups(), g], ...(JSON.stringify(icons) !== JSON.stringify(groupIcons()) && { groupIcons: icons }) });
+    if (name && name !== g) for (const x of every('type').filter((y) => y.f.group === name)) void save('type', x.id, { group: g });
     onClose(g);
   };
-  return <Modal title={name ? 'Перейменувати групу' : 'Нова група типів'} onClose={() => onClose()}><form class="a-g" onSubmit={put}><Text name="Назва групи" value={t} onInput={set} bad={taken} note={taken ? 'Така група вже є' : undefined} /><div class="a-cs" data-no><button type="submit" class="a-b" disabled={!g || taken}>{name ? 'Зберегти' : 'Додати групу'}</button><Btn second onClick={() => onClose()}>Скасувати</Btn></div></form></Modal>;
+  return <Modal title={name ? 'Змінити групу' : 'Нова група типів'} onClose={() => onClose()}><form class="a-g" onSubmit={put}><Text name="Назва групи" value={t} onInput={set} bad={taken} note={taken ? 'Така група вже є' : undefined} /><IconPick value={icon} plain={['Звичайна', '—']} onPick={setIcon} /><div class="a-cs" data-no><button type="submit" class="a-b" disabled={!g || taken}>{name ? 'Зберегти' : 'Додати групу'}</button><Btn second onClick={() => onClose()}>Скасувати</Btn></div></form></Modal>;
 }
 
 /** Скільки записів цього типу: видно, що зачепить зміна або видалення. */
@@ -158,7 +176,7 @@ const moveGroup = (g: string, to: number): void => {
 const Types = ({ title }: { title: string }) => {
   const groups = typeGroups();
   const [edit, setEdit] = useState('');
-  const [ask, setAsk] = useState<'' | 'new' | 'name' | 'del'>('');
+  const [ask, setAsk] = useState<'' | 'type' | 'new' | 'name' | 'del'>('');
   const [tab, setTab] = useState('');
   const t = types().find((x) => x.id === edit);
   const loose = groups.length > 0 && inGroup(LOOSE).length > 0;
@@ -187,16 +205,17 @@ const Types = ({ title }: { title: string }) => {
   };
   const gi = groups.indexOf(at);
   return (
-    <><Top title={title}><PickTabs label="Групи типів" at={at} onPick={setTab}
-      tabs={[['', 'Усі', types().length, 'calm'], ...[...groups, ...(loose ? [LOOSE] : [])].map((g): [string, string, number, string] => [g, nameOf(g), inGroup(g).length, 'calm'])]}
+    <><Top title={title} action={<Btn onClick={() => setAsk('type')}>+ Новий тип</Btn>}><PickTabs label="Групи типів" at={at} onPick={setTab}
+      tabs={[['', 'Усі', types().length, 'calm', TAB_ICON.all], ...[...groups, ...(loose ? [LOOSE] : [])].map((g): Tab => [g, nameOf(g), inGroup(g).length, 'calm', g === LOOSE ? TAB_ICON.loose : groupIcon(g)])]}
       more={(g) => (!g ? {} : { 'data-over': g, 'data-on': drag?.to.over === g ? 'yes' : undefined, ...(g !== LOOSE && { 'data-tab': '', title: groups.length > 1 ? 'Потягніть, щоб перемістити' : undefined, 'data-drag': drag?.k === g ? 'yes' : undefined, 'data-to': spot(groups.indexOf(g), groups.length, drag?.to.tab), onPointerDown: groups.length > 1 ? start(g, true) : undefined }) })}
       end={<button type="button" class="x-plus" aria-label="Нова група" title="Нова група" onClick={() => setAsk('new')}><Icon d={ACT.plus} /></button>} /></Top>
     <div class="a-td a-one">
-      {real && <div class="a-cs x-grt"><Btn second onClick={() => setAsk('name')}>Перейменувати групу</Btn><Menu label={`Дії з групою ${at}`} items={[...(gi > 0 ? [{ name: 'Пересунути ліворуч', go: () => moveGroup(at, gi - 1) }] : []), ...(gi < groups.length - 1 ? [{ name: 'Пересунути праворуч', go: () => moveGroup(at, gi + 2) }] : []), { name: 'Видалити групу', del: true, go: () => setAsk('del') }]} /></div>}
+      {real && <div class="a-cs x-grt"><Btn second onClick={() => setAsk('name')}>Змінити групу</Btn><Menu label={`Дії з групою ${at}`} items={[...(gi > 0 ? [{ name: 'Пересунути ліворуч', go: () => moveGroup(at, gi - 1) }] : []), ...(gi < groups.length - 1 ? [{ name: 'Пересунути праворуч', go: () => moveGroup(at, gi + 2) }] : []), { name: 'Видалити групу', del: true, go: () => setAsk('del') }]} /></div>}
       <div class="a-box">
       {rows.map(line)}
       {real && !rows.length && <Empty>У групі ще немає типів. Додайте новий або перетягніть сюди тип з іншої вкладки.</Empty>}
-      <Add label={real ? `Новий тип у групі «${at}»` : 'Назва нового типу'} onAdd={(n) => void addType(n, undefined, at.trim())} /></div><p>Натисніть тип, щоб змінити назву, позначку чи групу. Потягніть, щоб змінити порядок, або киньте на вкладку іншої групи.</p>
+      {!types().length && !real && <Empty>Типів ще немає. Тип визначає позначку в номері виробу.</Empty>}</div><p>Натисніть тип, щоб змінити назву, позначку, іконку чи групу. Потягніть, щоб змінити порядок, або киньте на вкладку іншої групи.</p>
+      {ask === 'type' && <NewOne title="Новий тип виробу" yes="Додати тип" group={at.trim()} onAdd={(n, icon, g) => void addType(n, undefined, g, icon ? { icon } : {})} onClose={() => setAsk('')} />}
       {(ask === 'new' || ask === 'name') && <GroupName name={ask === 'new' ? '' : at} onClose={(g) => { setAsk(''); if (g) setTab(g); }} />}
       {ask === 'del' && <Ask title={`Видалити групу «${at}»?`} text={rows.length ? 'Типи не зникнуть, вони залишаться без групи.' : undefined} yes="Видалити групу" onNo={() => setAsk('')} onYes={() => {
         void setOrg({ groups: groups.filter((g) => g !== at) });
@@ -206,6 +225,7 @@ const Types = ({ title }: { title: string }) => {
       }} />}
       {t && <Edit r={t} onClose={() => setEdit('')}>
           <Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('type', t.id, { mark })} />
+          <IconPick value={t.f.icon ?? ''} plain={['Без іконки: позначка', t.f.mark || '?']} onPick={(icon) => void save('type', t.id, { icon })} />
           <Group value={t.f.group ?? ''} onPick={(group) => void save('type', t.id, { group })} />
           <div class="n-f"><span>Що зазвичай входить у такий виріб</span><div class="a-cs">{types().filter((x) => x.id !== t.id).map((x) => { const on = (t.f.kids ?? []).includes(x.id); return <button type="button" class="a-ch" key={x.id} aria-pressed={on} onClick={() => void save('type', t.id, { kids: on ? t.f.kids.filter((y: string) => y !== x.id) : [...(t.f.kids ?? []), x.id] })}>{x.f.name}</button>; })}</div></div>
       </Edit>}
@@ -213,26 +233,29 @@ const Types = ({ title }: { title: string }) => {
   );
 };
 
-const Works = () => {
+const Works = ({ title }: { title: string }) => {
+  const [add, setAdd] = useState(false);
   const [edit, setEdit] = useState('');
   const t = works().find((x) => x.id === edit);
   return (
-    <><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} onEdit={() => setEdit(t.id)} first={uses('proto', (x) => x.f.kind === t.id, ['протокол', 'протоколи', 'протоколів'])} />)}
-        <Add label="Назва нового типу робіт" onAdd={(n) => void addWork(n)} /></div><p>Натисніть тип робіт, щоб змінити назву чи позначку.</p>
-      {t && <Edit r={t} onClose={() => setEdit('')}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Edit>}</>
+    <><Top title={title} action={<Btn onClick={() => setAdd(true)}>+ Новий тип робіт</Btn>} /><div class="a-td a-one"><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} onEdit={() => setEdit(t.id)} first={uses('proto', (x) => x.f.kind === t.id, ['протокол', 'протоколи', 'протоколів'])} />)}
+        {!works().length && <Empty>Типів робіт ще немає. Тип робіт визначає позначку в номері протоколу.</Empty>}</div><p>Натисніть тип робіт, щоб змінити назву, позначку чи іконку.</p>
+      {add && <NewOne title="Новий тип робіт" yes="Додати тип робіт" onAdd={(n, icon) => void addWork(n, undefined, icon ? { icon } : {})} onClose={() => setAdd(false)} />}
+      {t && <Edit r={t} onClose={() => setEdit('')}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /><IconPick value={t.f.icon ?? ''} plain={['Без іконки: позначка', t.f.mark || '?']} onPick={(icon) => void save('work', t.id, { icon })} /></Edit>}</div></>
   );
 };
 
-const Top = ({ title, children }: { title: string; children?: preact.ComponentChildren }) => <div class="a-hd"><div class="a-tt"><div><h1>{title}</h1><p>Спільне для всіх, хто працює з базою.</p></div></div>{children}</div>;
+const Top = ({ title, action, children }: { title: string; action?: preact.ComponentChildren; children?: preact.ComponentChildren }) => <div class="a-hd"><div class="a-tt"><div><h1>{title}</h1><p>Спільне для всіх, хто працює з базою.</p></div>{action && <div class="a-cs">{action}</div>}</div>{children}</div>;
 /** З чого складаються записи й протоколи. Спільне для всіх, бо зберігається в самій базі. */
 export function Setup({ at, title, wide }: { at: string; title: string; wide: boolean }) {
   useStore();
   if (at === '/setup/tpls') return <List page="tpls" wide={wide} />;
   if (at === '/setup/types') return <Types title={title} />;
+  if (at === '/setup/works') return <Works title={title} />;
   return (
     <>
       <Top title={title} />
-      <div class="a-td a-one">{at === '/setup/works' ? <Works /> : at === '/setup/codes' ? <Codes /> : <Head />}</div>
+      <div class="a-td a-one">{at === '/setup/codes' ? <Codes /> : <Head />}</div>
     </>
   );
 }
