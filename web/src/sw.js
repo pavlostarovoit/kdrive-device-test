@@ -12,6 +12,17 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('message', (e) => {
   if (e.data === 'update') self.skipWaiting();
 });
+// Натискання на сповіщення: показати відкрите вікно або відкрити нове.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const path = e.notification.data?.path ?? '/today';
+  e.waitUntil((async () => {
+    const [w] = (await self.clients.matchAll({ type: 'window' })).sort((a, b) => b.focused - a.focused);
+    if (!w) return self.clients.openWindow(`./#${path}`);
+    w.postMessage({ path });
+    await w.focus();
+  })());
+});
 // «Поділитися» на Android надсилає файл сюди. Він чекає в окремому сховищі, доки його забере застосунок (incoming.ts).
 const receive = async (request) => {
   const files = (await request.formData()).getAll('files').filter((f) => typeof f !== 'string');

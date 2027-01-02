@@ -383,7 +383,7 @@ function FileRow({ x, onDrop }: { x: Attached; onDrop?: () => void }) {
     };
   }, [x.n]);
   return (
-    <div class="a-row"><span class="a-rt"><strong class="x-fn">{x.name}</strong><span>{url === null ? 'Файл ще не отримано з іншого пристрою' : sizeOf(x.size)}</span></span>
+    <div class="a-row">{url && view && x.type !== 'application/pdf' && <img class="a-th" src={url} alt="" />}<span class="a-rt"><strong class="x-fn">{x.name}</strong><span>{url === null ? 'Файл ще не отримано з іншого пристрою' : sizeOf(x.size)}</span></span>
       <span class="a-act">{url && view && <a class="a-lk" href={url} target="_blank" rel="noopener" aria-label={`Відкрити ${x.name}`}>Відкрити</a>}{url && <a class="a-lk" href={url} download={x.name} aria-label={`Зберегти ${x.name}`}>Зберегти</a>}
         {onDrop && <Link label={`Прибрати файл ${x.name}`} onClick={onDrop}>Прибрати</Link>}</span></div>
   );

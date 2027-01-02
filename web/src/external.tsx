@@ -1,6 +1,7 @@
 /** Зовнішні посилання й файли протоколу: те, чого немає в самій базі, наприклад протокол іншої лабораторії. */
 import { useState } from 'preact/hooks';
 import { sid, type Attached, type Fields } from './model.ts';
+import { shownFiles } from './pages.tsx';
 import { Btn, Files, Link, Sec, Text } from './ui.tsx';
 
 interface Url { id: string; n: string; u: string }
@@ -33,11 +34,11 @@ const Out = ({ x, cls }: { x: Url; cls?: string }) => {
   return u ? <a class={cls} href={u} target="_blank" rel="noopener noreferrer">{label(x)}</a> : <>{x.n || x.u}</>;
 };
 
-/** Перелік для аркуша A4: файл названо, бо сам він лишається в базі. */
-export const ExtList = ({ f }: { f: Fields }) => (
+/** Перелік для аркуша A4. Файл, який можна показати, стоїть далі додатком, решту лише названо. */
+export const ExtList = ({ f, annex }: { f: Fields; annex?: boolean }) => (
   <div class="d-x"><table><tbody>
     {urls(f).map((x) => <tr key={x.id}><td><Out x={x} /></td><td>Посилання</td></tr>)}
-    {files(f).map((x) => <tr key={x.n}><td>{x.name}</td><td>Файл у базі</td></tr>)}
+    {files(f).map((x) => <tr key={x.n}><td>{x.name}</td><td>{annex && shownFiles(f).includes(x) ? `Додаток ${shownFiles(f).indexOf(x) + 1}` : 'Файл у базі'}</td></tr>)}
   </tbody></table></div>
 );
 

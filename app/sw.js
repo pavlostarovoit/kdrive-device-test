@@ -1,5 +1,5 @@
-const CACHE = 'protocols-app-904a3a31f2fe';
-const FILES = ["./assets/ibm-plex-sans-cyrillic-ext-wght-normal-Bc1GZrgp.woff2","./assets/ibm-plex-sans-cyrillic-wght-normal-CdRquMN0.woff2","./assets/ibm-plex-sans-extra-wght-normal-Tm2cwQ9G.woff2","./assets/ibm-plex-sans-greek-wght-normal-Dm4IP67-.woff2","./assets/ibm-plex-sans-latin-ext-wght-normal-CRWLVMOw.woff2","./assets/ibm-plex-sans-latin-wght-normal-BBpXhvAb.woff2","./assets/ibm-plex-sans-vietnamese-wght-normal-D83HznOj.woff2","./assets/index-7kv3SNPa.js","./assets/index-CiGS7cOy.css","./changes.json","./favicon.svg","./icon-180.png","./icon-192.png","./icon-512.png","./","./manifest.webmanifest"];
+const CACHE = 'protocols-app-f4923912fe7b';
+const FILES = ["./assets/ibm-plex-sans-cyrillic-ext-wght-normal-Bc1GZrgp.woff2","./assets/ibm-plex-sans-cyrillic-wght-normal-CdRquMN0.woff2","./assets/ibm-plex-sans-extra-wght-normal-Tm2cwQ9G.woff2","./assets/ibm-plex-sans-greek-wght-normal-Dm4IP67-.woff2","./assets/ibm-plex-sans-latin-ext-wght-normal-CRWLVMOw.woff2","./assets/ibm-plex-sans-latin-wght-normal-BBpXhvAb.woff2","./assets/ibm-plex-sans-vietnamese-wght-normal-D83HznOj.woff2","./assets/index-BJw5oBnm.js","./assets/index-uBGE5-_9.css","./assets/pdf.min-CzWvCkeF.js","./assets/pdf.worker.min-B5Yc7dP4.js","./assets/pdf.worker.min-ChrdkRVO.js","./changes.json","./favicon.svg","./icon-180.png","./icon-192.png","./icon-512.png","./","./manifest.webmanifest","./pdf/jbig2_nowasm_fallback.js","./pdf/openjpeg_nowasm_fallback.js"];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
@@ -11,6 +11,17 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('message', (e) => {
   if (e.data === 'update') self.skipWaiting();
+});
+// Натискання на сповіщення: показати відкрите вікно або відкрити нове.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const path = e.notification.data?.path ?? '/today';
+  e.waitUntil((async () => {
+    const [w] = (await self.clients.matchAll({ type: 'window' })).sort((a, b) => b.focused - a.focused);
+    if (!w) return self.clients.openWindow(`./#${path}`);
+    w.postMessage({ path });
+    await w.focus();
+  })());
 });
 // «Поділитися» на Android надсилає файл сюди. Він чекає в окремому сховищі, доки його забере застосунок (incoming.ts).
 const receive = async (request) => {

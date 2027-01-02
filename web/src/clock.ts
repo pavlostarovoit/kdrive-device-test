@@ -1,4 +1,5 @@
 /** Таймери й секундоміри протоколів. Працюють і тоді, коли відкрито іншу сторінку; після перезапуску застосунку відлік триває від збереженого початку. */
+import { timeUp } from './alerts.ts';
 import { get, getLocal, setLocal, save } from './store.ts';
 
 export interface Run {
@@ -125,6 +126,7 @@ function tick(): void {
     const s = sounds.get(id(r));
     if (!s || !audio || s.at > audio.currentTime + 0.5) sound(r, 0);
     navigator.vibrate?.([400, 200, 400, 200, 400]);
+    timeUp(r.name, r.rec ? `/protos/${r.rec}/edit` : '/today');
   }
   if (ended) changed();
   else hear.forEach((fn) => fn());

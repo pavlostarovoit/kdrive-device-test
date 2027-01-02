@@ -84,6 +84,13 @@ export const Avatar = ({ p, name, face }: { p: Rec | null; name?: string; face?:
   return <i class="a-av" data-id={isCode(who) ? 'yes' : undefined} data-i={icon ? 'yes' : undefined} style={tint ? { background: tint[1], color: tint[2] } : undefined} aria-hidden="true">{icon ? <Icon d={icon[1]} /> : tail(who) || '?'}</i>;
 };
 
+/** Людина в рядку: позначка й ID. `text` — те, що стоїть після неї. */
+export const Who = ({ id, name, text }: { id: string; name?: string; text?: string }) => {
+  const p = get('person', id);
+  const n = p?.f.name ?? name ?? '';
+  return n ? <span class="x-by"><Avatar p={p} name={n} /><span>{[n, text].filter(Boolean).join(', ')}</span></span> : <>{text}</>;
+};
+
 /** Вибір позначки з готових іконок і кольорів. */
 export function FacePick({ p, onClose }: { p: Rec; onClose: () => void }) {
   const was = (p.f.face ?? {}) as Face;

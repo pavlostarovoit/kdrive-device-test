@@ -20,6 +20,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "fake-indexeddb": "^6.2.9",
+    "pdfjs-dist": "^6.5.438",
     "puppeteer-core": "^26.3.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

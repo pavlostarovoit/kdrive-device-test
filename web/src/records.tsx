@@ -18,6 +18,7 @@ import {
 } from './domain.ts';
 import { isKind, cardFields, titled, inputs, filled, isMoment, isNumber, isSpan, isThing, num, span, type Field, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
+import { Who } from './person.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { type Opt, copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, PickTabs, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
@@ -111,7 +112,7 @@ export function useActions(r: Rec | null, page = false): Actions {
 // ---- списки
 
 const SHOW = [['', 'Усі'], ['draft', 'Чернетки'], ['arch', 'Архів'], ['gone', 'Видалені']].map(([v, name]) => ({ v, name }));
-interface Col { k: string; name: string; get: (r: Rec) => string; /** Значення для сортування, якщо показаний текст для цього не годиться. */ by?: (r: Rec) => By }
+interface Col { k: string; name: string; get: (r: Rec) => string; /** Значення для сортування, якщо показаний текст для цього не годиться. */ by?: (r: Rec) => By; /** Ключ людини, чию позначку показати поруч. */ who?: (r: Rec) => string }
 interface ListDef {
   e: Entity;
   title: string;
@@ -168,10 +169,10 @@ export const LISTS: Record<string, ListDef> = {
     e: 'proto', title: 'Протоколи', add: '+ Новий протокол', first: 'Номер', std: ['name', 'kind', 'item', 'ed', 'at', 'state'],
     cols: () => [
       col('name', 'Назва'), col('kind', 'Тип робіт', (r) => workName(r.f.kind)), col('item', 'Для чого', (r) => subjectOf(r.f)?.f.num ?? ''), col('about', 'Тип або назва', about), col('tpl', 'Шаблон', (r) => r.f.tplName ?? ''), col('note', 'Опис'),
-      ...[['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']].map(([k, name]) => col(k, name, (r) => signName(r.f[`sign.${k}`]))),
+      ...[['filled', 'Заповнив(-ла)'], ['checked', 'Перевірив(-ла)'], ['approved', 'Затвердив(-ла)']].map(([k, name]) => ({ ...col(k, name, (r) => signName(r.f[`sign.${k}`])), who: (r: Rec) => r.f[`sign.${k}`]?.by ?? '' })),
       col('ed', 'Редакція', (r) => String(r.f.ed ?? 1)), { ...MADE, name: 'Дата' }, STATE,
     ],
-    drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }, { k: 'state', label: 'Усі стани', opts: () => STAGES.map(([v, name]) => ({ v, name })), is: stageOf, when: (d) => !!d.state }],
+    drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }, { k: 'state', label: 'Усі стани', opts: () => STAGES.map(([v, name]) => ({ v, name })), is: stageOf}],
   },
   draws: { e: 'draw', title: 'Креслення', add: '+ Нове креслення', first: 'Номер', std: ['name', 'rev', 'date', 'state'], cols: () => thingCols('draw'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('draw')) }] },
   lots: { e: 'lot', title: 'Матеріали', add: '+ Новий матеріал', first: 'Номер', std: ['name', 'maker', 'batch', 'state'], cols: () => thingCols('lot'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('lot')) }] },
@@ -239,7 +240,7 @@ function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolea
     <>
       <tr>
         <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у запис вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}{fold}</div></th>
-        {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : <Long>{x.get(r)}</Long>}</td>)}
+        {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : x.who?.(r) ? <Who id={x.who(r)} name={x.get(r)} /> : <Long>{x.get(r)}</Long>}</td>)}
         <td class="a-tm">{menu}{a.notice}</td>
       </tr>
     </>
@@ -260,6 +261,7 @@ function useParts(total: number) {
   return { max, end: total > max && <div ref={end} aria-hidden="true" /> };
 }
 
+const ALL = 'Усі стани';
 /** Відкрити список протоколів, звужений до одного стану. */
 export const showState = (state: string): void => void (kept.protos = { q: '', show: '', drop: { state } });
 
@@ -315,20 +317,19 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
     )}</Drop>
   );
   const actions = <div class="a-cs">{wide && columns}{wide && page === 'protos' && !guest() && <Btn second onClick={() => go('/setup/tpls')}>Шаблони</Btn>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div>;
-  // Чернетки, архів і видалене потрібні рідко, тому вони стоять за кнопкою. На телефоні за нею і решта фільтрів.
-  const hidden = wide ? +!!st.show : picked;
-  const drops = def.drops?.filter((d) => !d.chips && (d.when?.(st.drop) ?? true) && d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />);
+  // Чернетки, архів і видалене — теж стани. У протоколів чернетка вже є серед станів заповнення.
+  const stages = def.drops?.find((d) => d.k === 'state')?.opts() ?? [];
+  const states = [{ v: '', name: ALL }, ...stages, ...SHOW.filter((x) => x.v && !(x.v === 'draft' && stages.length)).map((x) => ({ v: `show:${x.v}`, name: x.name }))];
+  const state = <Select key="state" label={ALL} value={st.show ? `show:${st.show}` : st.drop.state ?? ''} opts={states} onPick={(v) => { const show = v.startsWith('show:') ? v.slice(5) : ''; put({ show, drop: { ...st.drop, state: show ? '' : v } }); }} />;
+  const drops = <>{def.drops?.filter((d) => !d.chips && d.k !== 'state' && (d.when?.(st.drop) ?? true) && d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}{state}</>;
   const tools = (
     <>
       {kinds && <PickTabs label={kinds.label} at={st.drop[kinds.k] ?? ''} tabs={kinds.opts().map((x: Opt) => [x.v, x.name, pool.filter((r) => fits(r, kinds.k, x.v) && (!st.q.trim() || matches(card(r), st.q.trim()))).length, 'calm', x.icon])} onPick={(v) => put({ drop: { [kinds.k]: v } })} />}
       <div class="a-flt">
         <div class="x-q"><input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
-          <Drop id="flt" kind="a-b a-b2 x-cols-b" label={`${wide ? 'Чернетки, архів, видалені' : 'Фільтри й порядок'}${hidden ? `, вибрано: ${hidden}` : ''}`} hint={wide ? 'Чернетки, архів, видалені' : undefined} pan="x-flt" face={<><Icon d={ICONS.filter} />{hidden > 0 && <i class="x-dot" />}</>}>{(close) => (
-            <>
-              {!wide && <div class="x-fs1">{drops}<Select label="Порядок" value={by ? `${so.now!.k}${so.now!.down ? '-' : '+'}` : ''} opts={[{ v: '', name: 'Спершу нові' }, ...[{ k: '_', name: def.first }, ...cols].flatMap((x) => [{ v: `${x.k}+`, name: `${x.name}: за зростанням` }, { v: `${x.k}-`, name: `${x.name}: за спаданням` }])]} onPick={(v) => so.set(v ? { k: v.slice(0, -1), down: v.endsWith('-') } : null)} /></div>}
-              <section role="group" aria-label="Які записи показати">{SHOW.map((x) => <button type="button" key={x.v} aria-pressed={st.show === x.v} onClick={() => { put({ show: x.v }); close(); }}><span>{x.name}</span>{st.show === x.v && <Icon d={ACT.ok} size={18} />}</button>)}</section>
-            </>
-          )}</Drop></div>
+          {!wide && <Drop id="flt" kind="a-b a-b2 x-cols-b" label={`Фільтри й порядок${picked ? `, вибрано: ${picked}` : ''}`} pan="x-flt" face={<><Icon d={ICONS.filter} />{picked > 0 && <i class="x-dot" />}</>}>{() => (
+            <div class="x-fs1">{drops}<Select label="Порядок" value={by ? `${so.now!.k}${so.now!.down ? '-' : '+'}` : ''} opts={[{ v: '', name: 'Спершу нові' }, ...[{ k: '_', name: def.first }, ...cols].flatMap((x) => [{ v: `${x.k}+`, name: `${x.name}: за зростанням` }, { v: `${x.k}-`, name: `${x.name}: за спаданням` }])]} onPick={(v) => so.set(v ? { k: v.slice(0, -1), down: v.endsWith('-') } : null)} /></div>
+          )}</Drop>}</div>
         {wide && drops}
       </div>
     </>
@@ -351,13 +352,13 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
 
 const FIELD: Record<string, string> = { num: 'Номер', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', date: 'Дата', author: 'Розробив(-ла)', files: 'Файли', urls: 'Зовнішні посилання', photos: 'Фото', name: 'Назва', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', sort: 'Вид', serial: 'Заводський №', url: 'Посилання', fields: 'Поля', tpl: 'Шаблон', kind: 'Тип робіт', state: 'Стан', archived: 'Архів', body: 'Кроки й поля', item: 'Виріб' };
 export function History({ r, v }: { r: Rec; v: number }) {
-  const [rows, set] = useState<[string, string][]>([]);
+  const [rows, set] = useState<[string, string, string, string][]>([]);
   // У людини з доступом до окремих записів історії немає: вона отримує лише поточні значення.
   const off = !!guest();
   useEffect(() => {
     if (off) return;
     void history(r).then((h) => {
-      const out: [string, string][] = [];
+      const out: [string, string, string, string][] = [];
       for (const c of h) {
         const what = c.field === '_deleted' ? (c.value ? 'Видалено' : 'Відновлено') : c.field === 'archived' ? (c.value ? 'В архів' : 'З архіву') : c.field.startsWith('part.') ? 'Що входить' : c.field.startsWith('link.') ? 'Прив\'язки' : c.field.startsWith('v.0.x.') ? 'Поля шаблону' : FIELD[c.field];
         if (!what) continue;
@@ -369,13 +370,13 @@ export function History({ r, v }: { r: Rec; v: number }) {
         const k = `${key}${who ? `, ${who}` : ''}`;
         if (last && last[0] === k) {
           if (!last[1].split(', ').includes(line)) last[1] += `, ${line}`;
-        } else out.push([k, line]);
+        } else out.push([k, line, key, c.by ?? '']);
       }
       set(out);
     });
   }, [r.id, v]);
   if (off) return null;
-  return <Sec title="Історія"><div class="a-box">{rows.slice(0, 30).map(([a, b]) => <div class="a-kv" key={a}><span>{a}</span><strong>{b}</strong></div>)}{!rows.length && <Empty>Змін ще немає</Empty>}</div></Sec>;
+  return <Sec title="Історія"><div class="a-box">{rows.slice(0, 30).map(([a, b, at, by]) => <div class="a-kv" key={a}><span>{at}<Who id={by} /></span><strong>{b}</strong></div>)}{!rows.length && <Empty>Змін ще немає</Empty>}</div></Sec>;
 }
 
 // ---- згадки

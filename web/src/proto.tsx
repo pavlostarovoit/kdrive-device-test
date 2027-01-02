@@ -1,7 +1,8 @@
 import { Comments } from './comments.tsx';
 import { Clock } from './clockface.tsx';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
+import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, org, useStore, type Rec } from './store.ts';
 import { card, deepParts, links, nextOf, progress, verdict, edition, protoName, protoParts, protoPlaces, protoState, subjectOf, subjectType, SUBJECT, type Subject, titleOf, typeName, when, workName, works } from './domain.ts';
 import { runsOf } from './clock.ts';
 import { pageAt, pagesOf, partOf, THINGS, WHO, isRef, refKind, grouped, mixed, filled, key, missing, prefill, reps, sid, type Body, type Field, type Fields, type Section, type Thing, inputs, split, called } from './model.ts';
@@ -14,6 +15,8 @@ import { Basis, Records, Sheet, signs, stepsIn } from './sheet.tsx';
 import { upgrade } from './upgrade.ts';
 import { snapshot } from './used.tsx';
 import { External } from './external.tsx';
+import { Who } from './person.tsx';
+import { Annexes, shownFiles } from './pages.tsx';
 
 // ---- створення
 
@@ -379,7 +382,7 @@ function Fill({ form, r, was }: { form: Form; r: Rec; /** Готовий про�
 
 const PATH = [['draft', 'Заповнення'], ['filled', 'Перевірка'], ['checked', 'Затвердження'], ['approved', 'Затверджено']];
 /** Браузер називає файл PDF за заголовком сторінки. */
-const paperOf = (r: Rec) => <table class="d-w" role="presentation"><thead><tr><td /></tr></thead><tbody><tr><td><Sheet r={r} f={r.f} title={r.f.name || r.f.tplName || 'Протокол'} /></td></tr></tbody><tfoot><tr><td /></tr></tfoot></table>;
+const paperOf = (r: Rec, annex: ComponentChildren, anon: boolean, marks?: number) => <table class="d-w" role="presentation"><thead><tr><td /></tr></thead><tbody><tr><td><Sheet r={r} f={r.f} title={r.f.name || r.f.tplName || 'Протокол'} marks={marks} anon={anon}>{annex}</Sheet></td></tr></tbody><tfoot><tr><td /></tr></tfoot></table>;
 const fileTitle = (r: Rec): string => `${protoName(r)} ${r.f.name ?? ''}`.replace(/[\\/:*?"<>|\s]+/g, ' ').trim();
 
 export function ProtoPage({ id, query }: { id: string; query: URLSearchParams }) {
@@ -391,6 +394,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   const [picked, setView] = useState(() => steps.find((s) => s.hit)?.at ?? -1);
   const view = steps.some((s) => s.at === picked) ? picked : -1;
   const [a4, setA4] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const a = useActions(r, true);
   const paper = r && a4 ? fileTitle(r) : '';
   useEffect(() => {
@@ -401,6 +405,9 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
   }, [paper]);
   if (!r) return <Missing />;
   const f = r.f;
+  const annexes = shownFiles(f).length;
+  const named = !!(org().company || org().logo);
+  const anon = getLocal('a4anon', false);
   const state = f.draft ? 'draft' : f.state;
   const item = subjectOf(f);
   const places = protoPlaces(f);
@@ -427,16 +434,16 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
         {live1 && may && state === 'draft' && <Btn onClick={() => go(pathOf(r, '/edit'))}>Продовжити заповнення</Btn>}
         {live1 && may && SIGN[state] && <Btn onClick={() => void signNext(r)}>{SIGN[state]}</Btn>}
         {a.edit && (state !== 'draft' || f.body) && <Btn second onClick={a.edit}>Редагувати</Btn>}
-        {f.body && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Друк" title="Друк або PDF" onClick={() => setA4(true)}><Icon d={ICONS.print} /></button>}
+        {f.body && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Друк" title="Друк або PDF" onClick={() => { setDrawn(false); setA4(true); }}><Icon d={ICONS.print} /></button>}
         {!r.deleted && <CopyLink r={r} />}
         <Menu label="Інші дії" items={a.menu} />
       </Head>
       {view >= 0 && <Records key={view} f={f} at={view} hit={hit} />}
       {a4 && (
         <>
-          <Modal wide title="Документ A4" onClose={() => setA4(false)}><div class="x-pap">{paperOf(r)}</div><div class="a-cs" data-no><Btn onClick={() => print()}>Друк або PDF</Btn><Btn second onClick={() => setA4(false)}>Закрити</Btn></div></Modal>
+          <Modal wide title="Документ A4" onClose={() => setA4(false)}><div class="x-pap">{paperOf(r, annexes > 0 && <Annexes f={f} />, anon, 80 + annexes * 240)}</div>{named && <label class="b-ck x-anon"><input type="checkbox" checked={!anon} onChange={(e) => void setLocal('a4anon', !e.currentTarget.checked)} /><span>Назва й логотип компанії</span></label>}<div class="a-cs" data-no><Btn off={annexes > 0 && !drawn} onClick={() => print()}>{annexes > 0 && !drawn ? 'Готую додатки…' : 'Друк або PDF'}</Btn><Btn second onClick={() => setA4(false)}>Закрити</Btn></div></Modal>
           {/* Друкується ця копія: вміст вікна браузери ділять на сторінки ненадійно. */}
-          <div class="x-prn" aria-hidden="true">{paperOf(r)}</div>
+          <div class="x-prn" aria-hidden="true">{paperOf(r, annexes > 0 && <Annexes f={f} width={1240} onReady={() => setDrawn(true)} />, anon)}</div>
         </>
       )}
       {view < 0 && (
@@ -446,7 +453,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
             {verdicts.length > 0 && <Sec title="Рішення"><div class="a-box">{verdicts.map(([p, d]) => <div class="a-kv" key={p}><span>{p ? titleOf(find(p) ?? ({ e: 'item', f: {} } as Rec)) : SUBJECT[(item?.e ?? 'item') as Subject].whole}</span><strong>{d}</strong></div>)}</div></Sec>}
             <Measures f={f} />
             {f.draft && f.body && <Sec title="Хід заповнення"><div class="a-box a-pad"><p>{progress(f, missing(f.body as Body, f, places).length)}</p></div></Sec>}
-            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="z-sg" key={s.name}>{s.who ? <Done /> : <i />}<span>{s.name}</span><div>{s.who ? <><strong>{s.who}</strong><small>{s.at}</small></> : <small>Ще немає</small>}</div></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && may && (state === 'filled' || state === 'checked') && <div class="a-sh"><p>Підписує {me()?.f.name}</p>{!guest() && <Link onClick={() => go('/profile')}>Змінити</Link>}</div>}</Sec>
+            <Sec title="Підписи"><div class="a-box">{sg.map((s) => <div class="z-sg" key={s.name}>{s.who ? <Done /> : <i />}<span>{s.name}</span><div>{s.who ? <><strong><Who id={s.id} name={s.who} /></strong><small>{s.at}</small></> : <small>Ще немає</small>}</div></div>)}</div>{same && <p>Усі три підписи поставила одна людина.</p>}{live1 && may && (state === 'filled' || state === 'checked') && <div class="a-sh"><p class="x-sgn">Підписує <Who id={me()?.id ?? ''} /></p>{!guest() && <Link onClick={() => go('/profile')}>Змінити</Link>}</div>}</Sec>
             {(old || newer) && <Sec title="Редакції"><div class="a-box">{[old, newer].filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
           </div>
           <div class="a-g">

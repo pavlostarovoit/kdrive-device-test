@@ -116,15 +116,15 @@ function Block({ g, no, u, blank }: { g: DocSec[]; no: string; u: Used; blank?: 
 }
 
 /** Водяний знак: текст, а не тло, бо тло браузери типово не друкують. У друку стоїть на кожній сторінці. Зайве обрізає край аркуша. */
-const Mark = () => <div class="d-wm" aria-hidden="true">{Array.from({ length: 80 }, (_, i) => <div key={i}><span>КОНФІДЕНЦІЙНО<br />CONFIDENTIAL</span></div>)}</div>;
+const Mark = ({ n = 80 }: { n?: number }) => <div class="d-wm" aria-hidden="true">{Array.from({ length: n }, (_, i) => <div key={i}><span>КОНФІДЕНЦІЙНО<br />CONFIDENTIAL</span></div>)}</div>;
 
 /** Аркуш A4. `blank` — бланк шаблону без номера й підписів. */
-export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: boolean; title: string }) {
+export function Sheet({ r, f, blank, title, marks, anon, children }: { r?: Rec; f: Fields; blank?: boolean; title: string; /** Скільки позначок потрібно на всю довжину. */ marks?: number; /** Без назви й логотипа компанії. */ anon?: boolean; /** Додатки після документа. */ children?: ComponentChildren }) {
   const b = f.body as Body | undefined;
   const item = subjectOf(f);
   const kind = item ? item.e as Subject : subjectKind(f.type);
   const thing = kind !== 'item';
-  const o = org();
+  const o = anon ? {} as Fields : org();
   const st = r && protoState(r);
   const steps: { index: number; secs: DocSec[][] }[] = [];
   const groups = grouped(blank ? sections(f, true) : filledOnly(sections(f)));
@@ -143,7 +143,7 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
   const ext = extOf(f).length;
   return (
     <article class="d" data-blank={blank ? 'yes' : undefined} data-d={b?.tight ? 'yes' : undefined}>
-      <Mark />
+      <Mark n={marks} />
       <header class="d-t">
         <div>{o.logo && <img class="d-l" src={o.logo.t} alt="" />}<div><h1>{title}</h1><p>{[o.company, workName(f.kind), r && f.name && f.tplName].filter(Boolean).join(', ')}</p></div></div>
         <div class="d-r">{st && <b data-t={st.tone || undefined}>{st.text}</b>}<span>{name ?? 'Протокол №'}</span><span>{r ? day(f.at) : 'Дата'}</span></div>
@@ -160,10 +160,11 @@ export function Sheet({ r, f, blank, title }: { r?: Rec; f: Fields; blank?: bool
         </section>
       ))}
       <UsedSheet u={u} />
-      {ext > 0 && <section class="d-s"><h2>Зовнішні документи</h2><ExtList f={f} /></section>}
+      {ext > 0 && <section class="d-s"><h2>Зовнішні документи</h2><ExtList f={f} annex={!!children} /></section>}
       {!blank && u.list.length > 0 && <p class="d-ref">{u.note}</p>}
       {b?.sign && <section class="d-s d-g"><h2>Підписи</h2><div class="d-b">{signs(f).map((s) => <div key={s.name} data-w="4"><span>{s.name}</span><strong>{s.who || ' '}</strong><span>{s.at || ' '}</span></div>)}</div></section>}
       <footer class="d-e"><span>{name ?? title}{edition(f) && `, ${edition(f)}`}</span><span>Редакція шаблону {f.tplRev ?? f.rev ?? 1}</span></footer>
+      {children}
     </article>
   );
 }

@@ -12,6 +12,7 @@ import { unsent } from './guest.ts';
 import { Avatar, EditCode, FacePick } from './person.tsx';
 import { Erase } from './erase.tsx';
 import { News } from './news.tsx';
+import { alerts, alertsOn, allowAlerts, blocked, canAlert, notify } from './alerts.ts';
 
 /** Секції профілю. Ті самі пункти й у тому самому порядку є в меню людини в хедері. */
 export const profileRows = (): [key: string, name: string, icon: string][] => [
@@ -29,17 +30,37 @@ export function Leave({ onExit, onClose }: { onExit: () => void; onClose: () => 
     : <Ask title="Вийти з бази?" text={`Для входу знову знадобиться ${g ? 'ваш пароль' : 'пароль бази'}.`} yes="Вийти" onNo={onClose} onYes={() => void setLocal('locked', true).then(onExit)} />;
 }
 
+/** Сповіщення поверх інших вікон. Вимкнені, доки людина не дозволить. */
+function ViaBrowser() {
+  const [msg, say] = useState('');
+  const a = alerts();
+  const on = alertsOn();
+  const test = () => void notify('test', 'LIMS', 'Сповіщення працюють.', '/profile/notes').then((ok) => say(ok ? 'Надіслано. Якщо сповіщення не з\'явилося, перевірте, чи дозволено сповіщення для браузера в налаштуваннях системи.' : 'Браузер не показав сповіщення. Перезавантажте застосунок і спробуйте ще раз.'));
+  return (
+    <Sec title="Сповіщення через браузер"><div class="a-box a-pad">
+      {!canAlert() ? <p>Цей браузер не показує сповіщень. На iPhone спершу додайте застосунок на початковий екран.</p> : <>
+        <label class="b-ck"><input type="checkbox" checked={on} onChange={(e) => { const c = e.currentTarget; say(''); void (c.checked ? allowAlerts() : setLocal('alerts', { ...alerts(), on: false })).then(() => { c.checked = alertsOn(); }); }} /><span>Надсилати сповіщення, коли відкрито інше вікно</span></label>
+        {blocked() && <div class="n-note"><p>Сповіщення для цього сайту заборонено. Дозвольте їх у налаштуваннях сайту, які відкриває значок ліворуч від адреси.</p></div>}
+        {on && <label class="b-ck"><input type="checkbox" checked={!!a.names} onChange={(e) => void setLocal('alerts', { ...a, names: e.currentTarget.checked })} /><span>Показувати номери й назви записів</span></label>}
+        {on && <div class="a-cs"><Btn second onClick={test}>Надіслати пробне</Btn></div>}
+        {msg && <p role="status">{msg}</p>}
+        <p>Надходять нагадування, зміни від інших людей і сигнал таймера. Застосунок має бути відкритим, хоча б у фоновій вкладці. Без номерів і назв сторонні не побачать даних на екрані.</p></>}
+    </div></Sec>
+  );
+}
+
 /** Після якого часу нагадувати. Кожна людина вибирає для себе. */
 function Notes() {
   const late = lateRule();
   const opts = [['0', 'Не нагадувати'], ['4', '4 год'], ['24', '1 доба'], ['72', '3 доби'], ['168', '7 діб']].map(([v, name]) => ({ v, name }));
   const row = (k: 'draft' | 'sync', name: string) => <div class="n-f"><span>{name}</span><Chips label={name} value={String(late[k])} opts={opts} onPick={(v) => void setLocal('late', { ...getLocal('late', {}), [k]: +v })} /></div>;
   return (
-    <Sec title="Сповіщення"><div class="a-box a-pad">
+    <div class="x-two"><Sec title="Нагадування"><div class="a-box a-pad">
       {row('draft', 'Протокол не заповнено довше ніж')}
       {!guest() && row('sync', 'Базу не збережено у файл довше ніж')}
-      <p>Діє лише на цьому пристрої. Сповіщення видно, коли застосунок відкрито.</p>
+      <p>Діє лише на цьому пристрої.</p>
     </div></Sec>
+    <ViaBrowser /></div>
   );
 }
 

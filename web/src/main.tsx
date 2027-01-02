@@ -21,7 +21,8 @@ import { CmpForm, CmpPage } from './cmp.tsx';
 import { Tasks, useInbox, type Inbox } from './tasks.tsx';
 import { Conflict } from './conflict.tsx';
 import { BasePage } from './exchange.tsx';
-import { NoteList, notesOf, unread } from './notices.tsx';
+import { useAlerts } from './alerts.ts';
+import { NoteList, notesOf, piecesOf, unread } from './notices.tsx';
 import { People } from './people.tsx';
 import { Profile, profileAt, profileRows } from './profile.tsx';
 import { Seek } from './seek.tsx';
@@ -100,7 +101,7 @@ class Guard extends Component<{ at: string; children: ComponentChildren }, { bad
   }
 }
 
-function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
+function Shell({ locked, onLock, onExit }: { locked: boolean; onLock: () => void; onExit: () => void }) {
   useStore();
   const [r, setR] = useState(parse());
   const wide = useMedia('(min-width: 760px)');
@@ -151,6 +152,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const shown = (k: string) => (k === 'cmp' ? cmpOn() : !guest() || k === 'today' || every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'setup' : ['conflict', 'notices'].includes(page) ? 'today' : page;
   const notes = notesOf(box, setNews);
+  useAlerts(piecesOf(notes), locked);
   const badge = box.n.todo > 0 && <span class="a-n" aria-label={`Чекають на вас: ${box.n.todo}`}>{box.n.todo > 99 ? '99+' : box.n.todo}</span>;
   // Підказка з назвою потрібна лише там, де самої назви не видно.
   const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
@@ -297,7 +299,7 @@ function App() {
   if (needsCode() && !guest() && !locked) return <div class="a"><AskCode /></div>;
   return (
     <>
-      <Unlocked.Provider value={!locked}><div hidden={locked}><Shell onLock={() => setLocked(true)} onExit={enter} /></div></Unlocked.Provider>
+      <Unlocked.Provider value={!locked}><div hidden={locked}><Shell locked={locked} onLock={() => setLocked(true)} onExit={enter} /></div></Unlocked.Provider>
       {locked && <div class="a"><Locked onDone={() => setLocked(false)} /></div>}
       <Alarm locked={locked} />
     </>
@@ -308,6 +310,8 @@ function App() {
 let waiting: ServiceWorker | null = null;
 let onWaiting: (w: ServiceWorker) => void = () => {};
 let reload = false;
+// Натиснуто сповіщення браузера: воно відкриває свою сторінку в цьому вікні.
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (typeof e.data?.path === 'string' && e.data.path.startsWith('/')) go(e.data.path); });
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   void navigator.serviceWorker.register('./sw.js').then((reg) => {
     const ready = (w: ServiceWorker | null) => {
