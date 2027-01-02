@@ -105,7 +105,6 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const box = useInbox();
   const [update, setUpdate] = useState<ServiceWorker | null>(waiting);
   const [news, setNews] = useState(false);
-  // Повідомлення про оновлення лишається в сповіщеннях до кінця сеансу, навіть прочитане.
   const [was] = useState(unseen);
   const [toldNew, setToldNew] = useState(!was);
   const readApp = () => { setToldNew(true); void markSeen(); };
@@ -149,7 +148,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const act = canEdit(id) && !tab ? r.act : '';
   const shown = (k: string) => (k === 'cmp' ? cmpOn() : !guest() || k === 'today' || every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'setup' : ['conflict', 'notices'].includes(page) ? 'today' : page;
-  const notes = notesOf(box, was ? [{ key: 'app', icon: ICONS.fresh, title: `Застосунок оновлено до версії ${__BUILD__}`, sub: 'Що нового', fresh: !toldNew, go: () => setNews(true) }] : []);
+  const notes = notesOf(box, { since: was, fresh: !!was && !toldNew });
   const badge = box.n.todo > 0 && <span class="a-n" aria-label={`Чекають на вас: ${box.n.todo}`}>{box.n.todo > 99 ? '99+' : box.n.todo}</span>;
   // Підказка з назвою потрібна лише там, де самої назви не видно.
   const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
@@ -193,7 +192,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
       )}
       <div class="a-body">
         {update && <div class="x-new"><p>Є нова версія застосунку.</p><div class="a-cs"><Btn second onClick={() => setNews(true)}>Що нового</Btn><Btn onClick={install}>Оновити</Btn></div></div>}
-        {news && <News since={update ? __BUILD__ : was ?? undefined} fresh={!!update} onUpdate={update ? install : undefined} onClose={() => { setNews(false); if (!update) readApp(); }} />}
+        {news && <News since={__BUILD__} fresh onUpdate={install} onClose={() => setNews(false)} />}
         {up && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => go(up[0])}>‹ {up[1]}</button></div>}
         <main class="a-main"><Guard at={r.key}>{body}</Guard></main>
       </div>

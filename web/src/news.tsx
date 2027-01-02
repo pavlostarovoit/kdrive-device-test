@@ -1,7 +1,7 @@
 /** Що змінилося у версіях застосунку. Перелік лежить окремим файлом, щоб стара версія могла показати зміни нової. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { all, getLocal, setLocal } from './store.ts';
-import { Btn } from './ui.tsx';
+import { Btn, Link } from './ui.tsx';
 
 interface Release { v: string; t: string[] }
 
@@ -11,28 +11,33 @@ const newer = (a: string, b: string): boolean => {
   return i >= 0 && x[i] > y[i];
 };
 
-/** `since` — показати лише новіші версії. `fresh` — узяти перелік із сервера, а не зі збереженої версії. */
+/** Перелік змін за версіями. `since` — новіші за цю версію позначено; `only` — решти не показувати. `few` — спершу кілька останніх. */
+export function Releases({ since, only, fresh, few }: { since?: string | null; only?: boolean; fresh?: boolean; few?: boolean }) {
+  const [list, set] = useState<Release[] | null | undefined>();
+  const [max, setMax] = useState(few ? 5 : Infinity);
+  useEffect(() => {
+    let on = true;
+    // `fresh` — узяти перелік із сервера, а не зі збереженої версії.
+    void fetch(fresh ? `./changes.json?at=${Date.now()}` : './changes.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((x) => on && set(x));
+    return () => { on = false; };
+  }, []);
+  const seen = list?.filter((r) => !only || !since || newer(r.v, since));
+  if (list === undefined) return <p>Завантажую…</p>;
+  if (!seen?.length) return <p>{list ? 'Опису змін немає.' : 'Не вдалося завантажити опис. Перевірте мережу.'}</p>;
+  return <>{seen.slice(0, max).map((r) => <section key={r.v}><h3>Версія {r.v}{!only && since && newer(r.v, since) && <b class="a-n">Нове</b>}</h3><ul>{r.t.map((x) => <li key={x}>{x}</li>)}</ul></section>)}{seen.length > max && <Link onClick={() => setMax(Infinity)}>Показати давніші версії</Link>}</>;
+}
+
 export function News({ since, fresh, onClose, onUpdate }: { since?: string; fresh?: boolean; onClose: () => void; onUpdate?: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
-  const [list, set] = useState<Release[] | null | undefined>();
   useEffect(() => {
     const d = box.current!;
     d.showModal();
-    let on = true;
-    void fetch(fresh ? `./changes.json?at=${Date.now()}` : './changes.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((x) => on && set(x));
-    return () => {
-      on = false;
-      d.close();
-    };
+    return () => d.close();
   }, []);
-  const seen = list?.filter((r) => !since || newer(r.v, since));
   return (
     <dialog ref={box} class="x-news" aria-label="Що нового" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <h2>Що нового</h2>
-      <div class="x-news-m" tabIndex={0}>
-        {list === undefined ? <p>Завантажую…</p> : !seen?.length ? <p>{list ? 'Опису змін немає.' : 'Не вдалося завантажити опис. Перевірте мережу.'}</p>
-          : seen.map((r) => <section key={r.v}><h3>Версія {r.v}</h3><ul>{r.t.map((x) => <li key={x}>{x}</li>)}</ul></section>)}
-      </div>
+      <div class="x-news-m" tabIndex={0}><Releases since={since} only fresh={fresh} /></div>
       <div class="a-cs">{onUpdate && <Btn onClick={onUpdate}>Оновити</Btn>}<Btn second={!!onUpdate} onClick={onClose}>Закрити</Btn></div>
     </dialog>
   );

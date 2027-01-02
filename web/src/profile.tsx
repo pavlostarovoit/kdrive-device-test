@@ -15,9 +15,11 @@ import { News } from './news.tsx';
 
 /** Секції профілю. Ті самі пункти й у тому самому порядку є в меню людини в хедері. */
 export const profileRows = (): [key: string, name: string, icon: string][] => [
-  guest() ? ['pass', 'Ваш пароль', ICONS.lock] : ['id', 'ID і людина', ICONS.user],
-  ['pin', 'PIN-код', ICONS.pin], ['notes', 'Сповіщення', ICONS.bell], ['time', 'Дата й час', ICONS.clock], ['data', 'Дані в браузері', ICONS.disk],
+  ...(guest() ? [] : [['id', 'Акаунт', ICONS.user] as [string, string, string]]),
+  ['safe', 'Безпека', ICONS.lock], ['notes', 'Сповіщення', ICONS.bell], ['time', 'Дата й час', ICONS.clock],
 ];
+/** Розділи, які тепер стоять у «Безпеці»: старі адреси відкривають її. */
+const SAFE = ['pin', 'data', 'pass'];
 
 /** Вихід з бази: спершу зберегти зміни, якщо вони є. */
 export function Leave({ onExit, onClose }: { onExit: () => void; onClose: () => void }) {
@@ -143,7 +145,7 @@ function Version() {
 }
 
 /** Кожен розділ — окрема сторінка. Без розділу ноутбук відкриває перший, а телефон показує перелік. */
-export const profileAt = (id: string): string => profileRows().find(([k]) => k === id)?.[0] ?? '';
+export const profileAt = (id: string): string => profileRows().find(([k]) => k === (SAFE.includes(id) ? 'safe' : id))?.[0] ?? '';
 export function Profile({ at: id, wide, onLock, onExit }: { at: string; wide: boolean; onLock: () => void; onExit: () => void }) {
   useStore();
   const [act, setAct] = useState<'' | 'name' | 'out'>('');
@@ -164,13 +166,13 @@ export function Profile({ at: id, wide, onLock, onExit }: { at: string; wide: bo
         {act === 'name' && p && <Modal title="Змінити ID" onClose={() => setAct('')}><EditCode p={p} onDone={() => setAct('')} onCancel={() => setAct('')} /></Modal>}
       </div>
       {!at ? <div class="a-box">{rows.map(([k, name, icon]) => <button type="button" class="a-row x-mr" key={k} onClick={() => go(`/profile/${k}`)}><Icon d={icon} size={24} /><span class="a-rt"><strong>{name}</strong></span></button>)}</div>
-        : <div class="a-td a-one x-one">
-          {at === 'id' && p && <Sec title="ID і людина"><div class="a-box a-pad">
+        : <div class={at === 'safe' ? 'a-td a-one' : 'a-td a-one x-one'}>
+          {at === 'id' && p && <Sec title="Акаунт"><div class="a-box a-pad">
             <div class="n-f"><span>Ваш ID</span><div class="x-pick"><strong>{p.f.name}</strong><Link onClick={() => setAct('name')}>Змінити ID</Link></div><small>Ним підписано ваші протоколи. Зміна оновить усі записи.</small></div>
             {people.length > 1 && <div class="n-f"><span>Хто зараз працює на цьому пристрої</span><Chips label="Люди" value={p.id} opts={people.map((x) => ({ v: x.id, name: x.f.name }))} onPick={(x) => void setLocal('me', x)} /></div>}
           </div></Sec>}
-          {at === 'pass' && <Sec title="Ваш пароль"><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec>}
-          {at === 'pin' ? <PinCode /> : at === 'notes' ? <Notes /> : at === 'time' ? <Time /> : at === 'data' ? <Stored /> : null}
+          {at === 'safe' && g && <Sec title="Ваш пароль"><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec>}
+          {at === 'safe' ? <><PinCode /><Stored /></> : at === 'notes' ? <Notes /> : at === 'time' ? <Time /> : null}
         </div>}
       {(!at || (wide && first)) && <Version />}
     </>

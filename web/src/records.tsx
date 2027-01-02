@@ -14,7 +14,7 @@ import {
 import { isKind, cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, PickTabs, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
 import { newProto, reopen, SIGN, signNext, startAt, startRevision } from './proto.tsx';
 
@@ -118,7 +118,7 @@ interface ListDef {
   /** Стовпці, доки людина не вибрала інших. */
   std: string[];
   /** `is` — значення для порівняння, якщо це не саме поле `k`. */
-  /** `chips` — вибір завжди на видноті; `when` — чи доречний цей вибір за теперішнього стану решти. */
+  /** `chips` — вибір вкладками, завжди на видноті; `when` — чи доречний цей вибір за теперішнього стану решти. */
   drops?: { k: string; label: string; opts: () => { v: string; name: string; icon?: string }[]; is?: (r: Rec) => string; chips?: boolean; when?: (drop: Record<string, string>) => boolean }[];
   more?: preact.ComponentChildren;
 }
@@ -291,7 +291,7 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
   const hidden = wide ? +!!st.show : picked;
   const tools = (
     <>
-      {kinds && <Chips label={kinds.label} value={st.drop[kinds.k] ?? ''} opts={[{ v: '', name: 'Усі' }, ...kinds.opts()].map((x) => ({ ...x, n: pool.filter((r) => fits(r, kinds.k, x.v)).length }))} onPick={(v) => put({ drop: { [kinds.k]: v } })} />}
+      {kinds && <PickTabs label={kinds.label} at={st.drop[kinds.k] ?? ''} tabs={[{ v: '', name: 'Усі' }, ...kinds.opts()].map((x) => [x.v, x.name, pool.filter((r) => fits(r, kinds.k, x.v)).length, 'calm'])} onPick={(v) => put({ drop: { [kinds.k]: v } })} />}
       <div class="a-flt">
         <div class="x-q"><input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
           <button type="button" class="a-b a-b2 x-cols-b" aria-label={`${wide ? 'Чернетки, архів, видалені' : 'Фільтри'}${hidden ? `, вибрано: ${hidden}` : ''}`} title={wide ? 'Чернетки, архів, видалені' : undefined} aria-expanded={filters} onClick={() => setFilters(!filters)}><Icon d={ICONS.filter} />{hidden > 0 && !filters && <i class="x-dot" />}</button></div>

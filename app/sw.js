@@ -1,5 +1,5 @@
-const CACHE = 'protocols-app-506e540db5e9';
-const FILES = ["./assets/ibm-plex-sans-cyrillic-ext-wght-normal-Bc1GZrgp.woff2","./assets/ibm-plex-sans-cyrillic-wght-normal-CdRquMN0.woff2","./assets/ibm-plex-sans-extra-wght-normal-Tm2cwQ9G.woff2","./assets/ibm-plex-sans-greek-wght-normal-Dm4IP67-.woff2","./assets/ibm-plex-sans-latin-ext-wght-normal-CRWLVMOw.woff2","./assets/ibm-plex-sans-latin-wght-normal-BBpXhvAb.woff2","./assets/ibm-plex-sans-vietnamese-wght-normal-D83HznOj.woff2","./assets/index-CUzkqTcN.js","./assets/index-KjMrcesd.css","./changes.json","./favicon.svg","./icon-180.png","./icon-192.png","./icon-512.png","./","./manifest.webmanifest"];
+const CACHE = 'protocols-app-c9d9b71122c5';
+const FILES = ["./assets/ibm-plex-sans-cyrillic-ext-wght-normal-Bc1GZrgp.woff2","./assets/ibm-plex-sans-cyrillic-wght-normal-CdRquMN0.woff2","./assets/ibm-plex-sans-extra-wght-normal-Tm2cwQ9G.woff2","./assets/ibm-plex-sans-greek-wght-normal-Dm4IP67-.woff2","./assets/ibm-plex-sans-latin-ext-wght-normal-CRWLVMOw.woff2","./assets/ibm-plex-sans-latin-wght-normal-BBpXhvAb.woff2","./assets/ibm-plex-sans-vietnamese-wght-normal-D83HznOj.woff2","./assets/index-6ejrEADF.css","./assets/index-C79yRZae.js","./changes.json","./favicon.svg","./icon-180.png","./icon-192.png","./icon-512.png","./","./manifest.webmanifest"];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));

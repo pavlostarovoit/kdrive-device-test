@@ -1,4 +1,4 @@
-/** Люди й доступи: один перелік усіх людей, а на сторінці людини — записи, які їй надано. */
+/** Користувачі: один перелік усіх людей, а на сторінці людини — записи, які їй надано. */
 import { useState } from 'preact/hooks';
 import { MIN_PASSWORD_LENGTH } from '../../core/src/index.ts';
 import { all, get, isUnsaved, live, me, remove, syncState, useStore, type Rec } from './store.ts';
@@ -59,7 +59,7 @@ function PeopleList({ wide }: { wide: boolean }) {
   const list = [...live('person').filter((p) => !p.f.guest).sort(byOrder), ...guests()];
   return (
     <>
-      <div class="a-hd"><div class="a-tt"><h1>Люди й доступи</h1><div class="a-cs"><Btn onClick={() => setAdd(true)}>+ Додати людину</Btn></div></div></div>
+      <div class="a-hd"><div class="a-tt"><h1>Користувачі</h1><div class="a-cs"><Btn onClick={() => setAdd(true)}>+ Додати людину</Btn></div></div></div>
       {add && <Modal title="Нова людина" onClose={() => setAdd(false)}><NewPerson onDone={() => setAdd(false)} onCancel={() => setAdd(false)} /></Modal>}
       {wide ? (
         <div class="a-box"><table class="a-t x-ppl"><thead><tr><th scope="col">Людина</th><th scope="col">Що бачить</th><th scope="col">Примітка</th></tr></thead>

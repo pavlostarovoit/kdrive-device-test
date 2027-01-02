@@ -6,7 +6,6 @@ import { hasPin } from './pin.ts';
 import { FileOut, FileState, GuestOut } from './exchange.tsx';
 import { Avatar } from './person.tsx';
 import { Leave, profileRows } from './profile.tsx';
-import { News } from './news.tsx';
 import { Logo } from './start.tsx';
 import { ACT } from './icons.ts';
 import { Chips, Drop, go, Icon, ICONS } from './ui.tsx';
@@ -25,12 +24,12 @@ export const BASE: [title: string, rows: Row[]][] = [
     ['/setup/tpls', 'Шаблони', ICONS.tpls],
     ['/setup/types', 'Типи виробів', ICONS.setup],
     ['/setup/works', 'Типи робіт', ICONS.works],
-    ['/setup/codes', 'Номери', ICONS.codes],
+    ['/setup/codes', 'ID номери записів', ICONS.codes],
     ['/setup/a4', 'Документ А4', ICONS.print],
   ]],
   ['Доступ', [
-    ['/people', 'Люди й доступи', ICONS.people],
-    ['/file/pass', 'Пароль бази', ICONS.lock],
+    ['/people', 'Користувачі', ICONS.people],
+    ['/file/pass', 'Безпека', ICONS.lock],
   ]],
   ['', [['/file/labs', 'Експериментальне', ICONS.labs]]],
 ];
@@ -46,10 +45,10 @@ export const baseAt = (page: string, id: string): string => {
 };
 export const baseName = (at: string): string => ROWS.find(([p]) => p === at)?.[1] ?? '';
 
-/** Стан файлу бази одним рядком: видно з будь-якої сторінки. */
+/** Стан файлу бази одним рядком: видно з будь-якої сторінки. Без тону — нічого робити не треба, у хедері його не пишуть. */
 export function fileNote(box: Inbox): [string, string] {
   if (box.n.sync) return [`Не збережено: ${box.n.sync}`, box.lateSync ? 'bad' : 'warn'];
-  return [guest() || syncState().saved ? 'Усе збережено' : 'Ще не зберігали', ''];
+  return guest() || syncState().saved ? ['Усе збережено', ''] : ['Ще не зберігали', 'none'];
 }
 
 /** База на телефоні: те саме, що в меню хедера на ноутбуці. */
@@ -69,7 +68,7 @@ export const BaseHome = () => (
 function BaseMenu({ box, at }: { box: Inbox; at: string }) {
   const [note, tone] = fileNote(box);
   return (
-    <Drop id="base-menu" kind="x-hb" on={!!at} face={<><Icon d={ICONS.base} /><span>База</span><small data-t={tone}>{note}</small><Icon d={ACT.fold} size={18} /></>}>
+    <Drop id="base-menu" kind="x-hb" hint={note} on={!!at} face={<><Icon d={ICONS.base} /><span>База</span>{tone && <small data-t={tone}>{note}</small>}<Icon d={ACT.fold} size={18} /></>}>
       {(close) => (
         <>
           <div class="x-pan-s">{guest() ? <GuestOut /> : <><FileState /><FileOut primary /></>}</div>
@@ -95,12 +94,12 @@ function Bell({ notes, onReadApp }: { notes: Notes; onReadApp: () => void }) {
 
 /** Меню людини: пункти ті самі й у тому самому порядку, що й секції на сторінці профілю. */
 function Mine({ at, onLock, onExit }: { at: string; onLock: () => void; onExit: () => void }) {
-  const [act, setAct] = useState<'' | 'out' | 'news'>('');
+  const [act, setAct] = useState<'' | 'out'>('');
   const p = me();
   const people = guest() ? [] : live('person').filter((x) => !x.f.guest).sort(byOrder);
   return (
     <>
-      <Drop id="my-menu" kind="x-hb" hint="Профіль" on={at === 'profile'} pan="x-my" face={<><Avatar p={p} /><span>{p?.f.name ?? 'Профіль'}</span><Icon d={ACT.fold} size={18} /></>}>
+      <Drop id="my-menu" kind="x-hi x-me" label={`Профіль${p ? `: ${p.f.name}` : ''}`} hint={p?.f.name ?? 'Профіль'} on={at === 'profile'} pan="x-my" face={<Avatar p={p} />}>
         {(close) => {
           const row = (name: string, icon: string, run: () => void) => <button type="button" key={name} onClick={() => { close(); run(); }}><Icon d={icon} />{name}</button>;
           return (
@@ -108,13 +107,12 @@ function Mine({ at, onLock, onExit }: { at: string; onLock: () => void; onExit: 
               <div class="x-pan-s"><div class="x-who"><Avatar p={p} /><div class="a-rt"><strong>{p?.f.name ?? 'Людину не вибрано'}</strong><span>Працює на цьому пристрої</span></div></div>
                 {people.length > 1 && <Chips label="Хто зараз працює" value={p?.id ?? ''} opts={people.map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id)} />}</div>
               <section aria-label="Профіль">{profileRows().map(([k, name, icon]) => row(name, icon, () => go(`/profile/${k}`)))}</section>
-              <section>{row('Що нового', ICONS.fresh, () => setAct('news'))}{hasPin() && row('Заблокувати', ICONS.lock, onLock)}{row('Вийти', ICONS.out, () => setAct('out'))}</section>
+              <section>{hasPin() && row('Заблокувати', ICONS.lock, onLock)}{row('Вийти', ICONS.out, () => setAct('out'))}</section>
             </>
           );
         }}
       </Drop>
       {act === 'out' && <Leave onExit={onExit} onClose={() => setAct('')} />}
-      {act === 'news' && <News onClose={() => setAct('')} />}
     </>
   );
 }

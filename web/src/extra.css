@@ -230,11 +230,11 @@ body,.a{background:#fff}
 .a .a-tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 .x-idf>.a-lk{justify-self:start}
 /* Хедер на ноутбуці: пошук, база з меню, людина. */
-.x-hdr{position:sticky;top:0;z-index:7;flex:none;box-sizing:border-box;height:var(--hd);padding:0 12px;border-bottom:1px solid #DFDFDF;background:#fff;display:grid;grid-template-columns:1fr minmax(0,560px) 1fr;align-items:center;gap:16px}
-.x-hdr>div{display:flex;align-items:center;gap:4px}.x-hdr>div:last-child{justify-content:flex-end}.x-hdr svg{flex:none}
+.x-hdr{position:sticky;top:0;z-index:7;flex:none;box-sizing:border-box;height:var(--hd);padding:0 12px;border-bottom:1px solid #DFDFDF;background:#fff;display:grid;grid-template-columns:1fr minmax(0,440px) 1fr;align-items:center;gap:24px}
+.x-hdr>div{display:flex;align-items:center;gap:4px}.x-hdr>div:last-child{justify-content:flex-end;gap:12px}.x-hdr .x-me .a-av{width:28px;height:28px;line-height:28px}.x-hdr svg{flex:none}
 .x-hdr :is(.x-hb,.x-hi,.a-home){flex:none;height:32px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#000;font-size:14px;line-height:20px;white-space:nowrap;display:flex;align-items:center;gap:8px}
 .x-hdr .x-hi{width:32px;padding:0;justify-content:center;color:#545454}.x-hdr .a-home strong{font-size:16px;font-weight:600}
-.x-hdr .x-hb>span{font-weight:500}.x-hdr .x-hb>small{font-size:13px;color:#545454}.x-hdr .x-hb>svg{color:#545454}.x-hdr .x-hb>.a-av{width:28px;height:28px;line-height:28px}
+.x-hdr .x-hb>span{font-weight:500}.x-hdr .x-hb>small{font-size:13px;color:#545454}.x-hdr .x-hb>svg{color:#545454}
 .x-hdr :is(.x-hb,.x-hi):hover{background:#F7F7F7;color:#000}.x-hdr .x-hb:is([aria-current],[aria-expanded=true]){background:#EFEFEF}
 .x-hdr>.x-find{min-width:0;height:32px;padding:0 7px 0 11px;border:1px solid #CDCDCD;border-radius:4px;background:#fff;color:#545454;font-size:14px;text-align:left;display:flex;align-items:center;gap:10px}.x-hdr>.x-find:hover{border-color:#666}.x-find>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .x-find kbd{margin-left:auto;padding:0 6px;border-radius:3px;background:#EFEFEF;font-family:inherit;font-size:11px;line-height:18px}
@@ -249,11 +249,13 @@ body,.a{background:#fff}
 /* Сповіщення: панель під дзвіночком, на телефоні сторінка. */
 .x-hdr .x-hi{position:relative}.x-hdr .x-hi>.a-n{z-index:1}.x-hdr .x-hi[aria-expanded=true]:not(.x-fo){background:#EFEFEF;color:#000}
 :is(.x-hi,.x-be)>.a-n{position:absolute;top:-3px;right:-5px;min-width:16px;height:16px;padding:0 4px;font-size:11px;line-height:16px}.a .x-be{position:relative;overflow:visible}
-.a .x-notes{width:440px;padding:0}.x-nh{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px 4px}.a .x-nh h2{padding:0;color:#000;font-size:16px;line-height:24px;font-weight:600}
-.x-nf{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 16px 8px}.x-nb{padding:12px 16px;border-top:1px solid #DFDFDF}.x-nn{margin:0;padding:12px 16px 24px}
-.a .x-notes>section,.x-npg>section{margin:0;padding:0;border:0}:is(.x-notes,.x-npg) h3{margin:0;padding:8px 16px 4px;font-size:13px;line-height:20px;font-weight:500;color:#545454}
-.x-note{display:flex;align-items:center;border-top:1px solid #EFEFEF}.x-note:hover{background:#F7F7F7}.x-note>.a-row{flex:1;min-width:0;padding-right:4px;border:0;background:transparent}.a .x-note strong{font-weight:400;color:#545454}.a .x-note[data-new] strong{font-weight:600;color:#000}
-.x-rd{flex:none;width:36px;height:36px;margin-right:8px;padding:0;border:0;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center}.x-rd:hover{background:#DFDFDF}.x-rd>i{width:8px;height:8px;box-sizing:border-box;border-radius:50%}.x-note[data-new] .x-rd>i{background:#000}.x-note:not([data-new]) .x-rd:is(:hover,:focus-visible)>i{border:2px solid #545454}
+.a .x-notes{width:460px;padding:0}.x-nh{display:flex;align-items:center;gap:12px;padding:12px 12px 0 16px}.a .x-nh h2{flex:1;padding:0;color:#000;font-size:16px;line-height:24px;font-weight:600}
+.x-nb{padding:12px 16px;border-top:1px solid #DFDFDF}.x-nn{margin:0;padding:24px 16px}:is(.x-notes,.x-npg)>.a-tb{margin:0 0 8px;padding:0 16px;gap:20px;border-bottom:1px solid #DFDFDF}
+.a .x-notes>section,.x-npg>section{margin:0;padding:0 0 8px;border:0}:is(.x-notes,.x-npg)>section>h3{margin:0;padding:8px 16px 4px;font-size:13px;line-height:20px;font-weight:500;color:#545454}
+.x-note{display:flex;align-items:center}.x-note:hover{background:#F7F7F7}.x-note>.a-row{flex:1;min-width:0;padding-right:0;border:0;background:transparent;align-items:flex-start}.a .x-note strong{font-weight:400;color:#000}.a .x-note[data-new] strong{font-weight:600}.x-note time{flex:none;font-size:13px;line-height:20px;color:#545454;white-space:nowrap}
+.x-nv{padding:8px 16px 16px}.a .x-nv>section{margin:0 0 16px;padding:0;border:0}.x-nv h3{margin:0 0 4px;font-size:14px;line-height:20px;font-weight:600;display:flex;align-items:center;gap:8px}.x-nv ul{margin:0;padding-left:18px}.x-nv li{margin:0 0 4px;font-size:14px;line-height:20px}
+.a-hd>.a-tb:not(:last-child){margin-bottom:0;box-shadow:0 1px #DFDFDF}
+.x-rd{flex:none;width:36px;height:36px;margin-right:8px;align-self:flex-start;margin-top:4px;padding:0;border:0;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center}.x-rd:hover{background:#DFDFDF}.x-rd>i{width:8px;height:8px;box-sizing:border-box;border-radius:50%}.x-note[data-new] .x-rd>i{background:#000}.x-note:not([data-new]) .x-rd:is(:hover,:focus-visible)>i{border:2px solid #545454}
 .a .x-npg .x-nh h2{font-size:22px;line-height:28px}.x-npg{margin:0 -16px;border-bottom:1px solid #DFDFDF;background:#fff}@container app (min-width:760px){.x-npg{max-width:640px;margin:0;border:1px solid #DFDFDF;border-radius:4px}}
 @media(pointer:coarse){.x-rd{width:44px;height:44px}.x-note:not([data-new]) .x-rd>i{border:2px solid #BDBDBD}}
 .x-log>span:last-child{flex:none;font-size:13px;color:#545454}@container app (max-width:759px){.a-row.x-log{flex-wrap:wrap}.x-log>.a-rt{flex:1 1 calc(100% - 48px)}.x-log>span:last-child{margin:-4px 0 0 32px}}

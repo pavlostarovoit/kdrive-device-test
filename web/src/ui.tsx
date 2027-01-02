@@ -134,8 +134,12 @@ export const Empty = ({ children }: { children: ComponentChildren }) => <div cla
 /** Назва головної дії: на телефоні коротша, щоб кнопки стояли в одному рядку. */
 export const NewProto = ({ go: act, second }: { go: () => void; second?: boolean }) => <Btn second={second} onClick={act}><span>+ <span class="x-nl">Новий </span><span class="x-ns">протокол</span></span></Btn>;
 /** Вкладки сторінки. Кожна має свою адресу, тож «Назад» і збережені посилання відкривають саме її. */
+/** Вкладки, які перемикають уміст на місці, без зміни адреси. */
+export function PickTabs<K extends string>({ label, at, tabs, onPick }: { label: string; at: K; tabs: [k: K, name: string, count?: number, tone?: string][]; onPick: (k: K) => void }) {
+  return <nav class="a-tb" aria-label={label}>{tabs.map(([k, name, n, tone]) => <button type="button" key={k} aria-current={at === k} onClick={() => onPick(k)}><span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}</nav>;
+}
 export const Tabs = ({ label, base, at, tabs }: { label: string; base: string; at: string; tabs: [k: string, name: string, count?: number, tone?: string][] }) => (
-  <nav class="a-tb" aria-label={label}>{tabs.map(([k, name, n, tone]) => <button type="button" key={k} aria-current={at === k} onClick={() => go(`/${base}${k && `/${k}`}`)}><span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}</nav>
+  <PickTabs label={label} at={at} tabs={tabs} onPick={(k) => go(`/${base}${k && `/${k}`}`)} />
 );
 
 export const Kv = ({ rows }: { rows: [string, ComponentChildren][] }) => (

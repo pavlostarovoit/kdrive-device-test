@@ -6,7 +6,7 @@ import { addPhoto, all, CanvasBlocked, codeRule, every, org, save, useStore, typ
 import { plural, typeGroups, types, typeName, works } from './domain.ts';
 import { addPart, CODE_PARTS, countsBy, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { ACT } from './icons.ts';
-import { BLOCKED, Btn, Chips, Icon, ICONS, Link, Menu, Modal, REC_ICON, Sec } from './ui.tsx';
+import { BLOCKED, Btn, Chips, Icon, ICONS, Link, Menu, Modal, PickTabs, REC_ICON, Sec, Text } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
 
 const setOrg = (f: Record<string, any>) => save('org', ORG, f);
@@ -112,15 +112,14 @@ function Group({ value, onPick }: { value: string; onPick: (g: string) => void }
     </div>
   );
 }
-function GroupHead({ name }: { name: string }) {
-  const [t, set] = useState<string | null>(null);
-  const put = (g: string) => { for (const x of types().filter((y) => y.f.group === name)) void save('type', x.id, { group: g }); set(null); };
-  return (
-    <div class="x-grh"><h3>{name}</h3>
-      {t === null ? <Link label={`Перейменувати групу ${name}`} onClick={() => set(name)}>Перейменувати</Link>
-        : <div class="a-cs"><input class="a-find" type="text" aria-label="Назва групи" value={t} onInput={(e) => set(e.currentTarget.value)} /><Btn second off={!t.trim()} onClick={() => put(t.trim())}>Зберегти</Btn><Link onClick={() => set(null)}>Скасувати</Link></div>}
-    </div>
-  );
+function GroupName({ name, onClose }: { name: string; onClose: (g?: string) => void }) {
+  const [t, set] = useState(name);
+  const put = (e: Event) => {
+    e.preventDefault();
+    for (const x of types().filter((y) => y.f.group === name)) void save('type', x.id, { group: t.trim() });
+    onClose(t.trim());
+  };
+  return <Modal title="Перейменувати групу" onClose={() => onClose()}><form class="a-g" onSubmit={put}><Text name="Назва групи" value={t} onInput={set} /><div class="a-cs" data-no><button type="submit" class="a-b" disabled={!t.trim()}>Зберегти</button><Btn second onClick={() => onClose()}>Скасувати</Btn></div></form></Modal>;
 }
 
 /** Скільки записів цього типу: видно, що зачепить зміна або видалення. */
@@ -128,23 +127,35 @@ const uses = (e: 'item' | 'proto', is: (r: Rec) => boolean, words: [string, stri
   const n = all(e).filter(is).length;
   return n ? plural(n, ...words) : 'ще не використано';
 };
-const Types = () => {
+/** Вкладка типів без групи. Порожній рядок зайнято вкладкою «Усі», а назва групи не буває самим пробілом. */
+const LOOSE = ' ';
+const Types = ({ title }: { title: string }) => {
   const groups = typeGroups();
   const [edit, setEdit] = useState('');
+  const [name, setName] = useState(false);
+  const [tab, setTab] = useState('');
   const t = types().find((x) => x.id === edit);
-  const row = (t: Rec) => <Dict key={t.id} r={t} onEdit={() => setEdit(t.id)} first={[uses('item', (x) => x.f.type === t.id, ['виріб', 'вироби', 'виробів']), (t.f.kids ?? []).length && `зазвичай входить: ${t.f.kids.map(typeName).join(', ')}`].filter(Boolean).join(', ')} />;
   const loose = types().filter((t) => !t.f.group);
+  // Останній тип групи могли перенести, тоді її вкладки вже немає.
+  const at = groups.includes(tab) || (tab === LOOSE && groups.length && loose.length) ? tab : '';
+  const own = (g: string) => (g === LOOSE ? loose : types().filter((x) => x.f.group === g));
+  const row = (t: Rec) => <Dict key={t.id} r={t} onEdit={() => setEdit(t.id)} first={[uses('item', (x) => x.f.type === t.id, ['виріб', 'вироби', 'виробів']), (t.f.kids ?? []).length && `зазвичай входить: ${t.f.kids.map(typeName).join(', ')}`].filter(Boolean).join(', ')} />;
+  const all = [...groups, ...(loose.length ? [LOOSE] : [])];
+  const nameOf = (g: string) => (g === LOOSE ? 'Без групи' : g);
   return (
-    <><div class="a-box">
-      {/* один список: після зміни групи відкритий тип лишається відкритим */}
-      {[...groups.flatMap((g) => [<GroupHead key={`g ${g}`} name={g} />, ...types().filter((t) => t.f.group === g).map(row)]),
-        groups.length > 0 && loose.length > 0 && <div key="g" class="x-grh"><h3>Без групи</h3></div>, ...loose.map(row)]}
-      <Add label="Назва нового типу" onAdd={(n) => void addType(n)} /></div><p>Натисніть тип, щоб змінити назву, позначку чи групу.</p>
+    <><Top title={title}>{groups.length > 0 && <PickTabs label="Групи типів" at={at} tabs={[['', 'Усі', types().length, 'calm'], ...all.map((g): [string, string, number, string] => [g, nameOf(g), own(g).length, 'calm'])]} onPick={setTab} />}</Top>
+    <div class="a-td a-one">
+      {at && at !== LOOSE && <div class="a-cs"><Btn second onClick={() => setName(true)}>Перейменувати групу</Btn></div>}
+      <div class="a-box">
+      {at ? own(at).map(row) : all.flatMap((g) => [groups.length > 0 && <div key={`g ${g}`} class="x-grh"><h3>{nameOf(g)}</h3></div>, ...own(g).map(row)])}
+      <Add label={at && at !== LOOSE ? `Новий тип у групі «${at}»` : 'Назва нового типу'} onAdd={(n) => void addType(n, undefined, at.trim())} /></div><p>Натисніть тип, щоб змінити назву, позначку чи групу.</p>
+      {name && <GroupName name={at} onClose={(g) => { setName(false); if (g) setTab(g); }} />}
       {t && <Edit r={t} onClose={() => setEdit('')}>
           <Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('type', t.id, { mark })} />
           <Group value={t.f.group ?? ''} onPick={(group) => void save('type', t.id, { group })} />
           <div class="n-f"><span>Що зазвичай входить у такий виріб</span><div class="a-cs">{types().filter((x) => x.id !== t.id).map((x) => { const on = (t.f.kids ?? []).includes(x.id); return <button type="button" class="a-ch" key={x.id} aria-pressed={on} onClick={() => void save('type', t.id, { kids: on ? t.f.kids.filter((y: string) => y !== x.id) : [...(t.f.kids ?? []), x.id] })}>{x.f.name}</button>; })}</div></div>
-      </Edit>}</>
+      </Edit>}
+    </div></>
   );
 };
 
@@ -158,14 +169,16 @@ const Works = () => {
   );
 };
 
+const Top = ({ title, children }: { title: string; children?: preact.ComponentChildren }) => <div class="a-hd"><div class="a-tt"><div><h1>{title}</h1><p>Спільне для всіх, хто працює з базою.</p></div></div>{children}</div>;
 /** З чого складаються записи й протоколи. Спільне для всіх, бо зберігається в самій базі. */
 export function Setup({ at, title, wide }: { at: string; title: string; wide: boolean }) {
   useStore();
   if (at === '/setup/tpls') return <List page="tpls" wide={wide} />;
+  if (at === '/setup/types') return <Types title={title} />;
   return (
     <>
-      <div class="a-hd"><div class="a-tt"><div><h1>{title}</h1><p>Спільне для всіх, хто працює з базою.</p></div></div></div>
-      <div class="a-td a-one">{at === '/setup/types' ? <Types /> : at === '/setup/works' ? <Works /> : at === '/setup/codes' ? <Codes /> : <Head />}</div>
+      <Top title={title} />
+      <div class="a-td a-one">{at === '/setup/works' ? <Works /> : at === '/setup/codes' ? <Codes /> : <Head />}</div>
     </>
   );
 }
