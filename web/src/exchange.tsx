@@ -8,7 +8,9 @@ import { explain } from './explain.ts';
 import { NewKey } from './keyfile.tsx';
 import { Labs } from './labs.tsx';
 import { Safety } from './pass.tsx';
-import { Btn, Empty, go, hasPage, Icon, ICONS, Link, pathOf, RecRow, Sec, Tabs } from './ui.tsx';
+import { Btn, Empty, go, hasPage, Icon, ICONS, Link, pathOf, RecRow, Sec } from './ui.tsx';
+import { Journal } from './notices.tsx';
+import type { Inbox } from './tasks.tsx';
 import { takeFiles, useIncoming } from './incoming.ts';
 import { useUnlocked } from './lock.ts';
 import { guests, isShared, makeBackFile, makeParts, myPart, takeBackFile, takeGuestFile, unsent, wasSent } from './guest.ts';
@@ -237,18 +239,11 @@ function GuestExchange() {
 }
 const last: { sent: Record<string, string> } = { sent: {} };
 
-/** База: зберегти й додати файл; окремими вкладками те, що відкривають рідко. */
-export function BasePage({ tab }: { tab: string }) {
+/** Сторінки бази за адресою `/file…`. `title` — назва пункту в меню, тому вони завжди однакові. */
+export function BasePage({ at, title, box }: { at: string; title: string; box: Inbox }) {
   useStore();
-  if (guest()) return <><div class="a-hd"><div class="a-tt"><h1>База</h1></div></div><GuestExchange /></>;
-  const at = ['devices', 'pass', 'labs'].includes(tab) ? tab : '';
-  return (
-    <>
-      <div class="a-hd"><div class="a-tt"><h1>База</h1></div>
-        <Tabs label="База" base="file" at={at} tabs={[['', 'Файл', syncState().unsaved, 'warn'], ['devices', 'Пристрої'], ['pass', 'Пароль'], ['labs', 'Експериментальне']]} /></div>
-      {at === 'devices' ? <Devices /> : at === 'pass' ? <Safety /> : at === 'labs' ? <Labs /> : <FullExchange />}
-    </>
-  );
+  const body = guest() ? <GuestExchange /> : at === '/file/devices' ? <Devices /> : at === '/file/log' ? <Journal box={box} /> : at === '/file/pass' ? <Safety /> : at === '/file/labs' ? <Labs /> : <FullExchange />;
+  return <><div class="a-hd"><div class="a-tt"><h1>{title}</h1></div></div>{body}</>;
 }
 
 const OTHER: Partial<Record<Rec['e'], string>> = { org: 'Налаштування бази', type: 'Тип виробу', work: 'Тип робіт', person: 'Людина й доступи' };
@@ -298,14 +293,14 @@ function Devices() {
   const names = getLocal<Record<string, string>>('devices', {});
   return (
     <div class="a-td a-one">
-      <Sec title="Пристрої з цією базою"><div class="a-box">
+      <div class="a-box">
         <div class="a-row"><Icon d={ICONS.devices} /><span class="a-rt"><strong>Цей пристрій</strong><span>{saved ? `Останній файл: ${when(saved.at)}` : 'Базу ще не зберігали у файл'}</span></span></div>
         {list.map((p, i) => (
           <div class="a-row" key={p.device}><Icon d={ICONS.devices} /><span class="a-rt"><strong>{names[p.device] ?? `Інший пристрій ${i + 1}`}</strong><span>{p.at ? `Останній файл від нього: ${when(p.at)}` : 'Файлів від нього ще не було, є лише його зміни'}</span><span>{p.ackAt ? `Підтвердив ваші зміни: ${when(p.ackAt)}` : 'Ваших змін ще не підтвердив'}</span></span>
             <Rename value={names[p.device] ?? ''} onSave={(n) => void setLocal('devices', { ...names, [p.device]: n })} /></div>
         ))}
         {!list.length && <Empty>Інших пристроїв ще немає. На іншому пристрої відкрийте застосунок і виберіть «Відкрити базу з файлу».</Empty>}
-      </div></Sec>
+      </div>
     </div>
   );
 }

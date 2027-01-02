@@ -6,7 +6,7 @@ import { addPhoto, all, CanvasBlocked, codeRule, every, org, save, useStore, typ
 import { plural, typeGroups, types, typeName, works } from './domain.ts';
 import { addPart, CODE_PARTS, countsBy, nextNumber, ORG, type Coded, type CodeRule } from './model.ts';
 import { ACT } from './icons.ts';
-import { BLOCKED, Btn, Chips, Icon, ICONS, Link, Menu, REC_ICON, Sec, Tabs } from './ui.tsx';
+import { BLOCKED, Btn, Chips, Icon, ICONS, Link, Menu, Modal, REC_ICON, Sec } from './ui.tsx';
 import { addType, addWork, List, useActions } from './records.tsx';
 
 const setOrg = (f: Record<string, any>) => save('org', ORG, f);
@@ -18,17 +18,21 @@ function Lazy({ name, value, onSave, note, mode }: { name: string; value: string
 }
 
 /** Довідник: типи виробів і типи робіт. */
-function Dict({ r, children, first }: { r: Rec; children?: preact.ComponentChildren; first?: string }) {
+function Dict({ r, onEdit, first }: { r: Rec; onEdit: () => void; first?: string }) {
   const a = useActions(r);
-  const [on, set] = useState(false);
   return (
     <div class="x-line">
-      <div class="a-rw"><button type="button" class="a-row" aria-expanded={on} onClick={() => set(!on)}><i class="x-mk" title="Позначка для номера">{r.f.mark || '?'}</i><span class="a-rt"><strong>{r.f.name}</strong>{first && <span>{first}</span>}</span></button>
-        <Menu plain label={`Дії: ${r.f.name}`} items={[{ name: on ? 'Закрити' : 'Редагувати', go: () => set(!on) }, ...a.menu.filter((m) => !['Редагувати', 'Архівувати'].includes(m.name))]} /></div>
+      <div class="a-rw"><button type="button" class="a-row" onClick={onEdit}><i class="x-mk" title="Позначка для номера">{r.f.mark || '?'}</i><span class="a-rt"><strong>{r.f.name}</strong>{first && <span>{first}</span>}</span></button>
+        <Menu plain label={`Дії: ${r.f.name}`} items={[{ name: 'Редагувати', go: onEdit }, ...a.menu.filter((m) => !['Редагувати', 'Архівувати'].includes(m.name))]} /></div>
       {a.notice}
-      {on && <div class="a-pad"><Lazy name="Назва" value={r.f.name} onSave={(name) => name && void save(r.e, r.id, { name })} />{children}<Link onClick={() => set(false)}>Готово</Link></div>}
     </div>
   );
+}
+/** Поля типу у вікні. Вікно стоїть поза списком: зміна групи пересуває рядок, а вікно лишається відкритим. */
+function Edit({ r, onClose, children }: { r: Rec; onClose: () => void; children?: preact.ComponentChildren }) {
+  // Поле зберігається, коли з нього виходять, тому Escape спершу виходить з поля.
+  const shut = () => { (document.activeElement as HTMLElement | null)?.blur(); onClose(); };
+  return <Modal title={r.f.name} onClose={shut}><Lazy name="Назва" value={r.f.name} onSave={(name) => name && void save(r.e, r.id, { name })} />{children}<div class="a-cs" data-no><Btn onClick={shut}>Готово</Btn></div></Modal>;
 }
 function Add({ label, onAdd }: { label: string; onAdd: (n: string) => void }) {
   const [t, set] = useState('');
@@ -71,7 +75,7 @@ function Code({ k, name, open, onOpen }: { k: Coded; name: string; open: boolean
         <div class="n-f"><span>Цифр у лічильнику</span><Chips label="Цифр у лічильнику" value={String(r.digits)} opts={['2', '3', '4', '5'].map((v) => ({ v, name: v }))} onPick={(v) => put((x) => { x.digits = +v; })} /></div>
         <div class="n-f"><span>Лічба</span><Chips label="Лічба" value={r.through ? '1' : '0'} opts={[{ v: '0', name: countsBy(r) }, { v: '1', name: 'Наскрізна' }]} onPick={(v) => put((x) => { x.through = v === '1'; })} /></div>
         <div class="a-cs"><Btn off={same || !hasCount} onClick={() => void setOrg({ [`code.${k}`]: r }).then(() => set(null))}>Зберегти правило</Btn><Btn second off={same} onClick={() => set(null)}>Скасувати зміни</Btn></div>
-        {hasMark && marks.length > 0 && <p>Позначки задають на вкладці «Типи».</p>}
+        {hasMark && marks.length > 0 && <p>Позначки задають у розділі «{k === 'item' ? 'Типи виробів' : 'Типи робіт'}».</p>}
       </div></div>}
     </div>
   );
@@ -91,7 +95,7 @@ function Head() {
     }
   };
   return (
-      <Sec title="Документ А4"><div class="a-box a-pad"><Lazy name="Назва компанії" value={o.company ?? ''} onSave={(company) => void setOrg({ company })} note="Лише в документі A4. Зберігається в зашифрованій базі, не в коді застосунку." />
+      <Sec title="Назва й логотип"><div class="a-box a-pad"><Lazy name="Назва компанії" value={o.company ?? ''} onSave={(company) => void setOrg({ company })} note="Лише в документі A4. Зберігається в зашифрованій базі, не в коді застосунку." />
         <div class="a-cs">{o.logo && <img class="a-th" src={o.logo.t} alt="Логотип" />}<label class="a-b a-b2 a-file"><input type="file" accept="image/*" onChange={(e) => void logo(e.currentTarget.files?.[0])} />{o.logo ? 'Замінити логотип' : 'Додати логотип'}</label>{o.logo && <Link onClick={() => void setOrg({ logo: null })}>Прибрати</Link>}</div>{msg && <p class="n-e">{msg}</p>}</div></Sec>
   );
 }
@@ -126,37 +130,42 @@ const uses = (e: 'item' | 'proto', is: (r: Rec) => boolean, words: [string, stri
 };
 const Types = () => {
   const groups = typeGroups();
-  const row = (t: Rec) => (
-        <Dict key={t.id} r={t} first={[uses('item', (x) => x.f.type === t.id, ['виріб', 'вироби', 'виробів']), (t.f.kids ?? []).length && `зазвичай входить: ${t.f.kids.map(typeName).join(', ')}`].filter(Boolean).join(', ')}>
-          <Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('type', t.id, { mark })} />
-          <Group value={t.f.group ?? ''} onPick={(group) => void save('type', t.id, { group })} />
-          <div class="n-f"><span>Що зазвичай входить у такий виріб</span><div class="a-cs">{types().filter((x) => x.id !== t.id).map((x) => { const on = (t.f.kids ?? []).includes(x.id); return <button type="button" class="a-ch" key={x.id} aria-pressed={on} onClick={() => void save('type', t.id, { kids: on ? t.f.kids.filter((y: string) => y !== x.id) : [...(t.f.kids ?? []), x.id] })}>{x.f.name}</button>; })}</div></div>
-        </Dict>
-  );
+  const [edit, setEdit] = useState('');
+  const t = types().find((x) => x.id === edit);
+  const row = (t: Rec) => <Dict key={t.id} r={t} onEdit={() => setEdit(t.id)} first={[uses('item', (x) => x.f.type === t.id, ['виріб', 'вироби', 'виробів']), (t.f.kids ?? []).length && `зазвичай входить: ${t.f.kids.map(typeName).join(', ')}`].filter(Boolean).join(', ')} />;
   const loose = types().filter((t) => !t.f.group);
   return (
-    <Sec title="Типи виробів"><div class="a-box">
+    <><div class="a-box">
       {/* один список: після зміни групи відкритий тип лишається відкритим */}
       {[...groups.flatMap((g) => [<GroupHead key={`g ${g}`} name={g} />, ...types().filter((t) => t.f.group === g).map(row)]),
         groups.length > 0 && loose.length > 0 && <div key="g" class="x-grh"><h3>Без групи</h3></div>, ...loose.map(row)]}
-      <Add label="Назва нового типу" onAdd={(n) => void addType(n)} /></div><p>Натисніть тип, щоб змінити назву, позначку чи групу.</p></Sec>
+      <Add label="Назва нового типу" onAdd={(n) => void addType(n)} /></div><p>Натисніть тип, щоб змінити назву, позначку чи групу.</p>
+      {t && <Edit r={t} onClose={() => setEdit('')}>
+          <Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('type', t.id, { mark })} />
+          <Group value={t.f.group ?? ''} onPick={(group) => void save('type', t.id, { group })} />
+          <div class="n-f"><span>Що зазвичай входить у такий виріб</span><div class="a-cs">{types().filter((x) => x.id !== t.id).map((x) => { const on = (t.f.kids ?? []).includes(x.id); return <button type="button" class="a-ch" key={x.id} aria-pressed={on} onClick={() => void save('type', t.id, { kids: on ? t.f.kids.filter((y: string) => y !== x.id) : [...(t.f.kids ?? []), x.id] })}>{x.f.name}</button>; })}</div></div>
+      </Edit>}</>
   );
 };
 
-const Works = () => (
-      <Sec title="Типи робіт"><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} first={uses('proto', (x) => x.f.kind === t.id, ['протокол', 'протоколи', 'протоколів'])}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Dict>)}
-        <Add label="Назва нового типу робіт" onAdd={(n) => void addWork(n)} /></div></Sec>
-);
-
-const TABS: [string, string][] = [['tpls', 'Шаблони'], ['types', 'Типи'], ['codes', 'Номери'], ['a4', 'Документ А4']];
-/** З чого складаються записи й протоколи. Спільне для всіх, бо зберігається в самій базі. */
-export function Setup({ tab, wide }: { tab: string; wide: boolean }) {
-  useStore();
-  const at = TABS.find(([k]) => k === tab)?.[0] ?? 'tpls';
-  const top = (act?: preact.ComponentChildren) => (
-    <div class="a-hd"><div class="a-tt"><div><h1>Шаблони й типи</h1><p>Спільні для всіх, хто працює з базою.</p></div>{act}</div>
-      <Tabs label="Шаблони й типи" base="setup" at={at} tabs={TABS} /></div>
+const Works = () => {
+  const [edit, setEdit] = useState('');
+  const t = works().find((x) => x.id === edit);
+  return (
+    <><div class="a-box">{works().map((t) => <Dict key={t.id} r={t} onEdit={() => setEdit(t.id)} first={uses('proto', (x) => x.f.kind === t.id, ['протокол', 'протоколи', 'протоколів'])} />)}
+        <Add label="Назва нового типу робіт" onAdd={(n) => void addWork(n)} /></div><p>Натисніть тип робіт, щоб змінити назву чи позначку.</p>
+      {t && <Edit r={t} onClose={() => setEdit('')}><Lazy name="Позначка для номера" value={t.f.mark ?? ''} onSave={(mark) => void save('work', t.id, { mark })} /></Edit>}</>
   );
-  if (at === 'tpls') return <List page="tpls" wide={wide} head={top} />;
-  return <>{top()}{at === 'types' ? <div class="a-two"><div class="a-g"><Types /></div><div class="a-g"><Works /></div></div> : <div class="a-td a-one">{at === 'codes' ? <Codes /> : <Head />}</div>}</>;
+};
+
+/** З чого складаються записи й протоколи. Спільне для всіх, бо зберігається в самій базі. */
+export function Setup({ at, title, wide }: { at: string; title: string; wide: boolean }) {
+  useStore();
+  if (at === '/setup/tpls') return <List page="tpls" wide={wide} />;
+  return (
+    <>
+      <div class="a-hd"><div class="a-tt"><div><h1>{title}</h1><p>Спільне для всіх, хто працює з базою.</p></div></div></div>
+      <div class="a-td a-one">{at === '/setup/types' ? <Types /> : at === '/setup/works' ? <Works /> : at === '/setup/codes' ? <Codes /> : <Head />}</div>
+    </>
+  );
 }

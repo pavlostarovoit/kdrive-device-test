@@ -14,7 +14,7 @@ import {
 import { isKind, cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, REC_ICON, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
 import { newProto, reopen, SIGN, signNext, startAt, startRevision } from './proto.tsx';
 
@@ -118,7 +118,8 @@ interface ListDef {
   /** Стовпці, доки людина не вибрала інших. */
   std: string[];
   /** `is` — значення для порівняння, якщо це не саме поле `k`. */
-  drops?: { k: string; label: string; opts: () => { v: string; name: string }[]; is?: (r: Rec) => string }[];
+  /** `chips` — вибір завжди на видноті; `when` — чи доречний цей вибір за теперішнього стану решти. */
+  drops?: { k: string; label: string; opts: () => { v: string; name: string; icon?: string }[]; is?: (r: Rec) => string; chips?: boolean; when?: (drop: Record<string, string>) => boolean }[];
   more?: preact.ComponentChildren;
 }
 const named = (rs: Rec[]) => rs.map((r) => ({ v: r.id, name: r.f.name as string }));
@@ -168,7 +169,7 @@ export const LISTS: Record<string, ListDef> = {
   tpls: {
     e: 'tpl', title: 'Шаблони', add: '+ Новий шаблон', first: 'Назва', std: ['for', 'kind', 'rev', 'state'],
     cols: () => [col('for', 'Для чого', (r) => (r.f.for ? card(r).l1 : `Протокол: ${r.f.type ? typeName(r.f.type).toLowerCase() : 'усі типи виробів'}`)), col('kind', 'Тип робіт', (r) => (r.f.for ? '' : workName(r.f.kind))), col('rev', 'Редакція', (r) => String(r.f.rev ?? 1)), MADE, STATE],
-    drops: [{ k: 'for', label: 'Усі шаблони', opts: () => [['proto', 'Протоколи'], ...KINDS.map((e) => [e, THING[e].many])].map(([v, name]) => ({ v, name })), is: (r) => r.f.for || 'proto' }, { k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }],
+    drops: [{ k: 'for', label: 'Для чого шаблон', chips: true, opts: () => [{ v: 'proto', name: 'Протоколи', icon: ICONS.protos }, ...KINDS.map((e) => ({ v: e, name: THING[e].many, icon: REC_ICON[e] }))], is: (r) => r.f.for || 'proto' }, { k: 'kind', label: 'Усі типи робіт', opts: () => named(works()), when: (d) => !d.for || d.for === 'proto' }],
   },
   cmp: { e: 'cmp', title: 'Порівняння', add: '+ Нове порівняння', first: 'Назва', std: ['type', 'items', 'state'], cols: () => [col('type', 'Тип виробу', (r) => typeName(r.f.type)), col('items', 'Вироби', (r) => (r.f.items ?? []).map((i: string) => get('item', i)?.f.num ?? '?').join(', ')), MADE, STATE] },
 };
@@ -240,18 +241,17 @@ function useParts(total: number) {
   return { max, end: total > max && <div ref={end} aria-hidden="true" /> };
 }
 
-/** `head` — шапка сторінки, на якій список стоїть однією з вкладок: вона отримує дії списку. */
-export function List({ page, wide, head }: { page: string; wide: boolean; head?: (actions: preact.ComponentChildren) => preact.ComponentChildren }) {
+export function List({ page, wide }: { page: string; wide: boolean }) {
   useStore();
   const def = LISTS[page];
   const base = def;
-  const [pick, setPick] = useState(false);
   const [st, set] = useState(kept[page] ?? { q: '', show: '', drop: {} });
   const picked = Object.values(st.drop).filter(Boolean).length + +!!st.show;
-  const [filters, setFilters] = useState(picked > 0);
+  const [filters, setFilters] = useState(wide ? !!st.show : picked > 0);
   const put = (x: Partial<typeof st>) => set((kept[page] = { ...st, ...x }));
   const pool = every(base.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
-  const rows = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v)).map((r) => ({ r, c: card(r) }))
+  const fits = (r: Rec, k: string, v: string) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v;
+  const rows = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => fits(r, k, v))).map((r) => ({ r, c: card(r) }))
     .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => (b.r.f.at ?? 0) - (a.r.f.at ?? 0) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
   // Знайдене пошуком або фільтром видно завжди, навіть якщо верхній запис згорнуто.
   const narrow = !!st.q.trim() || !!st.show || Object.values(st.drop).some(Boolean);
@@ -275,27 +275,34 @@ export function List({ page, wide, head }: { page: string; wide: boolean; head?:
   const sorted = o.order.map((k) => can.find((x) => x.k === k)!);
   const cols = sorted.filter((x) => chosen.includes(x.k));
   const w = useWidths(page, ['_', ...cols.map((x) => x.k)], 48);
-  const actions = <div class="a-cs">{wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Стовпці" title="Стовпці таблиці" aria-expanded={pick} onClick={() => setPick(!pick)}><Icon d={ICONS.gear} /></button>}{wide && page === 'protos' && !guest() && <Btn second onClick={() => go('/setup/tpls')}>Шаблони</Btn>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div>;
-  const tools = (
+  const kinds = def.drops?.find((d) => d.chips);
+  const columns = (
+    <Drop id="cols" kind="a-b a-b2 x-cols-b" label="Стовпці" hint="Стовпці таблиці" pan="x-cols" face={<Icon d={ICONS.gear} />}>{() => (
       <>
-        <div class="a-flt">
-          <div class="x-q"><input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
-            {!wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label={picked ? `Фільтри, вибрано: ${picked}` : 'Фільтри'} aria-expanded={filters} onClick={() => setFilters(!filters)}><Icon d={ICONS.filter} />{picked > 0 && !filters && <i class="x-dot" />}</button>}</div>
-          {(wide || filters) && <>{def.drops?.filter((d) => d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
-          <Chips label="Стан" opts={SHOW} value={st.show} onPick={(show) => put({ show })} /></>}
-        </div>
-        {wide && pick && (
-          <div class="x-cols" role="group" aria-label="Стовпці таблиці">
-            <p>{def.first} є завжди. Вибір діє лише на цьому пристрої. Щоб перемістити стовпець, потягніть його заголовок у таблиці або натисніть стрілку тут. Ширину змінюють, потягнувши межу стовпця.</p>
-            <div>{sorted.map((x) => <div class="x-colr" key={x.k}><label class="b-ck"><input type="checkbox" checked={chosen.includes(x.k)} onChange={() => void setLocal(`cols.${page}`, chosen.includes(x.k) ? chosen.filter((k) => k !== x.k) : [...chosen, x.k])} /><span>{x.name}</span></label>{chosen.includes(x.k) && ([[-1, 'раніше', ACT.left], [1, 'далі', ACT.right]] as const).map(([by, where, d]) => <button type="button" class="b-i" key={by} aria-label={`${x.name}: ${where}`} title={`Перемістити ${where}`} disabled={cols.at(by < 0 ? 0 : -1) === x} onClick={() => void o.step(x.k, by)}><Icon d={d} size={18} /></button>)}</div>)}</div>
-            <div class="a-cs"><Btn second onClick={() => setPick(false)}>Готово</Btn>{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}{o.own && <Link onClick={() => void o.reset()}>Повернути типовий порядок</Link>}{w.on && <Link onClick={w.reset}>Повернути типову ширину</Link>}</div>
-          </div>
-        )}
+        <h2>Стовпці таблиці</h2>
+        <div>{sorted.map((x) => <div class="x-colr" key={x.k}><label class="b-ck"><input type="checkbox" checked={chosen.includes(x.k)} onChange={() => void setLocal(`cols.${page}`, chosen.includes(x.k) ? chosen.filter((k) => k !== x.k) : [...chosen, x.k])} /><span>{x.name}</span></label>{chosen.includes(x.k) && ([[-1, 'раніше', ACT.left], [1, 'далі', ACT.right]] as const).map(([by, where, d]) => <button type="button" class="b-i" key={by} aria-label={`${x.name}: ${where}`} title={`Перемістити ${where}`} disabled={cols.at(by < 0 ? 0 : -1) === x} onClick={() => void o.step(x.k, by)}><Icon d={d} size={18} /></button>)}</div>)}</div>
+        {(own || o.own || w.on) && <div class="a-cs">{own && <Link onClick={() => void setLocal(`cols.${page}`, null)}>Повернути типові</Link>}{o.own && <Link onClick={() => void o.reset()}>Повернути типовий порядок</Link>}{w.on && <Link onClick={w.reset}>Повернути типову ширину</Link>}</div>}
+        <p>{def.first} є завжди. Порядок і ширину можна змінити й у самій таблиці: потягніть заголовок стовпця або його межу. Вибір діє лише на цьому пристрої.</p>
       </>
+    )}</Drop>
+  );
+  const actions = <div class="a-cs">{wide && columns}{wide && page === 'protos' && !guest() && <Btn second onClick={() => go('/setup/tpls')}>Шаблони</Btn>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div>;
+  // Чернетки, архів і видалене потрібні рідко, тому вони стоять за кнопкою. На телефоні за нею і решта фільтрів.
+  const hidden = wide ? +!!st.show : picked;
+  const tools = (
+    <>
+      {kinds && <Chips label={kinds.label} value={st.drop[kinds.k] ?? ''} opts={[{ v: '', name: 'Усі' }, ...kinds.opts()].map((x) => ({ ...x, n: pool.filter((r) => fits(r, kinds.k, x.v)).length }))} onPick={(v) => put({ drop: { [kinds.k]: v } })} />}
+      <div class="a-flt">
+        <div class="x-q"><input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
+          <button type="button" class="a-b a-b2 x-cols-b" aria-label={`${wide ? 'Чернетки, архів, видалені' : 'Фільтри'}${hidden ? `, вибрано: ${hidden}` : ''}`} title={wide ? 'Чернетки, архів, видалені' : undefined} aria-expanded={filters} onClick={() => setFilters(!filters)}><Icon d={ICONS.filter} />{hidden > 0 && !filters && <i class="x-dot" />}</button></div>
+        {(wide || filters) && def.drops?.filter((d) => !d.chips && (d.when?.(st.drop) ?? true) && d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}
+        {filters && <Chips label="Стан" opts={SHOW} value={st.show} onPick={(show) => put({ show })} />}
+      </div>
+    </>
   );
   return (
     <>
-      {head ? <>{head(actions)}<div class="x-inner">{tools}</div></> : <div class="a-hd"><div class="a-tt"><h1>{def.title}</h1>{actions}</div>{tools}</div>}
+      <div class="a-hd"><div class="a-tt"><h1>{def.title}</h1>{actions}</div>{tools}</div>
       {rows.length > 0 && (wide
         ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col">{def.first}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k} {...o.head(x.k)}>{o.handle(x.k, x.name, x.name)}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide depth={x.depth} fold={fold(x)} />)}</tbody></table></div>
         : <div class="a-box">{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide={false} depth={x.depth} fold={fold(x)} />)}</div>)}

@@ -19,10 +19,11 @@ import { CmpForm, CmpPage } from './cmp.tsx';
 import { Tasks, useInbox, type Inbox } from './tasks.tsx';
 import { Conflict } from './conflict.tsx';
 import { BasePage } from './exchange.tsx';
+import { NoteList, notesOf, unread } from './notices.tsx';
 import { People } from './people.tsx';
 import { Profile } from './profile.tsx';
 import { Seek } from './seek.tsx';
-import { fileNote, Header } from './header.tsx';
+import { BASE, baseAt, BaseHome, baseName, fileNote, Header } from './header.tsx';
 import { Off } from './labs.tsx';
 import { markSeen, News, unseen } from './news.tsx';
 import { Setup } from './setup.tsx';
@@ -33,8 +34,8 @@ import { Unlocked } from './lock.ts';
 
 /** Адреси попередньої будови: збережені закладки й давніші посилання відкриваються на новому місці. */
 const MOVED: Record<string, string> = {
-  '/today/sync': '/file', '/today/todo': '/today', '/tpls': '/setup/tpls', '/settings': '/setup', '/settings/tpls': '/setup/tpls', '/settings/types': '/setup/types', '/settings/works': '/setup/types', '/settings/codes': '/setup/codes',
-  '/settings/people': '/people', '/settings/access': '/people', '/settings/safety': '/file/pass', '/settings/alerts': '/today', '/settings/time': '/profile',
+  '/today/sync': '/file', '/today/todo': '/today', '/today/news': '/file/log', '/tpls': '/setup/tpls', '/setup': '/setup/tpls', '/settings': '/setup/tpls', '/settings/tpls': '/setup/tpls', '/settings/types': '/setup/types', '/settings/works': '/setup/works', '/settings/codes': '/setup/codes',
+  '/settings/people': '/people', '/settings/access': '/people', '/settings/safety': '/file/pass', '/settings/alerts': '/profile/notes', '/settings/time': '/profile/time',
 };
 const parse = () => {
   const [asked, q] = location.hash.replace(/^#/, '').split('?');
@@ -54,25 +55,30 @@ const useMedia = (q: string) => {
 };
 
 const NAV: Record<string, [string, string]> = {
-  today: ['Завдання', ICONS.tasks], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp], file: ['База', ICONS.base], setup: ['Шаблони й типи', ICONS.setup], people: ['Люди й доступи', ICONS.people],
+  today: ['Завдання', ICONS.tasks], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],
 };
 /** Робота: що зробити, протоколи й порівняння за ними. У меню ця група темніша за склад. */
 const WORK = ['today', 'protos', 'cmp'];
 /** Те, з чого й на чому роблять: рівні між собою розділи, жоден не головний. */
 const STOCK = ['items', 'lots', 'tools', 'draws'];
 /** Розділи, які на телефоні відкриваються зі сторінки «Ще». */
-const UNDER = ['draws', 'lots', 'tools', 'cmp', 'file', 'setup', 'people', 'profile'];
+const UNDER = ['draws', 'lots', 'tools', 'cmp', 'base', 'file', 'setup', 'people', 'profile'];
+/** Сторінка, з якої зайшли до бази: на неї повертає стрілка в бічному меню. */
+let before = '/today';
 
 /** Сторінка на рівень вище за будовою застосунку, а не за історією переглядів; null — розділ верхнього рівня. */
 function parentPage(page: string, id: string, act: string, wide: boolean): [path: string, name: string] | null {
   if (page === 'conflict') return ['/today', NAV.today[0]];
-  if (page === 'people' && id) return ['/people', NAV.people[0]];
+  if (page === 'people' && id) return ['/people', baseName('/people')];
   if (id && page in LISTS) {
     const r = find(id);
     // Чернетку зі списку відкривають одразу у формі, тож сторінки між ними немає.
     return act && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [page === 'tpls' ? '/setup/tpls' : `/${page}`, LISTS[page].title];
   }
-  return !wide && UNDER.includes(page) ? ['/more', 'Ще'] : null;
+  if (wide) return null;
+  if (page === 'notices') return ['/today', NAV.today[0]];
+  if (!guest() && baseAt(page, id)) return ['/base', 'База'];
+  return UNDER.includes(page) ? ['/more', 'Ще'] : null;
 }
 
 /** Помилка на одній сторінці не закриває решту застосунку: меню працює, інша сторінка відкривається. */
@@ -98,7 +104,10 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const box = useInbox();
   const [update, setUpdate] = useState<ServiceWorker | null>(waiting);
   const [news, setNews] = useState(false);
-  const [was, setWas] = useState(unseen);
+  // Повідомлення про оновлення лишається в сповіщеннях до кінця сеансу, навіть прочитане.
+  const [was] = useState(unseen);
+  const [toldNew, setToldNew] = useState(!was);
+  const readApp = () => { setToldNew(true); void markSeen(); };
   const [seek, setSeek] = useState(false);
   const install = () => {
     reload = true;
@@ -129,24 +138,31 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     void (box.n.todo ? n.setAppBadge?.(box.n.todo) : n.clearAppBadge?.())?.catch(() => {});
   }, [box.n.todo]);
 
-  const { page, id, query } = r;
+  const { id, query } = r;
+  // На ноутбуці перелік бази стоїть у бічному меню, тож окрема сторінка для нього не потрібна.
+  const page = r.page === 'base' && (wide || guest()) ? 'file' : r.page;
+  const at = baseAt(page, id);
+  if (!at && page !== 'base') before = r.key.replace(/^#/, '') || '/today';
   // Без права редагувати замість форми відкривається сам запис.
   const act = canEdit(id) ? r.act : '';
   const shown = (k: string) => (k === 'cmp' ? cmpOn() : !guest() || k === 'today' || every(LISTS[k].e).length > 0);
-  const section = page === 'tpls' ? 'setup' : page === 'conflict' ? 'today' : page;
+  const section = page === 'tpls' ? 'setup' : ['conflict', 'notices'].includes(page) ? 'today' : page;
+  const notes = notesOf(box, was ? [{ key: 'app', icon: ICONS.fresh, title: `Застосунок оновлено до версії ${__BUILD__}`, sub: 'Що нового', fresh: !toldNew, go: () => setNews(true) }] : []);
   const badge = box.n.todo > 0 && <span class="a-n" aria-label={`Чекають на вас: ${box.n.todo}`}>{box.n.todo > 99 ? '99+' : box.n.todo}</span>;
   // Підказка з назвою потрібна лише там, де самої назви не видно.
   const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
   const nav = (k: string) => <button type="button" key={k} class={WORK.includes(k) ? 'x-main' : undefined} title={hint(NAV[k][0])} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
-  const profile = <Profile onLock={onLock} onExit={onExit} />;
-  const body = page === 'file' ? <BasePage tab={id} />
+  const profile = <Profile at={id} onLock={onLock} onExit={onExit} />;
+  const body = page === 'file' ? <BasePage at={at} title={baseName(at)} box={box} />
+    : page === 'base' ? <BaseHome />
     : page === 'profile' || (guest() && ['setup', 'people'].includes(page)) ? profile
-    : page === 'setup' ? <Setup tab={id} wide={wide} />
-    : page === 'people' ? <People key={id} id={id} />
+    : page === 'setup' ? <Setup at={at} title={baseName(at)} wide={wide} />
+    : page === 'people' ? <People key={id} id={id} wide={wide} />
+    : page === 'notices' ? <div class="x-npg"><NoteList notes={notes} onReadApp={readApp} /></div>
       : page === 'more' ? <More box={box} onLock={onLock} onSeek={() => setSeek(true)} />
         : page === 'conflict' ? <Conflict id={id} />
           : page === 'cmp' && !cmpOn() ? <Off name={NAV.cmp[0]} />
-          : !(page in LISTS) ? <Tasks box={box} wide={wide} tab={id} onSeek={() => setSeek(true)} />
+          : !(page in LISTS) ? <Tasks box={box} wide={wide} unread={unread(notes)} onSeek={() => setSeek(true)} />
             : !id ? <List key={page} page={page} wide={wide} />
               : page === 'items' ? (act ? <ItemForm key={id} id={id} query={query} /> : <ItemPage key={id} id={id} />)
                 : page === 'protos' ? (act ? <ProtoForm key={id} id={id} query={query} /> : <ProtoPage key={r.key} id={id} query={query} />)
@@ -156,20 +172,23 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const up = parentPage(page, id, act, wide);
   return (
     <div class="a"><div class="a-fr">
-      {wide && <Header box={box} at={`/${section}${page === 'file' && id ? `/${id}` : ''}`} onSeek={() => setSeek(true)} onLock={onLock} />}
+      {wide && <Header box={box} notes={notes} at={page === 'profile' ? page : at} onSeek={() => setSeek(true)} onLock={onLock} onExit={onExit} onReadApp={readApp} />}
       <div class="a-mid">
       {wide && (
-        <nav class="a-side" aria-label="Розділи" data-fold={getLocal('fold', false) ? 'yes' : undefined}>
-          {WORK.filter(shown).map(nav)}
-          {STOCK.some(shown) && <><hr /><p>Склад</p></>}{STOCK.filter(shown).map(nav)}
+        <nav class="a-side" aria-label={at && !guest() ? 'База' : 'Розділи'} data-fold={getLocal('fold', false) ? 'yes' : undefined}>
+          {at && !guest() ? <>
+            <button type="button" class="x-up" aria-label="База: назад до розділів" title="Назад до розділів" onClick={() => go(before)}><Icon d={ICONS.leave} /><span>База</span></button>
+            {BASE.map(([title, rows]) => <div key={title} role="group" aria-label={title || undefined}>{title ? <p>{title}</p> : <hr />}{rows.map(([path, name, icon]) => <button type="button" key={path} title={hint(name)} aria-current={path === at ? 'page' : undefined} onClick={() => go(path)}><Icon d={icon} /><span>{name}</span></button>)}</div>)}
+          </> : <>
+            {WORK.filter(shown).map(nav)}
+            {STOCK.some(shown) && <><hr /><p>Склад</p></>}{STOCK.filter(shown).map(nav)}
+          </>}
           <Clock />
         </nav>
       )}
       <div class="a-body">
-        {update ? <div class="x-new"><p>Є нова версія застосунку.</p><div class="a-cs"><Btn second onClick={() => setNews(true)}>Що нового</Btn><Btn onClick={install}>Оновити</Btn></div></div>
-          : was && <div class="x-new"><p>Застосунок оновлено до версії {__BUILD__}.</p><div class="a-cs"><Btn second onClick={() => setNews(true)}>Що нового</Btn><button type="button" class="a-lk" onClick={() => { setWas(null); void markSeen(); }}>Закрити</button></div></div>}
-        {news && <News since={update ? __BUILD__ : was ?? undefined} fresh={!!update} onUpdate={update ? install : undefined} onClose={() => { setNews(false); if (!update) { setWas(null); void markSeen(); } }} />}
-        {box.lateSync && page !== 'file' && <div class="x-new"><p>Зміни давно не зберігали у файл.</p><button type="button" class="a-lk" onClick={() => go('/file')}>Зберегти</button></div>}
+        {update && <div class="x-new"><p>Є нова версія застосунку.</p><div class="a-cs"><Btn second onClick={() => setNews(true)}>Що нового</Btn><Btn onClick={install}>Оновити</Btn></div></div>}
+        {news && <News since={update ? __BUILD__ : was ?? undefined} fresh={!!update} onUpdate={update ? install : undefined} onClose={() => { setNews(false); if (!update) readApp(); }} />}
         {up && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => go(up[0])}>‹ {up[1]}</button></div>}
         <main class="a-main"><Guard at={r.key}>{body}</Guard></main>
       </div>
@@ -185,7 +204,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   );
 }
 
-const MoreRow = ({ k, note, tone }: { k: string; note?: string; tone?: string }) => <button type="button" class="a-row x-mr" onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} size={24} /><span class="a-rt"><strong>{NAV[k][0]}</strong>{note && <span data-t={tone}>{note}</span>}</span></button>;
+const MoreRow = ({ k }: { k: string }) => <button type="button" class="a-row x-mr" onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} size={24} /><span class="a-rt"><strong>{NAV[k][0]}</strong></span></button>;
 /** Решта розділів на телефоні. Профіль — окрема картка вгорі: це людина й пристрій, а не розділ бази. */
 function More({ box, onLock, onSeek }: { box: Inbox; onLock: () => void; onSeek: () => void }) {
   const g = guest();
@@ -199,7 +218,7 @@ function More({ box, onLock, onSeek }: { box: Inbox; onLock: () => void; onSeek:
       <button type="button" class="x-find" onClick={onSeek}><Icon d={ICONS.find} /><span>Знайти запис</span></button>
       {cmpOn() && <section class="x-idx"><h2>Робота</h2><div class="a-box"><MoreRow k="cmp" /></div></section>}
       {recs.length > 0 && <section class="x-idx"><h2>Склад</h2><div class="a-box">{recs.map((k) => <MoreRow key={k} k={k} />)}</div></section>}
-      <section class="x-idx"><h2>Спільне для всіх</h2><div class="a-box"><MoreRow k="file" note={note} tone={tone} />{!g && ['setup', 'people'].map((k) => <MoreRow key={k} k={k} />)}</div></section>
+      <div class="a-box"><button type="button" class="a-row x-mr" onClick={() => go(g ? '/file' : '/base')}><Icon d={ICONS.base} size={24} /><span class="a-rt"><strong>База</strong><span data-t={tone}>{note}</span></span></button></div>
       <Clock />
     </>
   );

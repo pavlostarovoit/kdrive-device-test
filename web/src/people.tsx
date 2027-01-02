@@ -5,31 +5,37 @@ import { all, get, isUnsaved, live, me, remove, syncState, useStore, type Rec } 
 import { byOrder, plural, THING, when } from './domain.ts';
 import { THINGS, type Entity } from './model.ts';
 import { describeScope, guests, passwordTaken, setGuestPassword, shareOf, sharesOf } from './guest.ts';
-import { Ask, Btn, Chips, Empty, go, Icon, ICONS, Link, Menu, pathOf, Picker, REC_ICON, RecRow, Sec, Text } from './ui.tsx';
+import { Ask, Btn, Chips, Empty, go, Icon, ICONS, Link, Menu, Modal, pathOf, Picker, REC_ICON, RecRow, Sec, Text } from './ui.tsx';
 import { addPerson, Avatar, badCode, CodeField, EditCode, isCode } from './person.tsx';
 import { Level, NewGuest, setShare, strong, TAKEN, WithProtos } from './share.tsx';
 import { useActions } from './records.tsx';
 
 const page = (id = '') => go(`/people${id && `/${id}`}`);
-const role = (p: Rec): string => {
-  if (p.f.guest) return sharesOf(p).length ? `Відкрито: ${plural(sharesOf(p).length, 'запис', 'записи', 'записів')}` : 'Ще нічого не відкрито';
-  return [p.id === me()?.id && 'Працює на цьому пристрої', !isCode(p.f.name) && 'Потрібен ID'].filter(Boolean).join(', ');
+/** Що людина бачить у базі. */
+const sees = (p: Rec): string => {
+  const n = sharesOf(p).length;
+  return !p.f.guest ? 'Усю базу' : n ? `Лише ${plural(n, 'наданий запис', 'надані записи', 'наданих записів')}` : 'Ще нічого не надано';
 };
+const notes = (p: Rec): [string, string][] => [
+  ...(p.id === me()?.id ? [['Працює на цьому пристрої', ''] as [string, string]] : []),
+  ...(!isCode(p.f.name) ? [['Потрібен ID', 'warn'] as [string, string]] : []),
+  ...(p.f.guest && isUnsaved(p) ? [['Зміни доступу ще не у файлі', 'warn'] as [string, string]] : []),
+];
 
 /** Спершу вибирають, що людина бачитиме: від цього залежить, який пароль їй потрібен. */
 function NewPerson({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
-  const [sees, setSees] = useState('');
+  const [scope, setScope] = useState('');
   const [code, setCode] = useState('');
   const bad = badCode(code);
   return (
     <div class="x-idf">
-      <div class="n-f"><span>Що бачитиме людина</span><Chips label="Що бачитиме людина" value={sees} opts={[{ v: 'all', name: 'Усю базу' }, { v: 'part', name: 'Окремі записи' }]} onPick={setSees} />
-        {sees && <small>{sees === 'all' ? 'Відкриває файл паролем бази й може змінювати все.' : 'Відкриває той самий файл власним паролем і бачить лише те, що ви надасте.'}</small>}</div>
-      {sees === 'part' ? <NewGuest onDone={page} onCancel={onCancel} /> : (
-        <form class="x-idf" onSubmit={(e) => { e.preventDefault(); if (!bad && sees) void addPerson(code).then(onDone); }}>
-          {sees && <CodeField name="ID людини" value={code} onInput={setCode} note="3 символи: літери або цифри" />}
+      <div class="n-f"><span>Що бачитиме людина</span><Chips label="Що бачитиме людина" value={scope} opts={[{ v: 'all', name: 'Усю базу' }, { v: 'part', name: 'Окремі записи' }]} onPick={setScope} />
+        {scope && <small>{scope === 'all' ? 'Відкриває файл паролем бази й може змінювати все.' : 'Відкриває той самий файл власним паролем і бачить лише те, що ви надасте.'}</small>}</div>
+      {scope === 'part' ? <NewGuest onDone={page} onCancel={onCancel} /> : (
+        <form class="x-idf" onSubmit={(e) => { e.preventDefault(); if (!bad && scope) void addPerson(code).then(onDone); }}>
+          {scope && <CodeField name="ID людини" value={code} onInput={setCode} note="3 символи: літери або цифри" />}
           {[...code].length === 3 && bad && <p role="status" class="n-e">{bad}</p>}
-          <div class="a-cs">{sees && <button type="submit" class="a-b" disabled={!!bad}>Додати людину</button>}<Btn second onClick={onCancel}>Скасувати</Btn></div>
+          <div class="a-cs" data-no>{scope && <button type="submit" class="a-b" disabled={!!bad}>Додати людину</button>}<Btn second onClick={onCancel}>Скасувати</Btn></div>
         </form>
       )}
     </div>
@@ -47,23 +53,21 @@ const How = () => (
   </details>
 );
 
-function PeopleList() {
+function PeopleList({ wide }: { wide: boolean }) {
   const [add, setAdd] = useState(false);
-  const row = (p: Rec) => <button type="button" class="a-row" key={p.id} onClick={() => page(p.id)}><Avatar p={p} /><span class="a-rt"><strong>{p.f.name}</strong>{role(p) && <span>{role(p)}</span>}{p.f.guest && isUnsaved(p) && <span data-t="warn">Зміни доступу ще не у файлі</span>}</span><Icon d={ICONS.into} size={24} /></button>;
-  const some = guests();
+  // Спершу ті, хто бачить усе, далі люди з доступом до окремих записів.
+  const list = [...live('person').filter((p) => !p.f.guest).sort(byOrder), ...guests()];
   return (
     <>
-      <div class="a-hd"><div class="a-tt"><h1>Люди й доступи</h1>{!add && <div class="a-cs"><Btn onClick={() => setAdd(true)}>+ Додати людину</Btn></div>}</div></div>
-      <div class="a-two">
-        <div class="a-g">
-          {add && <Sec title="Нова людина"><div class="a-box a-pad"><NewPerson onDone={() => setAdd(false)} onCancel={() => setAdd(false)} /></div></Sec>}
-          <Sec title="Бачать усю базу"><div class="a-box">{live('person').filter((p) => !p.f.guest).sort(byOrder).map(row)}</div></Sec>
-        </div>
-        <div class="a-g">
-          <Sec title="Бачать лише вибрані записи"><div class="a-box">{some.map(row)}{!some.length && <Empty>Таких людей ще немає. Їм можна відкрити окремі вироби чи протоколи, не показуючи решти бази.</Empty>}</div></Sec>
-          <How />
-        </div>
-      </div>
+      <div class="a-hd"><div class="a-tt"><h1>Люди й доступи</h1><div class="a-cs"><Btn onClick={() => setAdd(true)}>+ Додати людину</Btn></div></div></div>
+      {add && <Modal title="Нова людина" onClose={() => setAdd(false)}><NewPerson onDone={() => setAdd(false)} onCancel={() => setAdd(false)} /></Modal>}
+      {wide ? (
+        <div class="a-box"><table class="a-t x-ppl"><thead><tr><th scope="col">Людина</th><th scope="col">Що бачить</th><th scope="col">Примітка</th></tr></thead>
+          <tbody>{list.map((p) => <tr key={p.id}><th scope="row"><div class="a-tn"><Avatar p={p} /><button type="button" onClick={() => page(p.id)}>{p.f.name}</button></div></th><td>{sees(p)}</td><td>{notes(p).map(([t, tone]) => <small key={t} data-t={tone}>{t}</small>)}</td></tr>)}</tbody></table></div>
+      ) : (
+        <div class="a-box">{list.map((p) => <button type="button" class="a-row" key={p.id} onClick={() => page(p.id)}><Avatar p={p} /><span class="a-rt"><strong>{p.f.name}</strong><span>{sees(p)}</span>{notes(p).map(([t, tone]) => <span key={t} data-t={tone}>{t}</span>)}</span><Icon d={ICONS.into} size={24} /></button>)}</div>
+      )}
+      <How />
     </>
   );
 }
@@ -108,11 +112,12 @@ function Person({ p }: { p: Rec }) {
       <Sec title="Доступ" action={<Menu plain label={`Дії: ${p.f.name}`} items={[{ name: 'Змінити ID', go: () => setAct('id') }, ...(g ? [{ name: 'Змінити пароль', go: () => { setPass(strong()); say(''); setAct('pass'); } }] : []), ...drop]} />}>
         <div class="a-box a-pad">
           {a.notice}
-          {act === 'id' && <EditCode p={p} name="ID" onDone={close} onCancel={close} />}
-          {act === 'pass' && <div class="x-idf"><Text name="Новий пароль людини" value={pass} onInput={setPass} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів. Діятиме для наступних файлів бази; раніше збережені відкриває старий.`} />
-            <div class="a-cs"><Btn off={[...pass].length < MIN_PASSWORD_LENGTH} onClick={() => void passwordTaken(pass, p.id).then(async (no) => { if (no) return say(TAKEN); await setGuestPassword(p, pass); say('Пароль змінено.'); close(); })}>Змінити пароль</Btn><Btn second onClick={close}>Скасувати</Btn></div></div>}
+          {act === 'id' && <Modal title={`Змінити ID ${p.f.name}`} onClose={close}><EditCode p={p} name="ID" onDone={close} onCancel={close} /></Modal>}
+          {act === 'pass' && <Modal title={`Новий пароль для ${p.f.name}`} onClose={close}><div class="x-idf"><Text name="Новий пароль людини" value={pass} onInput={setPass} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів. Діятиме для наступних файлів бази; раніше збережені відкриває старий.`} />
+            {msg && <p role="status" class="n-e">{msg}</p>}
+            <div class="a-cs"><Btn off={[...pass].length < MIN_PASSWORD_LENGTH} onClick={() => void passwordTaken(pass, p.id).then(async (no) => { if (no) return say(TAKEN); await setGuestPassword(p, pass); say('Пароль змінено.'); close(); })}>Змінити пароль</Btn><Btn second onClick={close}>Скасувати</Btn></div></div></Modal>}
           {act === 'del' && <Ask title={`Видалити ${p.f.name}?`} text="Змін від цієї людини база більше не прийме. Файл, який вона вже має, у неї лишиться." yes="Видалити" onYes={() => { page(); void remove(p); }} onNo={close} />}
-          {msg && <p role="status">{msg}</p>}
+          {!act && msg && <p role="status">{msg}</p>}
           <p>{g ? 'Відкриває файл бази власним паролем. Решти бази з ним не видно.' : `Бачить усю базу, бо відкриває її паролем бази.${mine ? ' Працює на цьому пристрої.' : ''}`}</p>
           {g && given && (isUnsaved(p) ? <div class="n-note"><p>Зміни доступу ще не у файлі. Збережіть базу й передайте файл людині, а пароль повідомте окремо.</p><div class="a-cs"><Btn onClick={() => go('/file')}>Зберегти базу у файл</Btn></div></div>
             : saved && <p>Цей доступ є у файлі від {when(saved.at)}.</p>)}
@@ -127,8 +132,8 @@ function Person({ p }: { p: Rec }) {
   );
 }
 
-export function People({ id }: { id: string }) {
+export function People({ id, wide }: { id: string; wide: boolean }) {
   useStore();
   const p = id ? get('person', id) : null;
-  return p && !p.deleted ? <Person p={p} /> : <PeopleList />;
+  return p && !p.deleted ? <Person p={p} /> : <PeopleList wide={wide} />;
 }

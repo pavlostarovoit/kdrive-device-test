@@ -1,12 +1,14 @@
-/** Завдання: що чекає на людину, і окремою вкладкою — що змінилося. Кожен запис названо один раз, поруч дія. */
+/** Завдання: що чекає на людину. Кожен запис названо один раз, поруч дія. Що змінилося, показують сповіщення. */
 import { useEffect, useState } from 'preact/hooks';
-import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, hasOlder, cmpOn, org, readAllNews, save, setLocal, syncState, useStore, type Event, type Rec } from './store.ts';
-import { day, duplicates, personName, plural, progress, protoPlaces, signName, subjectOf, titleOf, when } from './domain.ts';
-import { missing, ORG, type Body, type Entity } from './model.ts';
-import { Btn, Chips, Empty, go, Icon, ICONS, Link, KIND_ICON, newPath, NewProto, pathOf, RecRow, Sec, Tabs } from './ui.tsx';
+import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, hasOlder, cmpOn, org, setLocal, syncState, useStore, type Event, type Rec } from './store.ts';
+import { day, duplicates, personName, plural, progress, protoPlaces, signName, subjectOf, titleOf } from './domain.ts';
+import { missing, type Body, type Entity } from './model.ts';
+import { Btn, go, Icon, ICONS, Link, KIND_ICON, newPath, NewProto, pathOf, RecRow, Sec } from './ui.tsx';
 import { clashes, unsent } from './guest.ts';
 
-export const LATE = { draft: 24, sync: 24 };
+const LATE = { draft: 24, sync: 24 };
+/** Через скільки годин нагадувати, 0 — ніколи. Кожна людина задає це в профілі; доти діє значення, збережене в базі раніше. */
+export const lateRule = (): typeof LATE => ({ ...LATE, ...(org().late ?? {}), ...getLocal('late', {}) });
 export interface Todo {
   key: string;
   e: Entity;
@@ -20,7 +22,7 @@ export interface Todo {
 }
 const KIND_NAME: Record<string, string> = { item: 'Виріб', proto: 'Протокол', draw: 'Креслення', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння' };
 const open = (r: Rec) => go(pathOf(r, r.f.draft ? '/edit' : ''));
-const about = (p: Rec): string => [p.f.name || p.f.tplName, subjectOf(p.f) && titleOf(subjectOf(p.f)!)].filter(Boolean).join(', ');
+export const about = (p: Rec): string => [p.f.name || p.f.tplName, subjectOf(p.f) && titleOf(subjectOf(p.f)!)].filter(Boolean).join(', ');
 
 /** Журнал подій читається з бази окремо, решту видно з даних у пам'яті. */
 export function useInbox() {
@@ -33,7 +35,7 @@ export function useInbox() {
       on = false;
     };
   }, [v]);
-  const late = { ...LATE, ...(org().late ?? {}) };
+  const late = lateRule();
   const mine = all('proto').filter((x) => !x.f.archived && canEdit(x.id));
   const drafts = (['proto', 'item', 'draw', 'lot', 'tool', 'tpl', ...(cmpOn() ? ['cmp'] : [])] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
   /** Останній розпочатий протокол: його найімовірніше й відкриють. */
@@ -46,7 +48,7 @@ export function useInbox() {
     if (r && !r.deleted) todo.push({ key: `g${id}`, e: r.e, title: titleOf(r), sub: `${personName(clashes().find((c) => c.id === id)!.by)}: інші значення`, act: 'Узгодити', go: () => go(`/conflict/${id}`) });
   }
   for (const r of duplicates()) todo.push({ key: `n${r.id}`, e: r.e, title: titleOf(r), sub: `${KIND_NAME[r.e]}: такий номер має ще один запис`, act: 'Змінити', go: () => go(pathOf(r, r.e === 'proto' && !r.f.draft ? '' : '/edit')) });
-  const old = (p: Rec) => Date.now() - (p.f.at ?? 0) > late.draft * 3_600_000;
+  const old = (p: Rec) => late.draft > 0 && Date.now() - (p.f.at ?? 0) > late.draft * 3_600_000;
   for (const p of mine) {
     if (p.f.draft && p.f.back) todo.push({ key: `b${p.id}`, e: p.e, title: titleOf(p), sub: about(p), why: `Повернуто: ${p.f.back}`, act: 'Виправити', go: () => open(p) });
     else if (p.f.draft && p !== first && old(p)) todo.push({ key: `d${p.id}`, e: p.e, title: titleOf(p), sub: about(p), why: `Не заповнено з ${day(p.f.at)}`, act: 'Заповнити', bad: true, go: () => open(p) });
@@ -61,10 +63,11 @@ export function useInbox() {
   const isNew = (e: Event) => !e.own && +e.key.slice(e.key.lastIndexOf(':') + 1) > (from[e.key.slice(0, e.key.lastIndexOf(':'))] ?? 0);
   const news = guest() ? [] : ev.filter((e) => KIND_NAME[e.e]).map((e) => ({ e, text: tell(e), fresh: read[e.key] === undefined ? isNew(e) : !read[e.key] })).filter((x) => x.text);
   const s = syncState();
-  const lateSync = !guest() && !!s.oldest && Date.now() - s.oldest > late.sync * 3_600_000;
-  const n = { sync: guest() ? new Set(unsent().map((c) => c.id)).size : s.unsaved, todo: todo.length + sign.length, news: news.filter((x) => x.fresh).length };
+  const lateSync = !guest() && late.sync > 0 && !!s.oldest && Date.now() - s.oldest > late.sync * 3_600_000;
+  const n = { sync: guest() ? new Set(unsent().map((c) => c.id)).size : s.unsaved, todo: todo.length + sign.length };
   const older = hasOlder() ? () => void events(true).then(setEv) : null;
-  return { first, late: !!first && old(first), todo, sign, drafts: rest, news, older, n, lateSync };
+  const over = mine.filter((p) => p.f.draft && !p.f.back && old(p)).sort((a, b) => (a.f.at ?? 0) - (b.f.at ?? 0));
+  return { first, late: !!first && old(first), todo, sign, drafts: rest, news, older, n, over, lateSync, oldest: s.oldest ?? 0 };
 }
 export type Inbox = ReturnType<typeof useInbox>;
 
@@ -77,9 +80,8 @@ function tell(e: Event): string {
   if (e.field === 'draft') return e.value || e.e === 'proto' ? '' : `${n}: додано`;
   return { filled: `${n}: заповнено`, checked: `${n}: перевірено`, approved: `${n}: затверджено`, cancelled: `${n}: скасовано`, draft: `${n}: повернуто до заповнення` }[e.value as string] ?? '';
 }
-const mark = (keys: string[], to: boolean) => setLocal('read', { ...getLocal('read', {}), ...Object.fromEntries(keys.map((k) => [k, to])) });
-const visit = ({ e, fresh }: Inbox['news'][number]) => {
-  if (fresh) void mark([e.key], true);
+export const mark = (keys: string[], to: boolean) => setLocal('read', { ...getLocal('read', {}), ...Object.fromEntries(keys.map((k) => [k, to])) });
+export const visit = ({ e }: Inbox['news'][number]) => {
   const r = get(e.e, e.id);
   if (r) go(pathOf(r));
 };
@@ -90,30 +92,12 @@ const Todos = ({ title, list }: { title: string; list: Todo[] }) => (
   ))}</div></Sec>
 );
 
-/** Після якого часу нагадувати. Стоїть поруч із нагадуваннями, а не серед інших налаштувань. */
-function Remind({ onDone }: { onDone: () => void }) {
-  const late = { ...LATE, ...(org().late ?? {}) };
-  const put = (k: 'draft' | 'sync', v: string) => void save('org', ORG, { late: { ...late, [k]: +v } });
-  const o = [['4', '4 год'], ['24', '1 доба'], ['72', '3 доби'], ['168', '7 діб']].map(([v, name]) => ({ v, name }));
-  return (
-    <div class="n-note x-bell" role="group" aria-label="Коли нагадувати">
-      <div class="n-f"><span>Протокол не заповнено довше ніж</span><Chips label="Незаповнений протокол" value={String(late.draft)} opts={o} onPick={(v) => put('draft', v)} /></div>
-      <div class="n-f"><span>Базу не збережено у файл довше ніж</span><Chips label="Незбережена база" value={String(late.sync)} opts={o} onPick={(v) => put('sync', v)} /></div>
-      <p>Діє для всіх, хто працює з базою. Нагадування видно, коли застосунок відкрито: для системних сповіщень потрібен сервер.</p>
-      <div class="a-cs"><Btn second onClick={onDone}>Готово</Btn></div>
-    </div>
-  );
-}
-
-export function Tasks({ box, wide, tab, onSeek }: { box: Inbox; wide: boolean; tab: string; onSeek: () => void }) {
-  const [bell, setBell] = useState(false);
-  const log = tab === 'news' && !guest();
+/** `unread` — скільки сповіщень не прочитано: на телефоні дзвіночок стоїть тут, бо хедера немає. */
+export function Tasks({ box, wide, unread, onSeek }: { box: Inbox; wide: boolean; unread: number; onSeek: () => void }) {
   return (
     <>
-      <div class="a-hd"><div class="a-tt"><h1>Завдання</h1><div class="a-cs">{!wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Знайти запис" title="Знайти запис" onClick={onSeek}><Icon d={ICONS.find} size={24} /></button>}{!guest() && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Коли нагадувати" title="Коли нагадувати" aria-expanded={bell} onClick={() => setBell(!bell)}><Icon d={ICONS.gear} size={wide ? 20 : 24} /></button>}{!guest() && <NewProto second={!!box.first} go={() => go(newPath('proto'))} />}</div></div>
-        {!guest() && <Tabs label="Завдання й зміни" base="today" at={log ? 'news' : ''} tabs={[['', 'Зробити', box.n.todo, 'bad'], ['news', 'Зміни в базі', box.n.news, 'calm']]} />}</div>
-      {bell && <Remind onDone={() => setBell(false)} />}
-      {log ? <Log box={box} /> : <ToDo box={box} wide={wide} />}
+      <div class="a-hd"><div class="a-tt"><h1>Завдання</h1><div class="a-cs">{!wide && <button type="button" class="a-b a-b2 x-cols-b" aria-label="Знайти запис" title="Знайти запис" onClick={onSeek}><Icon d={ICONS.find} size={24} /></button>}{!wide && <button type="button" class="a-b a-b2 x-cols-b x-be" aria-label={unread ? `Сповіщення, непрочитаних: ${unread}` : 'Сповіщення'} title="Сповіщення" onClick={() => go('/notices')}><Icon d={ICONS.bell} size={24} />{unread > 0 && <b class="a-n">{unread > 99 ? '99+' : unread}</b>}</button>}{!guest() && <NewProto second={!!box.first} go={() => go(newPath('proto'))} />}</div></div></div>
+      <ToDo box={box} wide={wide} />
     </>
   );
 }
@@ -128,7 +112,7 @@ function ToDo({ box, wide }: { box: Inbox; wide: boolean }) {
   const more = drafts.length > 0 || sign.length > 0;
   return (
     <>
-      {!wide && box.n.sync > 0 && !box.lateSync && <div class="x-strip"><Icon d={ICONS.base} /><span>{plural(box.n.sync, 'запис', 'записи', 'записів')} не збережено у файл</span><Link onClick={() => go('/file')}>Зберегти</Link></div>}
+      {!wide && box.n.sync > 0 && <div class="x-strip" data-bad={box.lateSync ? 'bad' : undefined}><Icon d={ICONS.base} /><span>{plural(box.n.sync, 'запис', 'записи', 'записів')} не збережено у файл</span><Link onClick={() => go('/file')}>Зберегти</Link></div>}
       <div class={main && more ? 'a-td x-two' : 'a-td a-one'}>
         {main && <div class="a-col">
           {first && (
@@ -146,38 +130,6 @@ function ToDo({ box, wide }: { box: Inbox; wide: boolean }) {
           {drafts.length > 0 && <Sec title={first ? 'Інші чернетки' : 'Чернетки'}><div class="a-box">{drafts.map((r) => <RecRow key={r.id} r={r} onClick={() => open(r)} />)}</div></Sec>}
         </div>}
       </div>
-    </>
-  );
-}
-
-/** Повний журнал: хто, що й коли зробив у базі. */
-function Log({ box }: { box: Inbox }) {
-  const [who, setWho] = useState('');
-  const [max, setMax] = useState(50);
-  const [menu, setMenu] = useState('');
-  const list = box.news.filter((x) => !who || !x.e.own);
-  return (
-    <>
-      <div class="a-flt"><Chips label="Чиї зміни" value={who} opts={[{ v: '', name: 'Усі' }, { v: 'others', name: 'З інших пристроїв' }]} onPick={setWho} />{box.n.news > 0 && <Link onClick={() => void readAllNews()}>Позначити все прочитаним</Link>}</div>
-      <div class="a-box">
-        {list.slice(0, max).map((x) => {
-          const { e, text, fresh } = x;
-          const flip = () => {
-            void mark([e.key], fresh);
-            setMenu('');
-          };
-          return (
-            <div class="a-up" key={e.key} data-new={fresh ? 'yes' : undefined}>
-              <button type="button" onClick={() => visit(x)}><Icon d={KIND_ICON[e.e] ?? ICONS.protos} /><span class="a-rt"><strong>{text}</strong><span>{[personName(e.by), when(e.at)].filter(Boolean).join(', ')}</span></span></button>
-              {!e.own && <><button type="button" class="a-lk" onClick={flip}>{fresh ? 'Прочитано' : 'Непрочитане'}</button>
-                <button type="button" class="a-dots" aria-label={`Дії: ${text}`} aria-expanded={menu === e.key} onClick={() => setMenu(menu === e.key ? '' : e.key)}><Icon d={ICONS.dots} size={24} /></button>
-                {menu === e.key && <button type="button" class="a-pop" onClick={flip}>{fresh ? 'Позначити прочитаним' : 'Позначити непрочитаним'}</button>}</>}
-            </div>
-          );
-        })}
-        {!list.length && <Empty>Змін ще немає</Empty>}
-      </div>
-      {(list.length > max || box.older) && <Link onClick={() => { if (list.length <= max) box.older?.(); setMax(max + 100); }}>Показати давніші</Link>}
     </>
   );
 }

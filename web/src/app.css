@@ -109,7 +109,7 @@ button.a-row:hover{background:#F7F7F7}
 .a-ib{flex:none;width:var(--c);height:var(--c);padding:0;border:0;border-radius:4px;background:transparent;font-size:16px}.a-ib:hover{background:#EFEFEF}.a .a-ib:disabled{color:#BDBDBD;cursor:default;background:transparent}
 .a-mk{display:grid;grid-template-columns:1fr 96px;align-items:center;gap:12px;font-size:var(--f);line-height:var(--l)}
 .a-pic{flex:none;display:block;width:128px;height:96px;object-fit:cover;border:1px solid #DFDFDF;border-radius:4px;background:#F7F7F7}
-.a-phs{display:flex;flex-wrap:wrap;gap:12px}.a-phe{width:128px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.a-phe .a-lk{white-space:normal;text-align:left}
+.a-phs{display:flex;flex-flow:row wrap;gap:12px}.a-phe{width:128px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.a-phe .a-lk{white-space:normal;text-align:left}
 .a-phb{padding:0;border:0;border-radius:4px;background:transparent}.a-phb[aria-pressed="true"]{outline:2px solid #000;outline-offset:1px}.a-big{display:block;width:100%;max-height:520px;object-fit:contain;background:#F7F7F7;border-radius:4px}
 .a-file{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.a-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.a-file:focus-within{outline:2px solid #000;outline-offset:2px}
 .a-th{flex:none;display:block;width:48px;height:48px;object-fit:cover;border-radius:4px;background:#F0F0F0}.a-th0{border:1px dashed #DFDFDF;background:#F7F7F7}.a-row>.a-th+.a-rt{flex:1}
@@ -174,17 +174,6 @@ button.a-row:hover{background:#F7F7F7}
 .a-sheet{flex:1;display:flex;flex-direction:column;gap:20px;padding:16px 16px 24px;background:#fff}
 .a-top:not(.a-stat)~.a-main .a-sheet{padding-top:4px}
 .a .a-sheet .a-box{margin:0;border:1px solid #DFDFDF;border-radius:4px}
-.a-up{display:flex;align-items:stretch;gap:12px;padding-right:16px;border-top:1px solid #EFEFEF}
-.a-up>button:first-child{position:relative;flex:1;min-width:0;min-height:var(--rh);padding:var(--r) 0 var(--r) 32px;border:0;background:transparent;text-align:left;display:flex;align-items:center}
-.a-up{position:relative}
-.a-up>.a-lk{display:none;flex:none;white-space:nowrap}
-.a-dots{flex:none;align-self:center;width:44px;height:44px;margin-right:-10px;padding:0;border:0;background:transparent;color:#545454;display:flex;align-items:center;justify-content:center}
-.a-pop{position:absolute;right:16px;top:calc(50% + 20px);z-index:4;min-height:var(--c);padding:0 16px;border:1px solid #000;border-radius:4px;background:#fff;color:#000;font-size:var(--f);line-height:var(--l);box-shadow:0 0 8px rgba(42,42,42,.2)}
-.a-box:has(.a-pop){overflow:visible}
-.a .a-up strong{font-weight:400;color:#545454}
-.a .a-up[data-new="yes"] strong{font-weight:600;color:#000}
-.a-up[data-new="yes"]>button:first-child::before{content:"";position:absolute;left:16px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#000}
-.a-up>button:first-child:hover strong{text-decoration:underline}
 .a-clk{--ck2:12px}
 .a-tb{display:flex;justify-content:space-between;gap:4px;margin-bottom:-16px}
 .a-tb button{display:flex;align-items:center;gap:2px;min-height:var(--c);padding:0;border:0;border-bottom:3px solid transparent;background:transparent;color:#545454;font-size:13px;line-height:var(--l);font-weight:450;white-space:nowrap}
@@ -217,7 +206,7 @@ button.a-row:hover{background:#F7F7F7}
 .a-side button:not([aria-current="page"]):hover{background:#F7F7F7;color:#000}
 .a-side svg{flex:none}
 .a-side hr{flex:none;width:auto;height:1px;margin:8px -8px;border:0;background:#DFDFDF}
-.a-side>p:not(.a-clk){padding:2px 12px;font-size:12px;line-height:16px}
+.a-side p:not(.a-clk){padding:2px 12px;font-size:12px;line-height:16px}
 .a .a-side .a-clk{position:sticky;bottom:-12px;flex:none;display:flex;justify-content:space-between;margin:auto -8px -12px;padding:8px 20px;background:#fff;border-top:1px solid #DFDFDF;font-size:12px;line-height:16px;color:#545454}
 .a-clk i{font-style:normal}
 .a-clk b{font-weight:450;color:#000}
@@ -266,9 +255,4 @@ button.a-row:hover{background:#F7F7F7}
 .a-tb .a-n{align-self:auto;margin:0;min-width:20px;height:20px;padding:0 5px;font-size:12px;line-height:20px}
 .a-one{max-width:none}
 .a-pr{flex:none}
-.a-up>.a-lk{display:inline-flex;align-items:center;opacity:0}
-.a-up:is(:hover,:focus-within)>.a-lk{opacity:1}
-.a-up:hover{background:#F7F7F7}
-.a-dots,.a-pop{display:none}
-@media (pointer:coarse){.a-up>.a-lk{opacity:1}}
 }
