@@ -1,4 +1,5 @@
 /** Користувачі: один перелік усіх людей, а на сторінці людини — записи, які їй надано. */
+import { type By, compare, useSort } from './sort.tsx';
 import { useState } from 'preact/hooks';
 import { MIN_PASSWORD_LENGTH } from '../../core/src/index.ts';
 import { all, get, isUnsaved, live, me, remove, syncState, useStore, type Rec } from './store.ts';
@@ -56,13 +57,16 @@ const How = () => (
 function PeopleList({ wide }: { wide: boolean }) {
   const [add, setAdd] = useState(false);
   // Спершу ті, хто бачить усе, далі люди з доступом до окремих записів.
-  const list = [...live('person').filter((p) => !p.f.guest).sort(byOrder), ...guests()];
+  const all1 = [...live('person').filter((p) => !p.f.guest).sort(byOrder), ...guests()];
+  const so = useSort('people');
+  const by: Record<string, (p: Rec) => By> = { name: (p) => p.f.name, sees, note: (p) => notes(p).map(([t]) => t).join(', ') };
+  const list = wide && so.now && by[so.now.k] ? [...all1].sort((a, b) => compare(by[so.now!.k](a), by[so.now!.k](b), so.now!.down)) : all1;
   return (
     <>
       <div class="a-hd"><div class="a-tt"><h1>Користувачі</h1><div class="a-cs"><Btn onClick={() => setAdd(true)}>+ Додати людину</Btn></div></div></div>
       {add && <Modal title="Нова людина" onClose={() => setAdd(false)}><NewPerson onDone={() => setAdd(false)} onCancel={() => setAdd(false)} /></Modal>}
       {wide ? (
-        <div class="a-box"><table class="a-t x-ppl"><thead><tr><th scope="col">Людина</th><th scope="col">Що бачить</th><th scope="col">Примітка</th></tr></thead>
+        <div class="a-box"><table class="a-t x-ppl"><thead><tr>{([['name', 'Людина'], ['sees', 'Що бачить'], ['note', 'Примітка']] as const).map(([k, name]) => <th scope="col" key={k} {...so.th(k)}>{so.button(k, name)}</th>)}</tr></thead>
           <tbody>{list.map((p) => <tr key={p.id}><th scope="row"><div class="a-tn"><Avatar p={p} /><button type="button" onClick={() => page(p.id)}>{p.f.name}</button></div></th><td>{sees(p)}</td><td>{notes(p).map(([t, tone]) => <small key={t} data-t={tone}>{t}</small>)}</td></tr>)}</tbody></table></div>
       ) : (
         <div class="a-box">{list.map((p) => <button type="button" class="a-row" key={p.id} onClick={() => page(p.id)}><Avatar p={p} /><span class="a-rt"><strong>{p.f.name}</strong><span>{sees(p)}</span>{notes(p).map(([t, tone]) => <span key={t} data-t={tone}>{t}</span>)}</span><Icon d={ICONS.into} size={24} /></button>)}</div>

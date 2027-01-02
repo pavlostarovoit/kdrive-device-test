@@ -106,9 +106,10 @@ export function useOrder(table: string, keys: string[], isShown: (k: string) => 
     return { 'data-col': k, 'data-to': to, 'data-drag': drag?.k === k ? 'yes' : undefined, onPointerDown: down(k) };
   };
   /** Частина заголовка, за яку тягнуть пальцем і яку пересувають стрілками. */
-  const handle = (k: string, name: string, label: preact.ComponentChildren) => (shown.length < 2 ? label : (
-    <span class="x-mv" role="button" tabIndex={0} aria-label={`Перемістити стовпець ${name}`} title="Потягніть, щоб перемістити стовпець"
+  const handle = (k: string, name: string, label: preact.ComponentChildren, sort?: { go: () => void; hint: string }) => (shown.length < 2 && !sort ? label : (
+    <span class="x-mv" role="button" tabIndex={0} aria-label={`${sort ? 'Сортувати:' : 'Перемістити стовпець'} ${name}`} title={sort ? `${sort.hint}. Потягніть, щоб перемістити стовпець` : 'Потягніть, щоб перемістити стовпець'} onClick={sort?.go}
       onKeyDown={(e) => {
+        if (sort && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sort.go(); return; }
         const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
         if (!by) return;
         e.preventDefault();

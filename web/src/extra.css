@@ -254,7 +254,11 @@ body,.a{background:#fff}
 .x-note{display:flex;align-items:center}.x-note:hover{background:#F7F7F7}.x-note>.a-row{flex:1;min-width:0;padding-right:0;border:0;background:transparent;align-items:flex-start}.a .x-note strong{font-weight:400;color:#000}.a .x-note[data-new] strong{font-weight:600}.x-note time{flex:none;font-size:13px;line-height:20px;color:#545454;white-space:nowrap}
 .x-nk{flex:none;width:32px;height:32px;border-radius:4px;background:#EFEFEF;color:#545454;display:flex;align-items:center;justify-content:center}.x-note[data-kind=late] .x-nk{background:#FFF1CC;color:#7A4B00}.x-note[data-kind=app] .x-nk{background:#E3EDFF;color:#0A64EB}.x-note .a-row>svg{flex:none;margin-top:1px;transition:transform .15s}.x-note .a-row[aria-expanded=true]>svg{transform:rotate(180deg)}
 .x-nin{padding:0 0 8px}.x-nin>.a-lk{margin:4px 0 4px 60px}.x-note[data-in]>.a-row{padding-left:60px;padding-top:6px;padding-bottom:6px}
-.a-hd>.a-tb:not(:last-child){margin-bottom:0;box-shadow:0 1px #DFDFDF}
+.a-hd>.a-tb:not(:last-child){margin-bottom:0;border-image:linear-gradient(transparent calc(100% - 1px),#DFDFDF calc(100% - 1px)) 0 fill/0/0 100vw}
+.x-sh{padding:6px 0;margin:-6px 0;border:0;background:none;color:inherit;font:inherit;text-transform:inherit;text-align:left}.a-t thead th:is(:hover,[aria-sort]){color:#000}
+.x-so{position:absolute;margin:1px 0 0 1px;opacity:0}.x-so[data-on]{opacity:1}:is(.x-sh,.x-mv):is(:hover,:focus-visible) .x-so:not([data-on]){opacity:.5}
+.x-flt{width:240px}.x-pan.x-flt section>button{justify-content:space-between}.x-pan.x-flt section>button[aria-pressed=true]{font-weight:500}.x-fs1{display:grid;gap:8px;padding:4px 0 8px}.x-fs1 .x-sel{width:100%;max-width:none}
+@container app (max-width:759px){.x-pan.x-flt{width:min(320px,calc(100vw - 32px))}.x-pan.x-flt section>button{min-height:44px;font-size:16px}}
 .x-rd{flex:none;width:36px;height:36px;margin-right:8px;align-self:flex-start;margin-top:4px;padding:0;border:0;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center}.x-rd:hover{background:#DFDFDF}.x-rd>i{width:8px;height:8px;box-sizing:border-box;border-radius:50%}.x-note[data-new] .x-rd>i{background:#000}.x-note:not([data-new]) .x-rd:is(:hover,:focus-visible)>i{border:2px solid #545454}
 .a .x-npg .x-nh h2{font-size:22px;line-height:28px}.x-npg{margin:0 -16px;border-bottom:1px solid #DFDFDF;background:#fff}@container app (min-width:760px){.x-npg{max-width:640px;margin:0;border:1px solid #DFDFDF;border-radius:4px}}
 @media(pointer:coarse){.x-rd{width:44px;height:44px}.x-note:not([data-new]) .x-rd>i{border:2px solid #BDBDBD}}
@@ -264,7 +268,7 @@ body,.a{background:#fff}
 .a-side[data-fold]>[role=group]{margin:4px -8px 0;padding:6px 8px 0;border-top:1px solid #DFDFDF}.a-side[data-fold]>[role=group]>hr{display:none}
 /* Вид запису стоїть над фільтрами; рідкі стани за кнопкою після решти. */
 .a-ch>small{margin-left:6px;font-size:12px;color:#545454}
-@container app (min-width:760px){.a-flt .x-q>.x-cols-b{order:1}.a-flt>.a-cs{order:2}}
+@container app (min-width:760px){.a-flt .x-q>.x-bm{order:1}.a-flt>.a-cs{order:2}}
 .x-ppl td>small{display:block;font-size:13px}.x-ppl th .a-av{width:28px;height:28px;line-height:28px}
 .x-strip[data-bad]>:is(svg,span){color:#C13211}
 /* Розділ на власній сторінці: назва вже стоїть у заголовку сторінки. */
@@ -287,7 +291,7 @@ body,.a{background:#fff}
 .x-seek-l{overflow-y:auto;border-top:1px solid #DFDFDF}.x-seek [aria-current=true]{background:#EFEFEF}.x-seek>.a-pad{border-top:1px solid #DFDFDF}
 @media(max-width:759px){.x-seek{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding-top:env(safe-area-inset-top)}}
 .x-q{display:flex;gap:8px}.x-q>.a-find{flex:1;min-width:0}@container app (min-width:760px){.a-flt .x-q>.a-find{flex:1 1 200px;min-width:160px}}
-.a .x-q .x-cols-b{position:relative;flex:none}
+.a .x-q .x-cols-b{position:relative}.x-q>.x-bm{flex:none}
 @container app (min-width:760px){.x-q{display:contents}}
 /* Телефон: стан запису стоїть біля назви, а текст займає всю ширину рядка. */
 @container app (max-width:759px){
