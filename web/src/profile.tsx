@@ -9,7 +9,7 @@ import { Ask, Btn, Chips, go, Icon, ICONS, Link, Modal, Sec, Select, Text } from
 import { lateRule } from './tasks.tsx';
 import { KeyFilePick } from './keyfile.tsx';
 import { unsent } from './guest.ts';
-import { Avatar, EditCode } from './person.tsx';
+import { Avatar, EditCode, FacePick } from './person.tsx';
 import { Erase } from './erase.tsx';
 import { News } from './news.tsx';
 
@@ -148,7 +148,7 @@ function Version() {
 export const profileAt = (id: string): string => profileRows().find(([k]) => k === (SAFE.includes(id) ? 'safe' : id))?.[0] ?? '';
 export function Profile({ at: id, wide, onLock, onExit }: { at: string; wide: boolean; onLock: () => void; onExit: () => void }) {
   useStore();
-  const [act, setAct] = useState<'' | 'name' | 'out'>('');
+  const [act, setAct] = useState<'' | 'name' | 'face' | 'out'>('');
   const p = me();
   const g = guest();
   const rows = profileRows();
@@ -163,11 +163,13 @@ export function Profile({ at: id, wide, onLock, onExit }: { at: string; wide: bo
           : <div class="x-who"><Avatar p={p} /><div><h1>{p?.f.name ?? 'Людину не вибрано'}</h1><p>{g ? `Вам відкрито: ${plural(Object.keys(g.rights).length, 'запис', 'записи', 'записів')}` : 'Працює на цьому пристрої'}</p></div></div>}
           {(wide ? first : !at) && quit}</div>
         {act === 'out' && <Leave onExit={onExit} onClose={() => setAct('')} />}
+        {act === 'face' && p && <FacePick p={p} onClose={() => setAct('')} />}
         {act === 'name' && p && <Modal title="Змінити ID" onClose={() => setAct('')}><EditCode p={p} onDone={() => setAct('')} onCancel={() => setAct('')} /></Modal>}
       </div>
       {!at ? <div class="a-box">{rows.map(([k, name, icon]) => <button type="button" class="a-row x-mr" key={k} onClick={() => go(`/profile/${k}`)}><Icon d={icon} size={24} /><span class="a-rt"><strong>{name}</strong></span></button>)}</div>
         : <div class={at === 'safe' ? 'a-td a-one' : 'a-td a-one x-one'}>
           {at === 'id' && p && <Sec title="Акаунт"><div class="a-box a-pad">
+            <div class="n-f"><span>Іконка</span><div class="x-pick"><Avatar p={p} /><Link onClick={() => setAct('face')}>Змінити іконку</Link></div><small>Її видно всім користувачам бази: у переліку користувачів і біля коментарів.</small></div>
             <div class="n-f"><span>Ваш ID</span><div class="x-pick"><strong>{p.f.name}</strong><Link onClick={() => setAct('name')}>Змінити ID</Link></div><small>Ним підписано ваші протоколи. Зміна оновить усі записи.</small></div>
             {people.length > 1 && <div class="n-f"><span>Хто зараз працює на цьому пристрої</span><Chips label="Люди" value={p.id} opts={people.map((x) => ({ v: x.id, name: x.f.name }))} onPick={(x) => void setLocal('me', x)} /></div>}
           </div></Sec>}

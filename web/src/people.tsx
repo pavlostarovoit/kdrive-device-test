@@ -6,7 +6,7 @@ import { byOrder, plural, THING, when } from './domain.ts';
 import { THINGS, type Entity } from './model.ts';
 import { describeScope, guests, passwordTaken, setGuestPassword, shareOf, sharesOf } from './guest.ts';
 import { Ask, Btn, Chips, Empty, go, Icon, ICONS, Link, Menu, Modal, pathOf, Picker, REC_ICON, RecRow, Sec, Text } from './ui.tsx';
-import { addPerson, Avatar, badCode, CodeField, EditCode, isCode } from './person.tsx';
+import { FacePick, addPerson, Avatar, badCode, CodeField, EditCode, isCode } from './person.tsx';
 import { Level, NewGuest, setShare, strong, TAKEN, WithProtos } from './share.tsx';
 import { useActions } from './records.tsx';
 
@@ -99,7 +99,7 @@ function Shares({ p }: { p: Rec }) {
 
 function Person({ p }: { p: Rec }) {
   const a = useActions(p);
-  const [act, setAct] = useState<'' | 'id' | 'pass' | 'del'>('');
+  const [act, setAct] = useState<'' | 'id' | 'face' | 'pass' | 'del'>('');
   const [pass, setPass] = useState('');
   const [msg, say] = useState('');
   const g = !!p.f.guest;
@@ -109,10 +109,11 @@ function Person({ p }: { p: Rec }) {
   const given = sharesOf(p).length > 0;
   const drop = g ? [{ name: 'Видалити', go: () => setAct('del'), del: true }] : mine ? [] : a.menu.filter((m) => m.del);
   const access = (
-      <Sec title="Доступ" action={<Menu plain label={`Дії: ${p.f.name}`} items={[{ name: 'Змінити ID', go: () => setAct('id') }, ...(g ? [{ name: 'Змінити пароль', go: () => { setPass(strong()); say(''); setAct('pass'); } }] : []), ...drop]} />}>
+      <Sec title="Доступ" action={<Menu plain label={`Дії: ${p.f.name}`} items={[{ name: 'Змінити ID', go: () => setAct('id') }, { name: 'Змінити іконку', go: () => setAct('face') }, ...(g ? [{ name: 'Змінити пароль', go: () => { setPass(strong()); say(''); setAct('pass'); } }] : []), ...drop]} />}>
         <div class="a-box a-pad">
           {a.notice}
           {act === 'id' && <Modal title={`Змінити ID ${p.f.name}`} onClose={close}><EditCode p={p} name="ID" onDone={close} onCancel={close} /></Modal>}
+          {act === 'face' && <FacePick p={p} onClose={close} />}
           {act === 'pass' && <Modal title={`Новий пароль для ${p.f.name}`} onClose={close}><div class="x-idf"><Text name="Новий пароль людини" value={pass} onInput={setPass} note={`Щонайменше ${MIN_PASSWORD_LENGTH} символів. Діятиме для наступних файлів бази; раніше збережені відкриває старий.`} />
             {msg && <p role="status" class="n-e">{msg}</p>}
             <div class="a-cs"><Btn off={[...pass].length < MIN_PASSWORD_LENGTH} onClick={() => void passwordTaken(pass, p.id).then(async (no) => { if (no) return say(TAKEN); await setGuestPassword(p, pass); say('Пароль змінено.'); close(); })}>Змінити пароль</Btn><Btn second onClick={close}>Скасувати</Btn></div></div></Modal>}

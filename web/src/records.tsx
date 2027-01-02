@@ -1,4 +1,5 @@
 /** Списки, сторінки й форми виробів, матеріалів, обладнання. */
+import { Comments } from './comments.tsx';
 import { useWidths } from './widths.tsx';
 import { useOrder } from './order.tsx';
 import { ACT } from './icons.ts';
@@ -428,6 +429,7 @@ function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Re
             </div>
           </div>
         )}
+      {at === '' && <Comments key={r.id} r={r} />}
     </>
   );
 }

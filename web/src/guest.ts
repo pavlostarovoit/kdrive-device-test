@@ -166,7 +166,7 @@ async function makePart(p: Rec): Promise<Bytes> {
   for (const e of ['type', 'work'] as const) for (const r of all(e)) if (ids.has(r.id)) records.push({ e, id: r.id, f: { name: r.f.name, ord: r.f.ord ?? null } });
   for (const r of all('tpl')) if (r.f.for && records.some((x) => isKind(x.e) && x.f.tpl === r.id)) records.push({ e: 'tpl', id: r.id, f: { ...r.f } });
   const { company, logo } = org();
-  records.push({ e: 'person', id: p.id, f: { name: p.f.name } }, { e: 'org', id: ORG, f: { company: company ?? '', logo: logo ?? null } });
+  records.push({ e: 'person', id: p.id, f: { name: p.f.name, face: p.f.face ?? null } }, { e: 'org', id: ORG, f: { company: company ?? '', logo: logo ?? null } });
 
   const names = new Map<string, string>();
   const blobs: { name: string; bytes: Bytes }[] = [];
@@ -272,6 +272,8 @@ export async function takeGuestFile(keys: VaultKeys, bytes: Bytes): Promise<numb
     const f = next.rights[c.id] === 'edit' ? next.base[c.id] : undefined;
     if (!f || same(f[c.k], c.v)) continue;
     const sent = g!.sent[mark(c)];
+    // Переданий коментар власник видалив.
+    if (sent !== undefined && c.k.startsWith('c.') && f[c.k] === null) continue;
     if (!same(f[c.k], c.was)) {
       // Передану зміну власник уже бачив і лишив своє значення.
       if (sent === canonical(c.v)) continue;
@@ -312,6 +314,7 @@ export async function makeBackFile(keys: VaultKeys): Promise<{ bytes: Bytes; nam
 export const clashes = (): Clash[] => getLocal<Clash[]>('clash', []);
 export const dropClash = (c: Clash): Promise<void> => setLocal('clash', clashes().filter((x) => !(x.id === c.id && x.k === c.k)));
 
+const SAY = /^c\.[0-9a-f-]{36}$/;
 const FIELD = /^[\p{L}\p{N}_.:-]{1,200}$/u;
 /** Приймає зміни людини. Права перевіряє база власника, а не застосунок людини. */
 export async function takeBackFile(bytes: Bytes): Promise<{ who: string; added: number; clash: number; refused: number }> {
@@ -336,6 +339,14 @@ export async function takeBackFile(bytes: Bytes): Promise<{ who: string; added: 
     // Затверджений тут протокол людина могла правити, ще не знаючи про це.
     const closed = r?.e === 'proto' && !r.f.draft && ['approved', 'replaced', 'cancelled'].includes(r.f.state);
     const m = mark(c);
+    // Коментар пишуть лише від свого імені, і чужого змінити не можна. Підписаного він не змінює, тому дозволений і до затвердженого протоколу.
+    if (r && c.k.startsWith('c.') && had[m] !== canonical(c.v)) {
+      const now = r.f[c.k];
+      if (r.e !== c.e || !SAY.test(c.k) || (now && now.by !== p.id) || (c.v && (c.v.by !== p.id || typeof c.v.t !== 'string'))) refused += 1;
+      // Видалений тут коментар не повертається.
+      else if (now || c.was === null) { ok.push({ ...c, v: c.v && { t: c.v.t, by: p.id, name: p.f.name, at: +c.v.at || body.at, ...(c.v.ed ? { ed: +c.v.ed || body.at } : {}) } }); back[m] = canonical(c.v); }
+      continue;
+    }
     if (r && had[m] === canonical(c.v)) { back[m] = had[m]; continue; }
     if (!r || r.e !== c.e || !FIELD.test(c.k) || c.k.startsWith('_') || c.k === '__proto__' || c.k === 'prev' || forged || closed) refused += 1;
     else { ok.push(c); back[m] = canonical(c.v); }
@@ -351,7 +362,7 @@ export async function takeBackFile(bytes: Bytes): Promise<{ who: string; added: 
     if (same(now, c.v)) continue;
     // Опис прив'язаних записів база складає сама: у людини вони могли бути не всі.
     if (c.k === 'seen' && c.v) { put.set(c.id, { ...put.get(c.id), seen: 'now' }); continue; }
-    if (c.k !== 'seen' && !same(now, c.was)) { clash.push({ ...c, by: p.id }); continue; }
+    if (c.k !== 'seen' && !SAY.test(c.k) && !same(now, c.was)) { clash.push({ ...c, by: p.id }); continue; }
     put.set(c.id, { ...put.get(c.id), [c.k]: c.v });
     added += 1;
   }

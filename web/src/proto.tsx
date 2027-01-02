@@ -1,3 +1,4 @@
+import { Comments } from './comments.tsx';
 import { Clock } from './clockface.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { all, canEdit, guest, codeRule, every, find, freeNumber, get, getLocal, live, setLocal, me, save, useStore, type Rec } from './store.ts';
@@ -54,7 +55,7 @@ export async function startRevision(p: Rec): Promise<void> {
   const open = nextOf(p.id)[0];
   if (open) return go(pathOf(open, '/edit'));
   const id = crypto.randomUUID();
-  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|pre\.|was\.|state$|draft$|back$|parts$|seen$|archived$|cancel$)/.test(k)));
+  const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|c\.|pre\.|was\.|state$|draft$|back$|parts$|seen$|archived$|cancel$)/.test(k)));
   await save('proto', id, { ...keep, draft: true, at: Date.now(), ed: (p.f.ed ?? 1) + 1, prev: p.id });
   go(`/protos/${id}/edit`);
 }
@@ -429,6 +430,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           </div>
         </div>
       )}
+      {view === 0 && <Comments key={r.id} r={r} />}
     </>
   );
 }

@@ -21,6 +21,7 @@ function nameOf(r: Rec, field: string): string {
   if (field.startsWith('tie.')) return 'Прив\'язка поля';
   if (field.startsWith('part.')) return 'Що входить у виріб';
   if (field.startsWith('sign.')) return 'Підпис';
+  if (field.startsWith('c.')) return 'Коментар';
   return NAMES[field] ?? 'Службове поле';
 }
 function valueOf(field: string, v: any): string {
@@ -29,7 +30,7 @@ function valueOf(field: string, v: any): string {
   if (field === 'type') return typeName(v);
   if (typeof v === 'boolean') return v ? 'Так' : 'Ні';
   if (Array.isArray(v)) return `Записів: ${v.length}`;
-  if (typeof v === 'object') return v.name ?? (v.i !== undefined ? titleOf(get('item', v.i) ?? ({ f: { name: 'Не вибрано' } } as unknown as Rec)) : 'Інше значення');
+  if (typeof v === 'object') return v.t && v.by ? v.t : v.name ?? (v.i !== undefined ? titleOf(get('item', v.i) ?? ({ f: { name: 'Не вибрано' } } as unknown as Rec)) : 'Інше значення');
   const r = typeof v === 'string' ? find(v) : null;
   return r ? titleOf(r) : String(v).replace('.', ',');
 }

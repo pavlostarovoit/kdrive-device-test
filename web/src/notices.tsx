@@ -1,7 +1,7 @@
 /** Сповіщення: що сталося. Те, що треба зробити, стоїть у «Завданнях», а повний перелік змін — у журналі бази. */
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
-import { getLocal, guest, readAllNews } from './store.ts';
+import { getLocal, guest, me, readAllNews } from './store.ts';
 import { clock, day, personName, plural, titleOf, when } from './domain.ts';
 import { ACT } from './icons.ts';
 import { about, lateRule, mark, visit, type Inbox } from './tasks.tsx';
@@ -9,7 +9,7 @@ import { Chips, Empty, go, Icon, ICONS, KIND_ICON, Link, pathOf } from './ui.tsx
 
 type Kind = 'late' | 'news' | 'app';
 /** `list` — зміни одного дня, зібрані в один запис. */
-export interface Note { key: string; kind: Kind; title: string; sub: string; at: number; fresh: boolean; go?: () => void; list?: Note[] }
+export interface Note { key: string; kind: Kind; title: string; sub: string; at: number; fresh: boolean; by?: string; go?: () => void; list?: Note[] }
 /** Вид сповіщення видно за іконкою. */
 const ICON: Record<Kind, [icon: string, name: string]> = { late: [ICONS.clock, 'Нагадування'], news: [ICONS.history, 'Зміна в базі'], app: [ICONS.fresh, 'Застосунок'] };
 /** Скільки сповіщень показано; решта змін є в журналі. */
@@ -30,15 +30,16 @@ export function notesOf(box: Inbox, onApp: (from: string) => void): Note[] {
   for (const u of getLocal<Update[]>('updates', [])) out.push({ key: `app:${u.v}`, kind: 'app', title: `Застосунок оновлено до версії ${u.v}`, sub: 'Що нового', at: u.at, go: () => onApp(u.from) });
   const days = new Map<string, Note[]>();
   for (const x of box.news) {
-    if (x.e.own) continue;
+    // Коментар людини з доступом приймає цей пристрій, але написав його хтось інший.
+    if (x.e.own && !(x.quote && x.e.by !== me()?.id)) continue;
     // «Виріб 001: додано» ділиться на назву й дію: назву видно першою.
     const i = x.text.lastIndexOf(': ');
     const did = x.text.slice(i + 2);
     const d = day(x.e.at);
     if (!days.has(d)) days.set(d, []);
-    days.get(d)!.push({ key: x.e.key, kind: 'news', title: x.text.slice(0, i), sub: [did[0].toUpperCase() + did.slice(1), personName(x.e.by)].filter(Boolean).join(', '), at: x.e.at, fresh: x.fresh, go: () => visit(x) });
+    days.get(d)!.push({ key: x.e.key, kind: 'news', title: x.text.slice(0, i), by: personName(x.e.by), sub: x.quote ? `${personName(x.e.by) || 'Коментар'}: «${x.quote}»` : [did[0].toUpperCase() + did.slice(1), personName(x.e.by)].filter(Boolean).join(', '), at: x.e.at, fresh: x.fresh, go: () => visit(x) });
   }
-  const who = (d: Note[]) => [...new Set(d.map((n) => n.sub.split(', ')[1]).filter(Boolean))].join(', ');
+  const who = (d: Note[]) => [...new Set(d.map((n) => n.by).filter(Boolean))].join(', ');
   return [
     ...out.map((x) => ({ ...x, fresh: !read[x.key] })),
     ...[...days].flatMap(([d, list]): Note[] => (list.length <= LOOSE ? list : [{ key: `day:${d}`, kind: 'news', title: `${plural(list.length, 'зміна', 'зміни', 'змін')} в базі`, sub: who(list), at: list[0].at, fresh: list.some((x) => x.fresh), list }])),
@@ -91,7 +92,7 @@ export function Journal({ box }: { box: Inbox }) {
     <>
       <div class="a-flt"><Chips label="Чиї зміни" value={who} opts={[{ v: '', name: 'Усі' }, { v: 'others', name: 'З інших пристроїв' }]} onPick={setWho} /></div>
       <div class="a-box">
-        {list.slice(0, max).map((x) => <button type="button" class="a-row x-log" key={x.e.key} onClick={() => visit(x)}><Icon d={KIND_ICON[x.e.e] ?? ICONS.protos} /><span class="a-rt"><strong>{x.text}</strong></span><span>{[personName(x.e.by), when(x.e.at)].filter(Boolean).join(', ')}</span></button>)}
+        {list.slice(0, max).map((x) => <button type="button" class="a-row x-log" key={x.e.key} onClick={() => visit(x)}><Icon d={KIND_ICON[x.e.e] ?? ICONS.protos} /><span class="a-rt"><strong>{x.text}</strong>{x.quote && <span class="x-q">«{x.quote}»</span>}</span><span>{[personName(x.e.by), when(x.e.at)].filter(Boolean).join(', ')}</span></button>)}
         {!list.length && <Empty>Змін ще немає</Empty>}
       </div>
       {(list.length > max || box.older) && <Link onClick={() => { if (list.length <= max) box.older?.(); setMax(max + 100); }}>Показати давніші</Link>}

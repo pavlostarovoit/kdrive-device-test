@@ -331,4 +331,11 @@ body,.a{background:#fff}
 .x-dg{flex:none;width:28px;align-self:stretch;margin-right:-12px;display:flex;align-items:center;justify-content:center;color:#949494;cursor:grab;touch-action:none}.x-line:hover .x-dg{color:#000}@media(pointer:coarse){.x-dg{width:44px}}
 .a :is(.x-line,.a-tb button)[data-drag=yes]{opacity:.45}.x-line,.x-grh{position:relative}:is(.x-line,.x-grh)[data-to]:after{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:#000;z-index:1}:is(.x-line,.x-grh)[data-to=end]:after{top:auto;bottom:-1px}
 .a-tb [data-to]{position:relative}.a-tb [data-to]:before{content:"";position:absolute;left:-13px;top:6px;bottom:6px;width:2px;background:#000}.a-tb [data-to=end]:before{left:auto;right:-3px}.a .a-tb [data-on]{background:#E3EDFF;color:#000;box-shadow:0 0 0 6px #E3EDFF}
-.a-tb .x-plus{width:32px;justify-content:center;flex:none;color:#545454}.x-grt{align-items:center}
+.a-tb .x-plus{width:32px;justify-content:center;flex:none;color:#545454}.x-grt{align-items:center}.a-av[data-i]{display:inline-flex;align-items:center;justify-content:center}.a-av>svg{width:66%;height:66%}
+.x-fc{display:flex;flex-direction:column;gap:16px}.x-fc>.x-who>.a-av{width:64px;height:64px;line-height:64px;font-size:20px}
+.x-fg{display:flex;flex-wrap:wrap;gap:4px}.a .x-fg>button{width:44px;height:44px;padding:0;border:2px solid transparent;border-radius:50%;background:transparent;display:flex;align-items:center;justify-content:center}.x-fg>button:hover{border-color:#CDCDCD}.x-fg>button[aria-checked=true]{border-color:#000}.x-fg .a-av{width:36px;height:36px;line-height:36px;font-size:11px}
+.x-pick>.a-av{width:40px;height:40px;line-height:40px;font-size:13px}
+.x-say{display:flex;gap:12px;padding:12px 16px;border-bottom:1px solid #EFEFEF}.x-say:last-child{border-bottom:0}.x-say>.a-av{width:32px;height:32px;line-height:32px;font-size:10px}.x-say>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.x-say header{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.x-say header strong{font-weight:500}.x-say time{font-size:13px;color:#545454}.a .x-say p{margin:0;color:#000;overflow-wrap:anywhere}.x-say footer{display:flex;gap:16px;font-size:13px}.a .x-say footer .a-lk{font-size:13px;color:#545454}.x-say .a-cs{margin-top:8px}
+.x-sayf{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.x-sayf>.n-f{width:100%}
+.x-note .a-rt>span,.x-q{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

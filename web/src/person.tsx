@@ -5,7 +5,8 @@
 import { useState } from 'preact/hooks';
 import { all, ENTITY_LIST, get, me, save, setLocal, type Rec } from './store.ts';
 import type { Fields } from './model.ts';
-import { Btn } from './ui.tsx';
+import { FACE } from './icons.ts';
+import { Btn, Icon, Modal } from './ui.tsx';
 
 const PREFIX = 'NULL-';
 const CODE = /^NULL-[\p{L}\p{N}]{3}$/u;
@@ -67,7 +68,42 @@ export function CodeField({ name = 'Ваш ID', value, onInput, note, auto }: { 
       {note && <small>{note}</small>}</label>
   );
 }
-export const Avatar = ({ p }: { p: Rec | null }) => <i class="a-av" data-id={isCode(p?.f.name) ? 'yes' : undefined} aria-hidden="true">{tail(p?.f.name) || '?'}</i>;
+/** Кольори позначки: тло й те, що на ньому. Зберігається ключ, тому відтінки можна змінити для всіх одразу. */
+const TINT: Record<string, [name: string, back: string, face: string]> = {
+  grey: ['Сірий', '#DFDFDF', '#000'], black: ['Чорний', '#000', '#fff'], blue: ['Синій', '#DCE8FF', '#0A3F9E'], teal: ['Бірюзовий', '#CFEDEB', '#0B4F4D'],
+  green: ['Зелений', '#D6F0DC', '#14532D'], amber: ['Жовтий', '#FFE9A8', '#6B4200'], red: ['Червоний', '#FBDDD6', '#8A230B'], violet: ['Фіолетовий', '#E6DFFA', '#4A2A91'],
+};
+/** Позначка людини: `i` — іконка, без неї три символи ID; `c` — колір. */
+export interface Face { i?: string; c?: string }
+/** `name` — підпис, якщо запису людини на цьому пристрої немає. */
+export const Avatar = ({ p, name, face }: { p: Rec | null; name?: string; face?: Face }) => {
+  const own = (face ?? p?.f.face ?? {}) as Face;
+  const tint = Object.hasOwn(TINT, own.c ?? '') ? TINT[own.c!] : null;
+  const icon = Object.hasOwn(FACE, own.i ?? '') ? FACE[own.i!] : null;
+  const who = p?.f.name ?? name;
+  return <i class="a-av" data-id={isCode(who) ? 'yes' : undefined} data-i={icon ? 'yes' : undefined} style={tint ? { background: tint[1], color: tint[2] } : undefined} aria-hidden="true">{icon ? <Icon d={icon[1]} /> : tail(who) || '?'}</i>;
+};
+
+/** Вибір позначки з готових іконок і кольорів. */
+export function FacePick({ p, onClose }: { p: Rec; onClose: () => void }) {
+  const was = (p.f.face ?? {}) as Face;
+  const [f, set] = useState<Required<Face>>({ i: was.i ?? '', c: was.c ?? 'grey' });
+  const one = (label: string, on: boolean, run: () => void, face: Face) => <button type="button" key={label} role="radio" aria-checked={on} aria-label={label} title={label} onClick={run}><Avatar p={p} face={face} /></button>;
+  const save1 = async () => {
+    const plain = !f.i && f.c === 'grey';
+    if (!plain || p.f.face) await save('person', p.id, { face: plain ? null : f });
+    onClose();
+  };
+  return (
+    <Modal title={`Іконка ${p.f.name}`} onClose={onClose}>
+      <div class="x-fc"><div class="x-who"><Avatar p={p} face={f} /></div>
+        <div class="n-f"><span>Колір</span><div class="x-fg" role="radiogroup" aria-label="Колір">{Object.entries(TINT).map(([k, [name]]) => one(name, f.c === k, () => set({ ...f, c: k }), { i: f.i, c: k }))}</div></div>
+        <div class="n-f"><span>Іконка</span><div class="x-fg" role="radiogroup" aria-label="Іконка">{one('Літери ID', !f.i, () => set({ ...f, i: '' }), { c: f.c })}{Object.entries(FACE).map(([k, [name]]) => one(name, f.i === k, () => set({ ...f, i: k }), { i: k, c: f.c }))}</div></div>
+      </div>
+      <div class="a-cs"><Btn onClick={() => void save1()}>Зберегти</Btn><Btn second onClick={onClose}>Скасувати</Btn></div>
+    </Modal>
+  );
+}
 
 /** Зміна коду в налаштуваннях і під час першого запуску після оновлення. */
 export function EditCode({ p, name, onDone, onCancel }: { p: Rec; name?: string; onDone?: () => void; onCancel?: () => void }) {

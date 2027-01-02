@@ -440,7 +440,7 @@ async function readEvents(older: boolean): Promise<Event[]> {
   const read = async (device: string, a: number, b: number): Promise<number> => {
     const rows = await r.db.getAll('log', IDBKeyRange.bound([device, a], [device, b]));
     for (const x of rows) {
-      if (!EVENT_FIELDS.has(x.field)) continue;
+      if (!EVENT_FIELDS.has(x.field) && !x.field.startsWith('c.')) continue;
       const c = JSON.parse(x.line) as { hlc: string; value: any; by?: string };
       found.push({ key: `${x.device}:${x.seq}`, e: x.entity as Entity, id: x.id, field: x.field, value: c.value, at: hlcTime(c.hlc), by: c.by ?? '', own: x.device === r.device });
     }

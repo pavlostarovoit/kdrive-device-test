@@ -1,4 +1,5 @@
 /** Завдання: що чекає на людину. Кожен запис названо один раз, поруч дія. Що змінилося, показують сповіщення. */
+import { isSay, toComments } from './comments.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { all, canEdit, conflicts, every, events, find, get, getLocal, guest, hasOlder, cmpOn, org, setLocal, syncState, useStore, type Event, type Rec } from './store.ts';
 import { day, duplicates, personName, plural, progress, protoPlaces, signName, subjectOf, titleOf } from './domain.ts';
@@ -61,7 +62,9 @@ export function useInbox() {
   const read = getLocal<Record<string, boolean>>('read', {});
   const from = getLocal<Record<string, number>>('newsFrom', {});
   const isNew = (e: Event) => !e.own && +e.key.slice(e.key.lastIndexOf(':') + 1) > (from[e.key.slice(0, e.key.lastIndexOf(':'))] ?? 0);
-  const news = guest() ? [] : ev.filter((e) => KIND_NAME[e.e]).map((e) => ({ e, text: tell(e), fresh: read[e.key] === undefined ? isNew(e) : !read[e.key] })).filter((x) => x.text);
+  // Коментар стає подією один раз: правки тексту й заміна ID у ньому нових подій не дають. Журнал іде від найновіших.
+  const said = new Map(ev.filter((e) => isSay(e.field)).map((e) => [`${e.id} ${e.field}`, e.key]));
+  const news = guest() ? [] : ev.filter((e) => KIND_NAME[e.e] && (!isSay(e.field) || said.get(`${e.id} ${e.field}`) === e.key)).map((e) => ({ e, text: tell(e), quote: isSay(e.field) ? (get(e.e, e.id)?.f[e.field]?.t as string) : '', fresh: read[e.key] === undefined ? isNew(e) : !read[e.key] })).filter((x) => x.text);
   const s = syncState();
   const lateSync = !guest() && late.sync > 0 && !!s.oldest && Date.now() - s.oldest > late.sync * 3_600_000;
   const n = { sync: guest() ? new Set(unsent().map((c) => c.id)).size : s.unsaved, todo: todo.length + sign.length };
@@ -75,6 +78,7 @@ function tell(e: Event): string {
   const r = get(e.e, e.id);
   if (!r) return '';
   const n = `${KIND_NAME[e.e]} ${titleOf(r)}`;
+  if (isSay(e.field)) return r.f[e.field]?.t ? `${n}: новий коментар` : '';
   if (e.field === '_deleted') return `${n}: ${e.value ? 'видалено' : 'відновлено'}`;
   if (e.field === 'archived') return `${n}: ${e.value ? 'в архіві' : 'повернуто з архіву'}`;
   if (e.field === 'draft') return e.value || e.e === 'proto' ? '' : `${n}: додано`;
@@ -83,7 +87,9 @@ function tell(e: Event): string {
 export const mark = (keys: string[], to: boolean) => setLocal('read', { ...getLocal('read', {}), ...Object.fromEntries(keys.map((k) => [k, to])) });
 export const visit = ({ e }: Inbox['news'][number]) => {
   const r = get(e.e, e.id);
-  if (r) go(pathOf(r));
+  if (!r) return;
+  go(pathOf(r));
+  if (isSay(e.field)) toComments();
 };
 
 const Todos = ({ title, list }: { title: string; list: Todo[] }) => (

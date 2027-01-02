@@ -60,7 +60,7 @@ export function ShareBox({ r, onClose }: { r: Rec; onClose: () => void }) {
   const open = list.filter((p) => shareOf(p, r.id));
   return (
     <Modal title={`Доступ до ${titleOf(r)}`} onClose={onClose}><div class="x-share">
-      <p>Людина побачить цей запис і те, що до нього прив'язано. Решту її пароль не відкриває.</p>
+      <p>Людина побачить цей запис із коментарями й те, що до нього прив'язано. Решту її пароль не відкриває.</p>
       {list.map((p) => <div class="a-row" key={p.id}><span class="a-rt"><strong>{p.f.name}</strong><WithProtos p={p} r={r} /></span><Level p={p} r={r} /></div>)}
       {add || !list.length ? <NewGuest onDone={(id) => { setAdd(false); void setShare(find(id)!, r.id, { m: 'view' }); }} onCancel={list.length ? () => setAdd(false) : undefined} /> : <Link onClick={() => setAdd(true)}>+ Нова людина</Link>}
       {open.some(isUnsaved) && <p>Доступ подіє, коли ви збережете базу у файл, а людина його додасть.</p>}
