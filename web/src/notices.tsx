@@ -92,7 +92,7 @@ export function Journal({ box }: { box: Inbox }) {
     <>
       <div class="a-flt"><Chips label="Чиї зміни" value={who} opts={[{ v: '', name: 'Усі' }, { v: 'others', name: 'З інших пристроїв' }]} onPick={setWho} /></div>
       <div class="a-box">
-        {list.slice(0, max).map((x) => <button type="button" class="a-row x-log" key={x.e.key} onClick={() => visit(x)}><Icon d={KIND_ICON[x.e.e] ?? ICONS.protos} /><span class="a-rt"><strong>{x.text}</strong>{x.quote && <span class="x-q">«{x.quote}»</span>}</span><span>{[personName(x.e.by), when(x.e.at)].filter(Boolean).join(', ')}</span></button>)}
+        {list.slice(0, max).map((x) => <button type="button" class="a-row x-log" key={x.e.key} onClick={() => visit(x)}><Icon d={KIND_ICON[x.e.e] ?? ICONS.protos} /><span class="a-rt"><strong>{x.text}</strong>{x.quote && <span class="x-quote">«{x.quote}»</span>}</span><span>{[personName(x.e.by), when(x.e.at)].filter(Boolean).join(', ')}</span></button>)}
         {!list.length && <Empty>Змін ще немає</Empty>}
       </div>
       {(list.length > max || box.older) && <Link onClick={() => { if (list.length <= max) box.older?.(); setMax(max + 100); }}>Показати давніші</Link>}
