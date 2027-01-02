@@ -1,11 +1,11 @@
 /** Профіль: хто працює на цьому пристрої й налаштування, які діють лише тут. У файл бази вони не потрапляють. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { unlockVault, type KeyFile } from '../../core/src/index.ts';
 import { parseShift, setZone, showShift, zone, zoneOffset } from './time.ts';
 import { getLocal, guest, live, me, setLocal, syncState, theVault, useStore } from './store.ts';
 import { byOrder, clock, day, plural } from './domain.ts';
 import { checkPin, hasPin, lockAfter, PIN, pinWait, removePin, setPin } from './pin.ts';
-import { Ask, Btn, Chips, go, ICONS, Link, Modal, Sec, Select, Text } from './ui.tsx';
+import { Ask, Btn, Chips, go, Icon, ICONS, Link, Modal, Sec, Select, Text } from './ui.tsx';
 import { lateRule } from './tasks.tsx';
 import { KeyFilePick } from './keyfile.tsx';
 import { unsent } from './guest.ts';
@@ -16,9 +16,8 @@ import { News } from './news.tsx';
 /** Секції профілю. Ті самі пункти й у тому самому порядку є в меню людини в хедері. */
 export const profileRows = (): [key: string, name: string, icon: string][] => [
   guest() ? ['pass', 'Ваш пароль', ICONS.lock] : ['id', 'ID і людина', ICONS.user],
-  ['pin', 'PIN-код', ICONS.pin], ['notes', 'Сповіщення', ICONS.bell], ['time', 'Дата й час', ICONS.clock], ['data', 'Дані в цьому браузері', ICONS.disk],
+  ['pin', 'PIN-код', ICONS.pin], ['notes', 'Сповіщення', ICONS.bell], ['time', 'Дата й час', ICONS.clock], ['data', 'Дані в браузері', ICONS.disk],
 ];
-const secId = (k: string) => `my-${k}`;
 
 /** Вихід з бази: спершу зберегти зміни, якщо вони є. */
 export function Leave({ onExit, onClose }: { onExit: () => void; onClose: () => void }) {
@@ -34,7 +33,7 @@ function Notes() {
   const opts = [['0', 'Не нагадувати'], ['4', '4 год'], ['24', '1 доба'], ['72', '3 доби'], ['168', '7 діб']].map(([v, name]) => ({ v, name }));
   const row = (k: 'draft' | 'sync', name: string) => <div class="n-f"><span>{name}</span><Chips label={name} value={String(late[k])} opts={opts} onPick={(v) => void setLocal('late', { ...getLocal('late', {}), [k]: +v })} /></div>;
   return (
-    <Sec title="Сповіщення" id={secId('notes')}><div class="a-box a-pad">
+    <Sec title="Сповіщення"><div class="a-box a-pad">
       {row('draft', 'Протокол не заповнено довше ніж')}
       {!guest() && row('sync', 'Базу не збережено у файл довше ніж')}
       <p>Діє лише на цьому пристрої. Сповіщення видно, коли застосунок відкрито.</p>
@@ -56,7 +55,7 @@ function Time() {
   }, []);
   const bad = Number.isNaN(parseShift(t));
   return (
-    <Sec title="Дата й час" id={secId('time')}><div class="a-box a-pad">
+    <Sec title="Дата й час"><div class="a-box a-pad">
       <div class="n-f"><span>Зараз у застосунку</span><strong class="x-code">{day(Date.now())}, {clock(Date.now(), true)}</strong></div>
       <div class="n-f"><span>Часовий пояс</span><Chips label="Часовий пояс" value={z.mode} opts={[{ v: '', name: 'Як у браузері' }, { v: 'zone', name: 'Вибрати пояс' }, { v: 'shift', name: 'Поправка' }]} onPick={(v) => void setZone({ ...z, mode: v as typeof z.mode })} /></div>
       {z.mode === 'zone' && <div class="n-f"><span>Пояс</span><Select label="Пояс" value={z.zone ?? ''} opts={allZones()} onPick={(v) => void setZone({ ...z, zone: v })} /><small>Літній і зимовий час враховано.</small></div>}
@@ -102,7 +101,7 @@ function PinCode() {
   const why = has && !old ? (forgot ? 'Введіть пароль бази.' : 'Введіть поточний PIN-код.') : act === 'off' ? '' : !PIN.test(a) ? 'PIN-код: від 4 до 8 цифр.' : a !== b ? 'PIN-коди не збігаються.' : '';
   const field = (name: string, v: string, set: (v: string) => void) => <Text name={name} type="password" mode="numeric" value={v} onInput={(x) => set(x.replace(/\D/g, '').slice(0, 8))} />;
   return (
-    <Sec title="PIN-код" id={secId('pin')}><div class="a-box a-pad">
+    <Sec title="PIN-код"><div class="a-box a-pad">
       <p>{has ? 'Застосунок просить PIN-код після кожного відкриття. Якщо його забули, увійдіть паролем бази.' : 'Закриває екран застосунку на цьому пристрої. На кожному пристрої PIN-код свій.'}</p>
       {has && <div class="n-f"><span>Коли ще блокувати</span><Chips label="Коли ще блокувати" value={String(lockAfter())} opts={LOCKS.map(([v, name]) => ({ v, name }))} onPick={(v) => void setLocal('lockAfter', +v)} /></div>}
       <div class="a-cs"><Btn second onClick={() => open('set')}>{has ? 'Змінити PIN-код' : 'Увімкнути PIN-код'}</Btn>{has && <Btn second onClick={() => open('off')}>Вимкнути</Btn>}</div>
@@ -129,7 +128,7 @@ function Stored() {
     void navigator.storage?.estimate?.().then((e) => setUsed(e.usage ?? 0));
   }, []);
   return (
-    <Sec title="Дані в цьому браузері" id={secId('data')}><div class="a-box a-pad">
+    <Sec title="Дані в браузері"><div class="a-box a-pad">
       <p>{used > 0 && `Зайнято ${(used / 1e6).toFixed(1).replace('.', ',')} МБ. `}{kept ? 'Браузер обіцяє не стирати дані сам.' : 'Браузер може стерти дані, якщо на пристрої закінчиться місце. Регулярно зберігайте ' + (g ? 'зміни' : 'базу') + ' у файл.'}</p>
       <p>Тут дані захищає лише блокування самого пристрою. PIN-код і «Вийти» закривають екран застосунку, але дані не шифрують.</p>
       {!kept && <div class="a-cs"><Btn second onClick={() => void navigator.storage?.persist?.().then(setKept)}>Просити браузер не стирати</Btn></div>}
@@ -143,38 +142,37 @@ function Version() {
   return <><p class="x-ver">Версія {__BUILD__} <Link onClick={() => setNews(true)}>Що нового</Link></p>{news && <News onClose={() => setNews(false)} />}</>;
 }
 
-/** `at` — секція, яку відкрили з меню: її позначено рамкою й прокручено на екран. */
-export function Profile({ at, onLock, onExit }: { at: string; onLock: () => void; onExit: () => void }) {
+/** Кожен розділ — окрема сторінка. Без розділу ноутбук відкриває перший, а телефон показує перелік. */
+export const profileAt = (id: string): string => profileRows().find(([k]) => k === id)?.[0] ?? '';
+export function Profile({ at: id, wide, onLock, onExit }: { at: string; wide: boolean; onLock: () => void; onExit: () => void }) {
   useStore();
-  const page = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    for (const s of page.current!.querySelectorAll<HTMLElement>('.a-sec')) s.toggleAttribute('data-at', s.id === secId(at));
-    page.current!.querySelector('[data-at]')?.scrollIntoView({ block: 'center' });
-  }, [at]);
   const [act, setAct] = useState<'' | 'name' | 'out'>('');
   const p = me();
   const g = guest();
+  const rows = profileRows();
+  const at = profileAt(id) || (wide ? rows[0][0] : '');
   const people = live('person').filter((x) => !x.f.guest).sort(byOrder);
+  const first = !at || at === rows[0][0];
+  const quit = <div class="a-cs">{hasPin() && <Btn second onClick={onLock}>Заблокувати</Btn>}<Btn second onClick={() => setAct('out')}>Вийти</Btn></div>;
   return (
     <>
       <div class="a-hd">
-        <div class="a-tt"><div class="x-who"><Avatar p={p} /><div><h1>{p?.f.name ?? 'Людину не вибрано'}</h1><p>{g ? `Вам відкрито: ${plural(Object.keys(g.rights).length, 'запис', 'записи', 'записів')}` : 'Працює на цьому пристрої'}</p></div></div>
-          <div class="a-cs">{hasPin() && <Btn second onClick={onLock}>Заблокувати</Btn>}<Btn second onClick={() => setAct('out')}>Вийти</Btn></div></div>
+        <div class="a-tt">{at ? <h1>{rows.find(([k]) => k === at)![1]}</h1>
+          : <div class="x-who"><Avatar p={p} /><div><h1>{p?.f.name ?? 'Людину не вибрано'}</h1><p>{g ? `Вам відкрито: ${plural(Object.keys(g.rights).length, 'запис', 'записи', 'записів')}` : 'Працює на цьому пристрої'}</p></div></div>}
+          {(wide ? first : !at) && quit}</div>
         {act === 'out' && <Leave onExit={onExit} onClose={() => setAct('')} />}
         {act === 'name' && p && <Modal title="Змінити ID" onClose={() => setAct('')}><EditCode p={p} onDone={() => setAct('')} onCancel={() => setAct('')} /></Modal>}
       </div>
-      <div class="a-td" ref={page}>
-        <div class="a-col">
-          {!g && p && <Sec title="ID і людина" id={secId('id')}><div class="a-box a-pad">
+      {!at ? <div class="a-box">{rows.map(([k, name, icon]) => <button type="button" class="a-row x-mr" key={k} onClick={() => go(`/profile/${k}`)}><Icon d={icon} size={24} /><span class="a-rt"><strong>{name}</strong></span></button>)}</div>
+        : <div class="a-td a-one x-one">
+          {at === 'id' && p && <Sec title="ID і людина"><div class="a-box a-pad">
             <div class="n-f"><span>Ваш ID</span><div class="x-pick"><strong>{p.f.name}</strong><Link onClick={() => setAct('name')}>Змінити ID</Link></div><small>Ним підписано ваші протоколи. Зміна оновить усі записи.</small></div>
-            {people.length > 1 && <div class="n-f"><span>Хто зараз працює на цьому пристрої</span><Chips label="Люди" value={p.id} opts={people.map((x) => ({ v: x.id, name: x.f.name }))} onPick={(id) => void setLocal('me', id)} /></div>}
+            {people.length > 1 && <div class="n-f"><span>Хто зараз працює на цьому пристрої</span><Chips label="Люди" value={p.id} opts={people.map((x) => ({ v: x.id, name: x.f.name }))} onPick={(x) => void setLocal('me', x)} /></div>}
           </div></Sec>}
-          {g && <Sec title="Ваш пароль" id={secId('pass')}><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec>}
-          <PinCode /><Notes />
-        </div>
-        <div class="a-col"><Time /><Stored /></div>
-      </div>
-      <Version />
+          {at === 'pass' && <Sec title="Ваш пароль"><div class="a-box a-pad"><p>Новий пароль задає той, хто надав вам доступ. Він почне діяти, коли ви додасте новий файл.</p></div></Sec>}
+          {at === 'pin' ? <PinCode /> : at === 'notes' ? <Notes /> : at === 'time' ? <Time /> : at === 'data' ? <Stored /> : null}
+        </div>}
+      {(!at || (wide && first)) && <Version />}
     </>
   );
 }

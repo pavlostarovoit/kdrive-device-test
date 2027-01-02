@@ -21,7 +21,7 @@ import { Conflict } from './conflict.tsx';
 import { BasePage } from './exchange.tsx';
 import { NoteList, notesOf, unread } from './notices.tsx';
 import { People } from './people.tsx';
-import { Profile } from './profile.tsx';
+import { Profile, profileAt, profileRows } from './profile.tsx';
 import { Seek } from './seek.tsx';
 import { BASE, baseAt, BaseHome, baseName, fileNote, Header } from './header.tsx';
 import { Off } from './labs.tsx';
@@ -73,9 +73,10 @@ function parentPage(page: string, id: string, act: string, wide: boolean): [path
   if (id && page in LISTS) {
     const r = find(id);
     // Чернетку зі списку відкривають одразу у формі, тож сторінки між ними немає.
-    return act && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [page === 'tpls' ? '/setup/tpls' : `/${page}`, LISTS[page].title];
+    return act === 'edit' && r && !r.f.draft ? [pathOf(r), titleOf(r)] : [page === 'tpls' ? '/setup/tpls' : `/${page}`, LISTS[page].title];
   }
   if (wide) return null;
+  if (page === 'profile' && profileAt(id)) return ['/profile', 'Профіль'];
   if (page === 'notices') return ['/today', NAV.today[0]];
   if (!guest() && baseAt(page, id)) return ['/base', 'База'];
   return UNDER.includes(page) ? ['/more', 'Ще'] : null;
@@ -142,9 +143,10 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   // На ноутбуці перелік бази стоїть у бічному меню, тож окрема сторінка для нього не потрібна.
   const page = r.page === 'base' && (wide || guest()) ? 'file' : r.page;
   const at = baseAt(page, id);
-  if (!at && page !== 'base') before = r.key.replace(/^#/, '') || '/today';
+  if (!at && !['base', 'profile'].includes(page)) before = r.key.replace(/^#/, '') || '/today';
   // Без права редагувати замість форми відкривається сам запис.
-  const act = canEdit(id) ? r.act : '';
+  const tab = ['protos', 'log'].includes(r.act) ? r.act : '';
+  const act = canEdit(id) && !tab ? r.act : '';
   const shown = (k: string) => (k === 'cmp' ? cmpOn() : !guest() || k === 'today' || every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'setup' : ['conflict', 'notices'].includes(page) ? 'today' : page;
   const notes = notesOf(box, was ? [{ key: 'app', icon: ICONS.fresh, title: `Застосунок оновлено до версії ${__BUILD__}`, sub: 'Що нового', fresh: !toldNew, go: () => setNews(true) }] : []);
@@ -152,7 +154,10 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   // Підказка з назвою потрібна лише там, де самої назви не видно.
   const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
   const nav = (k: string) => <button type="button" key={k} class={WORK.includes(k) ? 'x-main' : undefined} title={hint(NAV[k][0])} aria-current={section === k ? 'page' : undefined} onClick={() => go(`/${k}`)}><Icon d={NAV[k][1]} /><span>{NAV[k][0]}</span>{k === 'today' && badge}</button>;
-  const profile = <Profile at={id} onLock={onLock} onExit={onExit} />;
+  const mine = page === 'profile';
+  // Бічне меню провалюється в базу або в профіль; стрілка повертає на сторінку, з якої прийшли.
+  const inner = at && !guest() ? { title: 'База', now: at, groups: BASE } : mine ? { title: 'Профіль', now: `/profile/${profileAt(id) || profileRows()[0][0]}`, groups: [['', profileRows().map(([k, name, icon]) => [`/profile/${k}`, name, icon])]] as typeof BASE } : null;
+  const profile = <Profile at={id} wide={wide} onLock={onLock} onExit={onExit} />;
   const body = page === 'file' ? <BasePage at={at} title={baseName(at)} box={box} />
     : page === 'base' ? <BaseHome />
     : page === 'profile' || (guest() && ['setup', 'people'].includes(page)) ? profile
@@ -164,21 +169,21 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
           : page === 'cmp' && !cmpOn() ? <Off name={NAV.cmp[0]} />
           : !(page in LISTS) ? <Tasks box={box} wide={wide} unread={unread(notes)} onSeek={() => setSeek(true)} />
             : !id ? <List key={page} page={page} wide={wide} />
-              : page === 'items' ? (act ? <ItemForm key={id} id={id} query={query} /> : <ItemPage key={id} id={id} />)
+              : page === 'items' ? (act ? <ItemForm key={id} id={id} query={query} /> : <ItemPage key={id} id={id} tab={tab} />)
                 : page === 'protos' ? (act ? <ProtoForm key={id} id={id} query={query} /> : <ProtoPage key={r.key} id={id} query={query} />)
                   : page === 'tpls' ? (act ? <TemplateForm key={id} id={id} query={query} /> : <TemplatePage key={id} id={id} />)
                     : page === 'cmp' ? (act ? <CmpForm key={id} id={id} /> : <CmpPage key={id} id={id} />)
-                      : (act ? <ThingForm key={id} e={LISTS[page].e as Thing} id={id} query={query} /> : <ThingPage key={id} e={LISTS[page].e as Thing} id={id} />);
+                      : (act ? <ThingForm key={id} e={LISTS[page].e as Thing} id={id} query={query} /> : <ThingPage key={id} e={LISTS[page].e as Thing} id={id} tab={tab} />);
   const up = parentPage(page, id, act, wide);
   return (
     <div class="a"><div class="a-fr">
       {wide && <Header box={box} notes={notes} at={page === 'profile' ? page : at} onSeek={() => setSeek(true)} onLock={onLock} onExit={onExit} onReadApp={readApp} />}
       <div class="a-mid">
       {wide && (
-        <nav class="a-side" aria-label={at && !guest() ? 'База' : 'Розділи'} data-fold={getLocal('fold', false) ? 'yes' : undefined}>
-          {at && !guest() ? <>
-            <button type="button" class="x-up" aria-label="База: назад до розділів" title="Назад до розділів" onClick={() => go(before)}><Icon d={ICONS.leave} /><span>База</span></button>
-            {BASE.map(([title, rows]) => <div key={title} role="group" aria-label={title || undefined}>{title ? <p>{title}</p> : <hr />}{rows.map(([path, name, icon]) => <button type="button" key={path} title={hint(name)} aria-current={path === at ? 'page' : undefined} onClick={() => go(path)}><Icon d={icon} /><span>{name}</span></button>)}</div>)}
+        <nav class="a-side" aria-label={inner?.title ?? 'Розділи'} data-fold={getLocal('fold', false) ? 'yes' : undefined}>
+          {inner ? <>
+            <button type="button" class="x-up" aria-label={`${inner.title}: назад до розділів`} title="Назад до розділів" onClick={() => go(before)}><Icon d={ICONS.leave} /><span>{inner.title}</span></button>
+            {inner.groups.map(([title, rows], i) => <div key={title} role="group" aria-label={title || undefined}>{title ? <p>{title}</p> : i > 0 && <hr />}{rows.map(([path, name, icon]) => <button type="button" key={path} title={hint(name)} aria-current={path === inner.now ? 'page' : undefined} onClick={() => go(path)}><Icon d={icon} /><span>{name}</span></button>)}</div>)}
           </> : <>
             {WORK.filter(shown).map(nav)}
             {STOCK.some(shown) && <><hr /><p>Склад</p></>}{STOCK.filter(shown).map(nav)}

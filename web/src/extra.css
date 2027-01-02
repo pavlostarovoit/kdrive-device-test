@@ -265,7 +265,8 @@ body,.a{background:#fff}
 @container app (min-width:760px){.a-flt .x-q>.x-cols-b{order:1}.a-flt>.a-cs{order:2}}
 .x-ppl td>small{display:block;font-size:13px}.x-ppl th .a-av{width:28px;height:28px;line-height:28px}
 .x-strip[data-bad]>:is(svg,span){color:#C13211}
-.a .a-sec[data-at]{outline:1px solid #666;outline-offset:-1px}
+/* Розділ на власній сторінці: назва вже стоїть у заголовку сторінки. */
+.x-one>.a-sec>h2{display:none}.a .x-one>.a-sec>.a-box.a-pad{padding-top:16px;border-top:0}
 @media(min-width:760px){html{scroll-padding-top:56px}}
 .x-lab{cursor:pointer}.x-lab>input{flex:none;width:18px;height:18px;margin:0;accent-color:#000}
 .a small[data-t=warn],.a .a-rt>span[data-t=warn]{color:#8A4B00}.a small[data-t=bad],.a .a-rt>span[data-t=bad]{color:#C13211}
@@ -317,3 +318,9 @@ body,.a{background:#fff}
 .x-ask>div,.x-ask .x-share{display:grid;gap:16px}.x-ask>div{padding:24px}.x-ask h2{margin:0;font-size:18px;line-height:24px;font-weight:600;overflow-wrap:anywhere}.x-ask p{margin:0}
 @media(max-width:759px){.x-ask{font-size:16px;line-height:24px}.x-ask>div{padding:20px 16px}}
 @container app (max-width:759px){.a-hd>.a-cs{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}.a-hd>.a-cs>*{flex:none}}
+/* Сторінка запису: назва поля й значення поруч, зв'язки одним переліком, протокол із замірами однією карткою. */
+.x-dl .a-kv{justify-content:flex-start}.x-dl .a-kv>span{flex:0 0 40%;max-width:220px}.x-dl .a-kv>strong{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.a .x-rel h3{margin:0;padding:10px 16px 2px;font-size:13px;line-height:20px;font-weight:500;color:#545454}.x-rel>[role=group]+[role=group]{border-top:1px solid #DFDFDF}.x-rel h3+.a-row{border-top:0}
+.a .x-made{margin:0;font-size:13px;color:#545454}.x-pl>.a-row strong{font-size:16px}.x-pl .a-kv{justify-content:flex-start}.x-pl .a-kv>span{flex:0 0 40%;max-width:280px}.x-pl .a-kv>strong{text-align:left;flex:1}.x-pl .a-phs>.x-l{flex:1 0 100%}
+.x-pl>details{border-top:1px solid #EFEFEF}.x-pl>details>summary{padding:10px 16px;color:#545454;font-size:var(--f);cursor:pointer}
+@container app (max-width:759px){.a-main>.x-pl,.a-one>.x-pl{margin:0 -16px;border-radius:0;border-left:0;border-right:0}}

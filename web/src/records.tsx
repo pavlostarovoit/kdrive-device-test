@@ -7,14 +7,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { ShareBox } from './share.tsx';
 import { canEdit, guest, find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
-  byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, mentions, numberTaken, nextOf, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
+  byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, linkedFrom, mentions, type Mention, numberTaken, nextOf, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
 } from './domain.ts';
 import { isKind, cardFields, titled, inputs, filled, isNumber, isThing, num, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, newPath, pathOf, Photos, Picker, REC_ICON, RecRow, Sec, Select, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
 import { newProto, reopen, SIGN, signNext, startAt, startRevision } from './proto.tsx';
 
@@ -347,15 +347,9 @@ export function History({ r, v }: { r: Rec; v: number }) {
 
 // ---- згадки
 
-/** Усе, що протоколи записали саме про цей складник, креслення, матеріал чи обладнання. */
-function Mentions({ r }: { r: Rec }) {
-  const list = mentions(r);
-  if (!list.length) return null;
-  return (
-    <Sec title="Згадки в протоколах" hit={list.some((m) => m.secs.length > 0)}>
-      {list.map(({ p, secs, fields, empty }) => (
-        <div class="a-box" key={p.id}>
-          <RecRow r={p} onClick={() => go(`${pathOf(p)}${secs.length || fields.length ? `?part=${r.id}` : ''}`)} />
+/** Усе, що протокол записав саме про цей запис: заміри, рішення, фото. */
+const Told = ({ m: { secs, fields } }: { m: Mention }) => (
+  <>
           {secs.map((s, n) => (
             <>
               {secs[n - 1]?.gid !== s.gid && <div class="a-kv x-ms"><span>{s.title.split(': ').filter((_, i, a) => i === a.length - 1 || s.title.startsWith('Замір') && !i).join(': ')}</span></div>}
@@ -370,48 +364,101 @@ function Mentions({ r }: { r: Rec }) {
             </>
           ))}
           {fields.length > 0 && <div class="a-kv"><span>Вибрано в полях</span><strong>{fields.join('; ')}</strong></div>}
-          {!secs.length && !fields.length && <div class="a-kv"><span>{empty ? 'Результатів ще немає' : 'Прив\'язано до протоколу загалом'}</span></div>}
-        </div>
-      ))}
-      {!list.length && <div class="a-box"><Empty>{r.e === 'item' ? 'У протоколах інших виробів результатів ще немає' : 'У протоколах ще не згадано'}</Empty></div>}
-    </Sec>
+  </>
+);
+
+/** Один рядок на протокол: остання редакція, попередні згорнуто. */
+interface Line1 { last: Rec; old: Rec[] }
+function linesOf(list: Rec[]): Line1[] {
+  const have = new Map(list.map((p) => [p.id, p]));
+  const next = new Map(list.filter((p) => have.has(p.f.prev)).map((p) => [p.f.prev as string, p]));
+  return list.filter((p) => !next.has(p.id)).map((last) => {
+    const old: Rec[] = [];
+    for (let p = have.get(last.f.prev); p && !old.includes(p); p = have.get(p.f.prev)) old.push(p);
+    return { last, old };
+  });
+}
+const protoRow = (p: Rec, own: boolean, extra = '') => <RecRow key={p.id} r={p} onClick={() => go(pathOf(p, own && p.f.draft && !p.f.back ? '/edit' : extra))} />;
+
+/** Сторінка запису. Вироби, матеріали, обладнання й креслення влаштовано однаково. */
+/** Рядок зв'язку. `bad` — застереження біля запису; без `r` видно лише `name` і `note`. */
+interface Rel { id: string; r?: Rec | null; kind?: string; name?: string; note?: string; bad?: string }
+type Group = [title: string, list: Rel[]];
+const TAB: [string, string][] = [['', 'Огляд'], ['protos', 'Протоколи'], ['log', 'Історія']];
+function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Rec; tab: string; v: number; sub: string; why?: string; data: [string, preact.ComponentChildren][]; groups: Group[]; files?: preact.ComponentChildren; url?: preact.ComponentChildren; ver: Rec[] }) {
+  const a = useActions(r, true);
+  const told = new Map(mentions(r).map((m) => [m.p.id, m]));
+  const lines = linesOf([...new Set([...ver, ...[...told.values()].map((m) => m.p)])].sort((x, y) => (y.f.at ?? 0) - (x.f.at ?? 0)));
+  const mine = new Set(ver.map((p) => p.id));
+  const at = TAB.some(([k]) => k === tab) ? tab : '';
+  const some = groups.filter(([, list]) => list.length);
+  const fresh = a.edit && !guest() && !r.f.draft;
+  const made = [find(r.f.tpl ?? '') && `Шаблон «${find(r.f.tpl)!.f.name}»`, r.f.at && `створено ${day(r.f.at)}`].filter(Boolean).join(', ');
+  return (
+    <>
+      <Head title={titleOf(r)} sub={sub} photos={r.f.photos} below={<>{why && <p>{why}</p>}{a.notice}<Tabs label="Розділи запису" base={pathOf(r).slice(1)} at={at} tabs={TAB.map(([k, name]) => [k, name, k === 'protos' ? lines.length : 0, 'calm'])} /></>}>
+        <Chip s={card(r).state} />{fresh && <NewProto second go={() => go(newPath('proto', `?item=${r.id}`))} />}{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
+      </Head>
+      {at === 'log' ? <div class="a-td a-one"><History r={r} v={v} /></div>
+        : at === 'protos' ? (
+          <div class="a-td a-one">
+            {lines.map(({ last, old }) => {
+              const m = told.get(last.id);
+              return (
+                <div class="a-box x-pl" key={last.id}>
+                  {protoRow(last, mine.has(last.id), m && (m.secs.length || m.fields.length) ? `?part=${r.id}` : '')}
+                  {m && <Told m={m} />}
+                  {old.length > 0 && <details><summary>{`Попередні редакції: ${old.length}`}</summary>{old.map((p) => protoRow(p, false))}</details>}
+                </div>
+              );
+            })}
+            {!lines.length && <div class="a-box"><Empty>Протоколів ще немає. Тут з'являться протоколи цього запису й усе, що в них про нього записано.</Empty></div>}
+          </div>
+        ) : (
+          <div class="a-two">
+            <div class="a-g x-dl">
+              {files}
+              {data.some(([, x]) => x) && <Sec title="Дані"><Kv rows={data} /></Sec>}
+              {url}
+              {made && <p class="x-made">{made[0].toUpperCase() + made.slice(1)}</p>}
+            </div>
+            <div class="a-g">
+              {lines[0] && <Sec title="Останній протокол" action={lines.length > 1 && <Link onClick={() => go(pathOf(r, '/protos'))}>{`Усі протоколи: ${lines.length}`}</Link>}><div class="a-box">{protoRow(lines[0].last, mine.has(lines[0].last.id))}</div></Sec>}
+              {some.length > 0 && <Sec title="Зв'язки"><div class="a-box x-rel">{some.map(([t, list]) => <div role="group" aria-label={t} key={t}><h3>{t}</h3>{list.map((x) => (x.r ? <RecRow key={x.id} r={x.r} onClick={() => go(pathOf(x.r!))} extra={x.bad && <span data-bad="bad">{x.bad}</span>} /> : <div class="a-row" key={x.id}><span class="a-rt">{x.name && <strong>{x.name}</strong>}<span>{x.note}</span></span></div>))}</div>)}</div></Sec>}
+            </div>
+          </div>
+        )}
+    </>
   );
 }
+const LATE = 'Запис ще не отримано з іншого пристрою';
+/** `f` — запис, у якому збережено прив'язки: він пам'ятає вид запису, якого ще немає на пристрої. */
+const rels = (ids: string[], f: Fields = {}): Rel[] => [...new Set(ids)].map((id) => {
+  const r = find(id);
+  return r ? { id, r, kind: r.e, bad: r.deleted ? 'Запис видалено' : '' } : { id, kind: f[`link.${id}`], note: LATE };
+});
+const partRels = (f: Fields, e: 'item' | 'tool'): Rel[] => partsOf(f).map((p) => {
+  const r = p.item ? find(p.item) : null;
+  if (!r) return { id: p.slot, name: typeName(p.type) || 'Без типу', note: p.item ? LATE : 'Ще не вибрано' };
+  return { id: p.slot, r, bad: r.deleted ? 'Запис видалено' : !guest() && e === 'item' && !protosOf(r.id).length && !protosWith(r.id).length ? 'Встановлено без протоколу' : '' };
+});
+const byKind = (list: Rel[]): Group[] => [...KINDS.map((e): Group => [THING[e].many, list.filter((x) => x.kind === e)]), ['Інші прив\'язки', list.filter((x) => !KINDS.includes(x.kind as Kind) && x.kind !== 'tpl')]];
 
 // ---- виріб
 
-export function ItemPage({ id }: { id: string }) {
+export function ItemPage({ id, tab }: { id: string; tab: string }) {
   const v = useStore();
   const r = get('item', id);
-  const a = useActions(r, true);
   if (!r) return <Missing />;
   const f = r.f;
-  const st = itemState(r);
   const own = protosOf(id);
-  const inside = protosWith(id);
-  const uses = links(f);
-  const through = [...new Set([...own, ...inside].flatMap((p) => usesOf(p.f)))].filter((x) => !uses.includes(x) && isThing(find(x)?.e));
-  return (
-    <>
-      <Head title={titleOf(r)} sub={typeName(f.type) || 'Тип не вказано'} photos={f.photos} below={<>{st.why && <p>{st.why}</p>}{a.notice}</>}>
-        <Chip s={st} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
-      </Head>
-      <div class="a-two">
-        <div class="a-g">
-          <Mentions r={r} />
-          <Sec title="Дані"><Kv rows={[['Тип', typeName(f.type)], ...ownFields(f).map((x) => [x.n, ownShow(f, x)] as [string, string]), ...(f.drawing || f.rev ? [['Креслення', f.drawing], ['Ревізія', f.rev]] as [string, string][] : []), ['Шаблон', find(f.tpl ?? '')?.f.name ?? 'Ще не отримано'], ['Створено', f.at && day(f.at)]]} /></Sec>
-        </div>
-        <div class="a-g">
-          <Sec title="Протоколи" action={a.edit && !guest() && !f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}>
-            <div class="a-box">{own.map((p) => <RecRow key={p.id} r={p} onClick={() => go(pathOf(p, p.f.draft && !p.f.back ? '/edit' : ''))} />)}{!own.length && <Empty>Протоколів ще немає</Empty>}</div>
-          </Sec>
-          <LinkBox tree="item" f={f} id={id} set={() => {}} fixed />
-          {through.length > 0 && <Sec title="Використано в протоколах"><div class="a-box">{through.map((x) => find(x)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>}
-          <History r={r} v={v} />
-        </div>
-      </div>
-    </>
-  );
+  const inside = partsOf(f).map((p) => p.item);
+  const uses = [...usesOf(f), ...linkedFrom(id).map((x) => x.id)].filter((x) => !inside.includes(x));
+  const through = [...new Set([...own, ...protosWith(id)].flatMap((p) => usesOf(p.f)))].filter((x) => !uses.includes(x) && isThing(find(x)?.e));
+  const data: [string, string][] = [...ownFields(f).map((x) => [x.n, ownShow(f, x)] as [string, string]), ['Креслення', f.drawing], ['Ревізія', f.rev]];
+  return <RecPage r={r} v={v} tab={tab} ver={own} sub={typeName(f.type) || 'Тип не вказано'} why={itemState(r).why}
+    data={data.some(([, x]) => x) ? data : [['Тип', typeName(f.type)]]}
+    groups={[['Входить у', rels(parentsOf(id).map((x) => x.id))], ['Складається з', partRels(f, 'item')], ...byKind(rels(uses, f)), ['Використано в протоколах', rels(through)]]} />;
 }
 export const Missing = () => <div class="a-hd"><div><h1>Запису немає</h1><p>Можливо, його ще не отримано з іншого пристрою.</p></div></div>;
 
@@ -555,42 +602,20 @@ const host = (u: string) => {
 /** Що прив'язують на сторінці запису. */
 const TIES: Record<Thing, Kind[]> = { draw: KINDS, lot: ['draw'], tool: ['tool', 'draw'] };
 
-export function ThingPage({ e, id }: { e: Thing; id: string }) {
+export function ThingPage({ e, id, tab }: { e: Thing; id: string; tab: string }) {
   const v = useStore();
   const r = get(e, id);
-  const a = useActions(r, true);
   if (!r) return <Missing />;
   const used = usedIn(id);
-  const protos = used.filter((x) => x.e === 'proto');
-  const st = thingState(r);
-  // Прив'язку креслення видно з обох боків, хоч би де її додали.
-  const own = e === 'draw' ? links(r.f).map((x) => find(x)).filter((x): x is Rec => !!x && !x.deleted) : [];
-  const other = [...new Set([...own, ...used.filter((x) => x.e !== 'proto' && (e === 'draw' || (x.e !== 'draw' && x.e !== 'tool')))])];
-  return (
-    <>
-      <Head title={titleOf(r)} sub={r.f.name || THING[e].one} photos={r.f.photos} below={<>{st?.why && <p>{st.why}</p>}{a.notice}</>}>
-        <Chip s={card(r).state} />{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
-      </Head>
-      <div class="a-two">
-        <div class="a-g">
-          {e === 'draw' && <Sec title="Файли"><Files value={r.f.files ?? []} /></Sec>}
-          <Mentions r={r} />
-          <Sec title="Дані"><Kv rows={[
-            ['Назва', r.f.name],
-            ...ownFields(r.f).map((x) => [x.n, ownShow(r.f, x)] as [string, string]),
-            ...(r.f.tpl ? [['Шаблон', find(r.f.tpl)?.f.name ?? 'Ще не отримано'] as [string, string]] : []),
-          ]} /></Sec>
-          {r.f.url && <Sec title={THING[e].url}><div class="a-box a-pad">{URL_OK.test(r.f.url) ? <a class="a-lk" href={r.f.url} target="_blank" rel="noopener noreferrer">{host(r.f.url)}</a> : <p>{r.f.url}</p>}</div></Sec>}
-        </div>
-        <div class="a-g">
-          <Sec title="Протоколи" action={a.edit && !guest() && !r.f.draft && <Link onClick={() => go(newPath('proto', `?item=${id}`))}>+ Новий протокол</Link>}><div class="a-box">{protos.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!protos.length && <Empty>Протоколів ще немає</Empty>}</div></Sec>
-          {e !== 'draw' && <LinkBox tree={e === 'tool' ? 'tool' : undefined} kinds={TIES[e]} f={r.f} id={id} set={() => {}} fixed />}
-          <Sec title={e === 'draw' ? 'До чого прив\'язано' : 'Вироби й шаблони'}><div class="a-box">{other.map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}{!other.length && <Empty>Ще не прив'язано</Empty>}</div></Sec>
-          <History r={r} v={v} />
-        </div>
-      </div>
-    </>
-  );
+  const inside = e === 'tool' ? partsOf(r.f).map((p) => p.item) : [];
+  const up = e === 'tool' ? parentsOf(id).map((x) => x.id) : [];
+  const other = rels([...links(r.f), ...linkedFrom(id).map((x) => x.id), ...used.filter((x) => x.e !== 'proto').map((x) => x.id)].filter((x) => !inside.includes(x) && !up.includes(x)), r.f);
+  const url = r.f.url as string;
+  return <RecPage r={r} v={v} tab={tab} ver={used.filter((x) => x.e === 'proto' && !x.deleted)} sub={r.f.name || THING[e].one} why={thingState(r)?.why}
+    data={ownFields(r.f).map((x) => [x.n, ownShow(r.f, x)] as [string, string])}
+    groups={[['Входить у', rels(up)], ['Складається з', e === 'tool' ? partRels(r.f, 'tool') : []], ...byKind(other), ['Шаблони', other.filter((x) => x.kind === 'tpl')]]}
+    files={e === 'draw' && r.f.files?.length > 0 && <Sec title="Файли"><Files value={r.f.files ?? []} /></Sec>}
+    url={url && <Sec title={THING[e].url}><div class="a-box a-pad">{URL_OK.test(url) ? <a class="a-lk" href={url} target="_blank" rel="noopener noreferrer">{host(url)}</a> : <p>{url}</p>}</div></Sec>} />;
 }
 
 /** Посилання й фото видно, якщо їх не прибрано в шаблоні або вони вже є. */
