@@ -1,5 +1,5 @@
 /** Стани, склад, підписи записів: усе, що виводиться з даних і не зберігається окремо. */
-import { all, canEdit, every, find, get, guest, live, once, type Rec } from './store.ts';
+import { all, canEdit, every, find, get, guest, live, once, org, type Rec } from './store.ts';
 import { wall } from './time.ts';
 import {
   OWN, decision, filled, isNumber, key, limits, outside, partOf, places, rows, rowScope, split, isRef, isSpan, showSpan, withTries, inputs, called, titled, list, cardFields, STD_FIELDS, showNum, toneOf, bound, known, tiesOf, tieKey, grouped, isThing, THINGS, type Kind, WHO, whoThing, type Thing,
@@ -36,8 +36,8 @@ export const plural = (n: number, one: string, few: string, many: string): strin
 
 export const byOrder = (a: Rec, b: Rec): number => (a.f.ord ?? 99) - (b.f.ord ?? 99) || String(a.f.name).localeCompare(String(b.f.name), 'uk');
 export const types = (): Rec[] => live('type').sort(byOrder);
-/** Групи типів виробів у порядку появи. */
-export const typeGroups = (): string[] => [...new Set(types().map((t) => t.f.group as string | undefined).filter((x): x is string => !!x))];
+/** Групи типів виробів: збережений порядок, далі ті, яких у ньому ще немає. Група може бути й порожньою. */
+export const typeGroups = (): string[] => [...new Set([...((org().groups as string[] | undefined) ?? []), ...types().map((t) => t.f.group as string | undefined)].filter((x): x is string => !!x))];
 /** Типи виробів для вибору: з групами, щойно є хоч одна. */
 export const typeOpts = (): { v: string; name: string; group?: string }[] => {
   const groups = typeGroups();

@@ -27,7 +27,8 @@ export function Releases({ since, only, fresh, few }: { since?: string | null; o
   return <>{seen.slice(0, max).map((r) => <section key={r.v}><h3>Версія {r.v}{!only && since && newer(r.v, since) && <b class="a-n">Нове</b>}</h3><ul>{r.t.map((x) => <li key={x}>{x}</li>)}</ul></section>)}{seen.length > max && <Link onClick={() => setMax(Infinity)}>Показати давніші версії</Link>}</>;
 }
 
-export function News({ since, fresh, onClose, onUpdate }: { since?: string; fresh?: boolean; onClose: () => void; onUpdate?: () => void }) {
+/** `past` — показати й давніші версії, позначивши нове. */
+export function News({ since, fresh, past, onClose, onUpdate }: { since?: string; fresh?: boolean; past?: boolean; onClose: () => void; onUpdate?: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current!;
@@ -37,7 +38,7 @@ export function News({ since, fresh, onClose, onUpdate }: { since?: string; fres
   return (
     <dialog ref={box} class="x-news" aria-label="Що нового" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <h2>Що нового</h2>
-      <div class="x-news-m" tabIndex={0}><Releases since={since} only fresh={fresh} /></div>
+      <div class="x-news-m" tabIndex={0}><Releases since={since} only={!past} few={past} fresh={fresh} /></div>
       <div class="a-cs">{onUpdate && <Btn onClick={onUpdate}>Оновити</Btn>}<Btn second={!!onUpdate} onClick={onClose}>Закрити</Btn></div>
     </dialog>
   );
@@ -53,3 +54,8 @@ export function unseen(): string | null {
   return null;
 }
 export const markSeen = (): Promise<void> => setLocal('version', __BUILD__);
+/** Запам'ятати оновлення для сповіщень. */
+export async function told(from: string): Promise<void> {
+  await setLocal('updates', [{ v: __BUILD__, from, at: Date.now() }, ...getLocal<{ v: string }[]>('updates', []).filter((x) => x.v !== __BUILD__)].slice(0, 5));
+  await markSeen();
+}

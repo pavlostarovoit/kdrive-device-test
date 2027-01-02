@@ -6,6 +6,7 @@ export { CoreError, type ErrorCode } from './errors.ts';
 export { hlcTime } from './hlc.ts';
 export type { FieldView } from './merge.ts';
 export { Replica, type EntityView, type WriteOptions } from './replica.ts';
+export { differs, isNewSince } from './unsaved.ts';
 export { importFile, type ImportResult, type Problem } from './importer.ts';
 export { acknowledgedCount, blobDelivery, deliverySummary, entityDelivery, type Delivery, type DeliverySummary } from './outbox.ts';
 export { placeVault, readVault, replaceVault, writeVerified, type Entry, type FolderStorage } from './folder.ts';

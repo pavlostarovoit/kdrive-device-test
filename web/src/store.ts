@@ -1,7 +1,7 @@
 /** Локальна база в пам'яті сторінки: читання миттєве, кожен запис іде в журнал ядра. */
 import { useEffect, useState } from 'preact/hooks';
 import {
-  acknowledgedCount, hlcTime, importBackup, parseVault, readBackup, Replica, serializeVault, writeBackup,
+  acknowledgedCount, differs, hlcTime, importBackup, isNewSince, parseVault, readBackup, Replica, serializeVault, writeBackup,
   type Bytes, type EntityView, type ImportResult, type VaultFile, type VaultKeys,
 } from '../../core/src/index.ts';
 import { wall } from './time.ts';
@@ -350,22 +350,39 @@ export const freeNumber = (e: Coded, mark = '', except = ''): string => nextNumb
 
 // ---- файл бази
 
-/** Записи, змінені після останнього файлу. Уже прочитані рядки журналу вдруге не читаються. */
-let fresh: { device: string; from: number; upto: number; ids: Set<string>; oldest: number | null } | null = null;
+/** Поля, змінені після останнього файлу, з часом першої зміни. Уже прочитані рядки журналу вдруге не читаються. */
+let fresh: { device: string; from: number; upto: number; fields: Map<string, number>; ids: Set<string> } | null = null;
+/** Понад стільки змінених полів за раз не перевіряють, чи їх повернули: стільки буває лише в базі, яку давно не зберігали. */
+const CHECK = 2000;
 async function readSync(): Promise<void> {
   if (!replica) return;
-  const { device, seq } = (await replica.db.get('self', 'self'))!;
+  const r = replica;
+  const { device, seq } = (await r.db.get('self', 'self'))!;
   const saved = getLocal<Saved | null>('saved', null);
-  const received = await acknowledgedCount(replica);
+  const received = await acknowledgedCount(r);
   const from = saved?.seq ?? 0;
-  const f = fresh?.device === device && fresh.from === from && fresh.upto <= seq ? fresh : (fresh = { device, from, upto: from, ids: new Set(), oldest: null });
+  const f = fresh?.device === device && fresh.from === from && fresh.upto <= seq ? fresh : (fresh = { device, from, upto: from, fields: new Map(), ids: new Set() });
   if (f.upto < seq) {
-    const rows = await replica.db.getAll('log', IDBKeyRange.bound([device, f.upto + 1], [device, seq]));
-    for (const r of rows) f.ids.add(`${r.entity} ${r.id}`);
-    f.oldest ??= rows.length ? hlcTime((JSON.parse(rows[0].line) as { hlc: string }).hlc) : null;
+    const rows = await r.db.getAll('log', IDBKeyRange.bound([device, f.upto + 1], [device, seq]));
+    const touched = new Map<string, (typeof rows)[number]>();
+    for (const x of rows) if (!touched.has(`${x.entity} ${x.id} ${x.field}`)) touched.set(`${x.entity} ${x.id} ${x.field}`, x);
+    const sure = touched.size > CHECK;
+    await Promise.all([...touched].map(async ([k, x]) => {
+      if (!sure && !(await differs(r, x.entity, x.id, x.field, from))) f.fields.delete(k);
+      else if (!f.fields.has(k)) f.fields.set(k, hlcTime((JSON.parse(x.line) as { hlc: string }).hlc));
+    }));
+    const ids = new Set([...f.fields.keys()].map((k) => k.split(' ', 2).join(' ')));
+    // Запис, який після файлу створили й видалили, передавати не потрібно.
+    await Promise.all([...ids].filter((k) => f.fields.has(`${k} _deleted`)).map(async (k) => {
+      const [e, id] = k.split(' ');
+      if (await isNewSince(r, e, id, from)) ids.delete(k);
+    }));
+    f.ids = ids;
     f.upto = Math.max(f.upto, seq);
   }
-  sync = { unsaved: f.ids.size, oldest: f.oldest, saved, total: seq, received };
+  const oldest = [...f.fields].reduce((m, [k, t]) => (f.ids.has(k.split(' ', 2).join(' ')) ? Math.min(m, t) : m), Infinity);
+  // Повернені зміни є лише в журналі, тому файл без них так само повний.
+  sync = { unsaved: f.ids.size, oldest: f.ids.size ? oldest : null, saved, total: f.ids.size || !saved ? seq : saved.seq, received };
 }
 export const syncState = (): SyncState => sync;
 /** Записи зі змінами, яких ще немає у файлі, останні перші. */

@@ -9,7 +9,7 @@ import { Leave, profileRows } from './profile.tsx';
 import { Logo } from './start.tsx';
 import { ACT } from './icons.ts';
 import { Chips, Drop, go, Icon, ICONS } from './ui.tsx';
-import { NoteList, unread, type Notes } from './notices.tsx';
+import { NoteList, unread, type Note } from './notices.tsx';
 import type { Inbox } from './tasks.tsx';
 
 type Row = [path: string, name: string, icon: string];
@@ -83,11 +83,11 @@ function BaseMenu({ box, at }: { box: Inbox; at: string }) {
   );
 }
 
-function Bell({ notes, onReadApp }: { notes: Notes; onReadApp: () => void }) {
+function Bell({ notes }: { notes: Note[] }) {
   const n = unread(notes);
   return (
     <Drop id="notes" kind="x-hi" pan="x-notes" label={n ? `Сповіщення, непрочитаних: ${n}` : 'Сповіщення'} hint="Сповіщення" face={<><Icon d={ICONS.bell} />{n > 0 && <b class="a-n">{n > 99 ? '99+' : n}</b>}</>}>
-      {(close) => <NoteList notes={notes} onGo={close} onReadApp={onReadApp} />}
+      {(close) => <NoteList notes={notes} onGo={close} />}
     </Drop>
   );
 }
@@ -118,14 +118,14 @@ function Mine({ at, onLock, onExit }: { at: string; onLock: () => void; onExit: 
 }
 
 /** `at` — відкритий пункт бази або «profile», якщо відкрито профіль. */
-export function Header({ box, notes, at, onSeek, onLock, onExit, onReadApp }: { box: Inbox; notes: Notes; at: string; onSeek: () => void; onLock: () => void; onExit: () => void; onReadApp: () => void }) {
+export function Header({ box, notes, at, onSeek, onLock, onExit }: { box: Inbox; notes: Note[]; at: string; onSeek: () => void; onLock: () => void; onExit: () => void }) {
   const fold = getLocal('fold', false);
   return (
     <header class="x-hdr">
       <div><button type="button" class="x-hi x-fo" aria-label={fold ? 'Розгорнути меню' : 'Згорнути меню'} title={fold ? 'Розгорнути меню' : 'Згорнути меню'} aria-expanded={!fold} onClick={() => void setLocal('fold', !fold)}><Icon d={ICONS.fold} /></button>
         <button type="button" class="a-home" aria-label="LIMS, на сторінку «Завдання»" onClick={() => go('/today')}><Logo /><strong>LIMS</strong></button></div>
       <button type="button" class="x-find" onClick={onSeek}><Icon d={ICONS.find} /><span>Знайти запис у всій базі</span><kbd>/</kbd></button>
-      <div><BaseMenu box={box} at={at === 'profile' ? '' : at} /><Bell notes={notes} onReadApp={onReadApp} /><Mine at={at} onLock={onLock} onExit={onExit} /></div>
+      <div><BaseMenu box={box} at={at === 'profile' ? '' : at} /><Bell notes={notes} /><Mine at={at} onLock={onLock} onExit={onExit} /></div>
     </header>
   );
 }

@@ -1,68 +1,83 @@
 /** Сповіщення: що сталося. Те, що треба зробити, стоїть у «Завданнях», а повний перелік змін — у журналі бази. */
-import { useEffect, useState } from 'preact/hooks';
+import { Fragment } from 'preact';
+import { useState } from 'preact/hooks';
 import { getLocal, guest, readAllNews } from './store.ts';
-import { clock, day, personName, titleOf, when } from './domain.ts';
-import { about, mark, visit, type Inbox } from './tasks.tsx';
-import { Chips, Empty, go, Icon, ICONS, KIND_ICON, Link, pathOf, PickTabs } from './ui.tsx';
-import { Releases } from './news.tsx';
+import { clock, day, personName, plural, titleOf, when } from './domain.ts';
+import { ACT } from './icons.ts';
+import { about, lateRule, mark, visit, type Inbox } from './tasks.tsx';
+import { Chips, Empty, go, Icon, ICONS, KIND_ICON, Link, pathOf } from './ui.tsx';
 
-export interface Note { key: string; icon: string; title: string; sub: string; at: number; fresh: boolean; go: () => void }
-/** `app` — версія, після якої людина ще не бачила змін; `fresh` — чи про це вже сказано. */
-export interface Notes { late: Note[]; news: Note[]; app: { since: string | null; fresh: boolean } }
-/** Скільки змін показано одразу; решта є в журналі. */
+type Kind = 'late' | 'news' | 'app';
+/** `list` — зміни одного дня, зібрані в один запис. */
+export interface Note { key: string; kind: Kind; title: string; sub: string; at: number; fresh: boolean; go?: () => void; list?: Note[] }
+/** Вид сповіщення видно за іконкою. */
+const ICON: Record<Kind, [icon: string, name: string]> = { late: [ICONS.clock, 'Нагадування'], news: [ICONS.history, 'Зміна в базі'], app: [ICONS.fresh, 'Застосунок'] };
+/** Скільки сповіщень показано; решта змін є в журналі. */
 const MAX = 30;
+/** Понад стільки змін за день стають одним записом, у розгорнутому видно не більше `OPEN`. */
+const LOOSE = 3;
+const OPEN = 10;
+const HOUR = 3_600_000;
+/** Оновлення застосунку на цьому пристрої: яка версія стала й після якої. */
+export interface Update { v: string; from: string; at: number }
 
-export function notesOf(box: Inbox, app: Notes['app']): Notes {
+/** Усі сповіщення одним переліком, найновіші перші. */
+export function notesOf(box: Inbox, onApp: (from: string) => void): Note[] {
   const read = getLocal<Record<string, boolean>>('read', {});
-  const late: Note[] = box.over.map((p) => ({ key: `late:${p.id}:${p.f.at}`, icon: ICONS.protos, title: `${titleOf(p)} не заповнено`, sub: about(p), at: p.f.at ?? 0, fresh: true, go: () => go(pathOf(p, '/edit')) }));
-  if (box.lateSync) late.unshift({ key: `late:sync:${box.oldest}`, icon: ICONS.base, title: 'Базу давно не збережено у файл', sub: 'Є зміни, яких немає у файлі', at: box.oldest, fresh: true, go: () => go('/file') });
-  return {
-    late: late.map((x) => ({ ...x, fresh: !read[x.key] })),
-    news: box.news.filter((x) => !x.e.own).map((x) => {
-      // «Виріб 001: додано» ділиться на назву й дію: назву видно першою.
-      const i = x.text.lastIndexOf(': ');
-      const did = x.text.slice(i + 2);
-      return { key: x.e.key, icon: KIND_ICON[x.e.e] ?? ICONS.protos, title: x.text.slice(0, i), sub: [did[0].toUpperCase() + did.slice(1), personName(x.e.by)].filter(Boolean).join(', '), at: x.e.at, fresh: x.fresh, go: () => visit(x) };
-    }),
-    app,
-  };
+  const late = lateRule();
+  const out: Omit<Note, 'fresh'>[] = box.over.map((p) => ({ key: `late:${p.id}:${p.f.at}`, kind: 'late', title: `${titleOf(p)} не заповнено`, sub: [about(p), `розпочато ${day(p.f.at)}`].filter(Boolean).join(', '), at: (p.f.at ?? 0) + late.draft * HOUR, go: () => go(pathOf(p, '/edit')) }));
+  if (box.lateSync) out.push({ key: `late:sync:${box.oldest}`, kind: 'late', title: 'Базу давно не збережено у файл', sub: `Найдавніша зміна: ${when(box.oldest)}`, at: box.oldest + late.sync * HOUR, go: () => go('/file') });
+  for (const u of getLocal<Update[]>('updates', [])) out.push({ key: `app:${u.v}`, kind: 'app', title: `Застосунок оновлено до версії ${u.v}`, sub: 'Що нового', at: u.at, go: () => onApp(u.from) });
+  const days = new Map<string, Note[]>();
+  for (const x of box.news) {
+    if (x.e.own) continue;
+    // «Виріб 001: додано» ділиться на назву й дію: назву видно першою.
+    const i = x.text.lastIndexOf(': ');
+    const did = x.text.slice(i + 2);
+    const d = day(x.e.at);
+    if (!days.has(d)) days.set(d, []);
+    days.get(d)!.push({ key: x.e.key, kind: 'news', title: x.text.slice(0, i), sub: [did[0].toUpperCase() + did.slice(1), personName(x.e.by)].filter(Boolean).join(', '), at: x.e.at, fresh: x.fresh, go: () => visit(x) });
+  }
+  const who = (d: Note[]) => [...new Set(d.map((n) => n.sub.split(', ')[1]).filter(Boolean))].join(', ');
+  return [
+    ...out.map((x) => ({ ...x, fresh: !read[x.key] })),
+    ...[...days].flatMap(([d, list]): Note[] => (list.length <= LOOSE ? list : [{ key: `day:${d}`, kind: 'news', title: `${plural(list.length, 'зміна', 'зміни', 'змін')} в базі`, sub: who(list), at: list[0].at, fresh: list.some((x) => x.fresh), list }])),
+  ].sort((a, b) => b.at - a.at).slice(0, MAX);
 }
-const count = (list: Note[]): number => list.filter((x) => x.fresh).length;
-export const unread = (n: Notes): number => count(n.late) + count(n.news) + +n.app.fresh;
+export const unread = (n: Note[]): number => n.filter((x) => x.fresh).length;
+/** Ключі, за якими запис позначають прочитаним. */
+const keys = (x: Note): string[] => x.list?.map((y) => y.key) ?? [x.key];
 
-/** Дні, як їх називають: сьогодні, вчора, далі дата. */
-const dayName = (t: number): string => (day(t) === day(Date.now()) ? 'Сьогодні' : day(t) === day(Date.now() - 86_400_000) ? 'Вчора' : day(t));
+/** Сьогодні досить години, далі потрібен день. */
+const ago = (t: number): string => (day(t) === day(Date.now()) ? clock(t) : day(t) === day(Date.now() - 24 * HOUR) ? 'Вчора' : day(t));
 
-type Tab = 'late' | 'news' | 'app';
 /** Уміст панелі на ноутбуці й сторінки на телефоні. `onGo` — закрити панель перед переходом. */
-export function NoteList({ notes, onGo = () => {}, onReadApp }: { notes: Notes; onGo?: () => void; onReadApp: () => void }) {
-  const tabs: [Tab, string, number][] = [['late', 'Нагадування', count(notes.late)], ...(guest() ? [] : [['news', 'Зміни в базі', count(notes.news)] as [Tab, string, number]]), ['app', 'Оновлення', +notes.app.fresh]];
-  // Спершу відкрито ту вкладку, де є непрочитане.
-  const [at, setAt] = useState<Tab>(() => tabs.find(([, , n]) => n)?.[0] ?? (notes.late.length || guest() ? 'late' : 'news'));
-  const [since] = useState(notes.app.fresh ? notes.app.since : null);
-  useEffect(() => { if (at === 'app' && notes.app.fresh) onReadApp(); }, [at]);
+export function NoteList({ notes, onGo = () => {} }: { notes: Note[]; onGo?: () => void }) {
+  const [open, setOpen] = useState('');
   const readAll = async () => {
     await readAllNews();
-    await mark(notes.late.map((x) => x.key), true);
-    onReadApp();
+    await mark(notes.filter((x) => x.kind !== 'news').map((x) => x.key), true);
   };
   const to = (path: string) => () => { onGo(); go(path); };
-  const list = at === 'late' ? notes.late : at === 'news' ? notes.news.slice(0, MAX) : [];
-  const days = at === 'news' ? [...new Set(list.map((x) => dayName(x.at)))] : [''];
+  const row = (x: Note, inside = false) => (
+    <div class="x-note" key={x.key} data-new={x.fresh ? 'yes' : undefined} data-kind={x.kind} data-in={inside ? 'yes' : undefined}>
+      <button type="button" class="a-row" aria-expanded={x.list ? open === x.key : undefined} onClick={() => {
+        if (x.fresh) void mark(keys(x), true);
+        if (x.list) return setOpen(open === x.key ? '' : x.key);
+        onGo();
+        x.go?.();
+      }}>{!inside && <span class="x-nk" title={ICON[x.kind][1]}><Icon d={ICON[x.kind][0]} /><span class="a-vh">{ICON[x.kind][1]}: </span></span>}<span class="a-rt"><strong>{x.title}</strong><span>{x.sub}</span></span><time>{inside ? clock(x.at) : ago(x.at)}</time>{x.list && <Icon d={ACT.fold} size={18} />}</button>
+      <button type="button" class="x-rd" aria-label={`${x.fresh ? 'Позначити прочитаним' : 'Позначити непрочитаним'}: ${x.title}`} title={x.fresh ? 'Позначити прочитаним' : 'Позначити непрочитаним'} onClick={() => void mark(keys(x), x.fresh)}><i /></button>
+    </div>
+  );
   return (
     <>
       <div class="x-nh"><h2>Сповіщення</h2>{unread(notes) > 0 && <Link onClick={() => void readAll()}>Прочитати все</Link>}<button type="button" class="b-i" aria-label="Налаштувати сповіщення" title="Налаштувати сповіщення" onClick={to('/profile/notes')}><Icon d={ICONS.gear} size={20} /></button></div>
-      <PickTabs label="Вид сповіщень" at={at} tabs={tabs} onPick={setAt} />
-      {at === 'app' ? <div class="x-nv"><Releases since={since} few /></div> : days.map((d) => (
-        <section key={d} aria-label={d || undefined}>{d && <h3>{d}</h3>}{list.filter((x) => !d || dayName(x.at) === d).map((x) => (
-          <div class="x-note" key={x.key} data-new={x.fresh ? 'yes' : undefined}>
-            <button type="button" class="a-row" onClick={() => { if (x.fresh) void mark([x.key], true); onGo(); x.go(); }}><Icon d={x.icon} /><span class="a-rt"><strong>{x.title}</strong><span>{x.sub}</span></span><time>{d ? clock(x.at) : dayName(x.at)}</time></button>
-            <button type="button" class="x-rd" aria-label={`${x.fresh ? 'Позначити прочитаним' : 'Позначити непрочитаним'}: ${x.title}`} title={x.fresh ? 'Позначити прочитаним' : 'Позначити непрочитаним'} onClick={() => void mark([x.key], x.fresh)}><i /></button>
-          </div>
-        ))}</section>
-      ))}
-      {at !== 'app' && !list.length && <p class="x-nn">{at === 'late' ? 'Нагадувань немає.' : 'Змін з інших пристроїв ще немає.'}</p>}
-      {at === 'news' && <div class="x-nb"><Link onClick={to('/file/log')}>Усі зміни в базі</Link></div>}
+      <div class="x-feed">{notes.map((x) => (
+        <Fragment key={x.key}>{row(x)}{x.list && open === x.key && <div class="x-nin">{x.list.slice(0, OPEN).map((y) => row(y, true))}{x.list.length > OPEN && <Link onClick={to('/file/log')}>Решта в журналі змін</Link>}</div>}</Fragment>
+      ))}</div>
+      {!notes.length && <p class="x-nn">Сповіщень немає. Тут з'являються нагадування, зміни з інших пристроїв і оновлення застосунку.</p>}
+      {!guest() && <div class="x-nb"><Link onClick={to('/file/log')}>Усі зміни в базі</Link></div>}
     </>
   );
 }

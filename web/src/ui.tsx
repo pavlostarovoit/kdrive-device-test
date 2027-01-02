@@ -72,6 +72,7 @@ export const ICONS = {
 export const REC_ICON: Record<Thing | 'item', string> = { item: ICONS.items, lot: ICONS.lots, tool: ICONS.tools, draw: ICONS.draws };
 export const KIND_ICON: Partial<Record<Entity, string>> = { ...REC_ICON, proto: ICONS.protos, tpl: ICONS.tpls, cmp: ICONS.cmp };
 const MENU_ICON: Record<string, string> = {
+  'Вище': ACT.up, 'Нижче': ACT.down, 'Пересунути ліворуч': ACT.left, 'Пересунути праворуч': ACT.right, 'Видалити групу': ACT.del,
   'Створити копію': ACT.copy, 'Надати доступ': ACT.share, 'Змінити пароль': ICONS.lock, 'Відновити': ACT.back, 'Повернути з архіву': ACT.back, 'Архівувати': ACT.archive, 'Видалити': ACT.del, 'Переглянути': ICONS.protos, 'Скопіювати посилання': ACT.link, 'Повернути на доопрацювання': ACT.back, 'Позначити перевіреним': ACT.ok, 'Затвердити': ACT.ok, 'Скасувати протокол': ACT.cancel, 'Закрити': ACT.close,
 };
 export const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
@@ -135,8 +136,8 @@ export const Empty = ({ children }: { children: ComponentChildren }) => <div cla
 export const NewProto = ({ go: act, second }: { go: () => void; second?: boolean }) => <Btn second={second} onClick={act}><span>+ <span class="x-nl">Новий </span><span class="x-ns">протокол</span></span></Btn>;
 /** Вкладки сторінки. Кожна має свою адресу, тож «Назад» і збережені посилання відкривають саме її. */
 /** Вкладки, які перемикають уміст на місці, без зміни адреси. */
-export function PickTabs<K extends string>({ label, at, tabs, onPick }: { label: string; at: K; tabs: [k: K, name: string, count?: number, tone?: string][]; onPick: (k: K) => void }) {
-  return <nav class="a-tb" aria-label={label}>{tabs.map(([k, name, n, tone]) => <button type="button" key={k} aria-current={at === k} onClick={() => onPick(k)}><span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}</nav>;
+export function PickTabs<K extends string>({ label, at, tabs, onPick, more, end }: { label: string; at: K; tabs: [k: K, name: string, count?: number, tone?: string][]; onPick: (k: K) => void; more?: (k: K) => object; end?: ComponentChildren }) {
+  return <nav class="a-tb" aria-label={label}>{tabs.map(([k, name, n, tone]) => <button type="button" key={k} aria-current={at === k} {...more?.(k)} onClick={() => onPick(k)}><span>{name}</span>{!!n && <b class="a-n" data-t={tone}>{n > 99 ? '99+' : n}</b>}</button>)}{end}</nav>;
 }
 export const Tabs = ({ label, base, at, tabs }: { label: string; base: string; at: string; tabs: [k: string, name: string, count?: number, tone?: string][] }) => (
   <PickTabs label={label} at={at} tabs={tabs} onPick={(k) => go(`/${base}${k && `/${k}`}`)} />

@@ -25,7 +25,7 @@ import { Profile, profileAt, profileRows } from './profile.tsx';
 import { Seek } from './seek.tsx';
 import { BASE, baseAt, BaseHome, baseName, fileNote, Header } from './header.tsx';
 import { Off } from './labs.tsx';
-import { markSeen, News, unseen } from './news.tsx';
+import { News, told, unseen } from './news.tsx';
 import { Setup } from './setup.tsx';
 import { AskCode, Locked, Start } from './start.tsx';
 import { Avatar, needsCode } from './person.tsx';
@@ -104,10 +104,10 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const wide = useMedia('(min-width: 760px)');
   const box = useInbox();
   const [update, setUpdate] = useState<ServiceWorker | null>(waiting);
-  const [news, setNews] = useState(false);
+  // '' — закрито, 'next' — про версію, яка чекає, інакше версія, після якої показати нове.
+  const [news, setNews] = useState('');
   const [was] = useState(unseen);
-  const [toldNew, setToldNew] = useState(!was);
-  const readApp = () => { setToldNew(true); void markSeen(); };
+  useEffect(() => { if (was) void told(was); }, []);
   const [seek, setSeek] = useState(false);
   const install = () => {
     reload = true;
@@ -148,7 +148,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const act = canEdit(id) && !tab ? r.act : '';
   const shown = (k: string) => (k === 'cmp' ? cmpOn() : !guest() || k === 'today' || every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'setup' : ['conflict', 'notices'].includes(page) ? 'today' : page;
-  const notes = notesOf(box, { since: was, fresh: !!was && !toldNew });
+  const notes = notesOf(box, setNews);
   const badge = box.n.todo > 0 && <span class="a-n" aria-label={`Чекають на вас: ${box.n.todo}`}>{box.n.todo > 99 ? '99+' : box.n.todo}</span>;
   // Підказка з назвою потрібна лише там, де самої назви не видно.
   const hint = (t: string) => (wide && getLocal('fold', false) ? t : undefined);
@@ -162,7 +162,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
     : page === 'profile' || (guest() && ['setup', 'people'].includes(page)) ? profile
     : page === 'setup' ? <Setup at={at} title={baseName(at)} wide={wide} />
     : page === 'people' ? <People key={id} id={id} wide={wide} />
-    : page === 'notices' ? <div class="x-npg"><NoteList notes={notes} onReadApp={readApp} /></div>
+    : page === 'notices' ? <div class="x-npg"><NoteList notes={notes} /></div>
       : page === 'more' ? <More box={box} onLock={onLock} onSeek={() => setSeek(true)} />
         : page === 'conflict' ? <Conflict id={id} />
           : page === 'cmp' && !cmpOn() ? <Off name={NAV.cmp[0]} />
@@ -176,7 +176,7 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
   const up = parentPage(page, id, act, wide);
   return (
     <div class="a"><div class="a-fr">
-      {wide && <Header box={box} notes={notes} at={page === 'profile' ? page : at} onSeek={() => setSeek(true)} onLock={onLock} onExit={onExit} onReadApp={readApp} />}
+      {wide && <Header box={box} notes={notes} at={page === 'profile' ? page : at} onSeek={() => setSeek(true)} onLock={onLock} onExit={onExit} />}
       <div class="a-mid">
       {wide && (
         <nav class="a-side" aria-label={inner?.title ?? 'Розділи'} data-fold={getLocal('fold', false) ? 'yes' : undefined}>
@@ -191,8 +191,8 @@ function Shell({ onLock, onExit }: { onLock: () => void; onExit: () => void }) {
         </nav>
       )}
       <div class="a-body">
-        {update && <div class="x-new"><p>Є нова версія застосунку.</p><div class="a-cs"><Btn second onClick={() => setNews(true)}>Що нового</Btn><Btn onClick={install}>Оновити</Btn></div></div>}
-        {news && <News since={__BUILD__} fresh onUpdate={install} onClose={() => setNews(false)} />}
+        {update && <div class="x-new"><p>Є нова версія застосунку.</p><div class="a-cs"><Btn second onClick={() => setNews('next')}>Що нового</Btn><Btn onClick={install}>Оновити</Btn></div></div>}
+        {news === 'next' ? <News since={__BUILD__} fresh onUpdate={install} onClose={() => setNews('')} /> : news && <News since={news} past onClose={() => setNews('')} />}
         {up && <div class="a-top" style={{ borderBottom: 0, justifyContent: 'flex-start' }}><button type="button" class="a-lk" onClick={() => go(up[0])}>‹ {up[1]}</button></div>}
         <main class="a-main"><Guard at={r.key}>{body}</Guard></main>
       </div>
