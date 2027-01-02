@@ -35,6 +35,8 @@ export const byOrder = (a: Rec, b: Rec): number => (a.f.ord ?? 99) - (b.f.ord ??
 export const types = (): Rec[] => live('type').sort(byOrder);
 /** Групи типів виробів: збережений порядок, далі ті, яких у ньому ще немає. Група може бути й порожньою. */
 export const typeGroups = (): string[] => [...new Set([...((org().groups as string[] | undefined) ?? []), ...types().map((t) => t.f.group as string | undefined)].filter((x): x is string => !!x))];
+/** Групи креслень за тим самим правилом. */
+export const drawGroups = (): string[] => [...new Set([...((org().drawGroups as string[] | undefined) ?? []), ...all('draw').map((t) => t.f.group as string | undefined)].filter((x): x is string => !!x))];
 /** Типи виробів для вибору: з групами, щойно є хоч одна. */
 export const typeOpts = (): { v: string; name: string; group?: string; icon?: string }[] => {
   const groups = typeGroups();
@@ -281,7 +283,7 @@ function makeCard(r: Rec): Card {
     const it = subjectOf(f);
     return { ...base, more: f.note ?? '', l1: join(f.name, workName(f.kind), it && titleOf(it)), l2: join(edition(f), f.tplName, f.at && day(f.at)), state: protoState(r) };
   }
-  if (r.e === 'draw') return { ...base, l1: f.name ?? '', l2: join(f.rev && `рев. ${f.rev}`, f.date && date(f.date), f.files?.length && `файлів: ${f.files.length}`), state: plain ?? thingState(r) };
+  if (r.e === 'draw') return { ...base, l1: f.name ?? '', l2: join(f.rev && `рев. ${f.rev}`, f.date && date(f.date), f.files?.length && `файлів: ${f.files.length}`), state: plain ?? drawState(r) };
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
   if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`, within(r.id)), state: plain ?? thingState(r) };
   if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: join(THING[f.for as Kind].add, f.type && typeName(f.type)), l2: join(`полів: ${cardFields(f).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
@@ -305,6 +307,51 @@ export const drawsOf = (r: Rec): Rec[] => [...new Set([...links(r.f).map((id) =>
 export const drawing = (r: Rec): string => join(r.f.drawing, ...drawsOf(r).map(titleOf));
 export const revision = (r: Rec): string => join(r.f.rev, ...drawsOf(r).map((d) => d.f.rev));
 
+// ---- ревізії креслень: кожна — окремий запис, пов'язаний із попередньою полем prev
+
+const families = (): Map<string, Rec[]> => once('families', () => {
+  const m = new Map<string, Rec[]>();
+  for (const r of all('draw')) {
+    const k = firstOf(r.id, r.f.prev);
+    m.set(k, [...(m.get(k) ?? []), r]);
+  }
+  for (const list of m.values()) list.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0));
+  return m;
+});
+/** Усі ревізії креслення, остання перша. */
+export const revsOf = (r: Rec): Rec[] => families().get(firstOf(r.id, r.f.prev)) ?? [];
+const REPLACED = 'Замінена';
+/** Людина з доступом бачить не всі ревізії, тому стан їй повідомляє власник бази. */
+const replaced = (r: Rec): boolean => (guest() ? guest()!.states[r.id]?.text === REPLACED : curRev(r).id !== r.id);
+/** Чинна ревізія: остання, яка вже не чернетка. */
+export function curRev(r: Rec): Rec {
+  const list = revsOf(r);
+  return (guest() ? list.find((x) => !x.f.draft && !replaced(x)) : list.find((x) => !x.f.draft)) ?? list[0] ?? r;
+}
+export const revStage = (r: Rec): 'draft' | 'cur' | 'old' => (r.f.draft ? 'draft' : replaced(r) ? 'old' : 'cur');
+export const revName = (r: Rec): string => (r.f.rev ? `Ревізія ${r.f.rev}` : 'Ревізія без позначки');
+export function drawState(r: Rec): State | null {
+  const known = guest()?.states[r.id];
+  if (known) return { text: known.text, tone: known.tone as State['tone'], why: '' };
+  if (guest()) return null;
+  return replaced(r) ? { text: REPLACED, tone: '', why: '' } : thingState(r) ?? { text: 'Чинна', tone: 'ok', why: '' };
+}
+/** Позначка наступної ревізії: A → B, Z → AA, 1 → 2, 09 → 10. */
+export const nextRev = (was: string): string => {
+  const d = /^(.*?)(\d+)$/.exec(was);
+  if (d) return d[1] + String(Number(d[2]) + 1).padStart(d[2].length, '0');
+  const w = /^(.*?)([A-Z]+|[a-z]+)$/.exec(was);
+  if (!w) return '';
+  const a = w[2][0] < 'a' ? 65 : 97;
+  let n = 0;
+  for (const c of w[2]) n = n * 26 + c.charCodeAt(0) - a + 1;
+  let out = '';
+  for (n += 1; n > 0; n = Math.floor((n - 1) / 26)) out = String.fromCharCode(a + ((n - 1) % 26)) + out;
+  return w[1] + out;
+};
+/** Вироби, зроблені за цією ревізією. */
+export const itemsBy = (r: Rec): Rec[] => [...new Set([...links(r.f).map((id) => get('item', id)).filter((x): x is Rec => !!x && !x.deleted), ...itemsTo(r.id)])];
+
 /** Записи, у яких прив'язано це креслення, матеріал або обладнання. */
 export const usedIn = index('used', () => [...all('item'), ...THINGS.flatMap((e) => all(e)), ...all('proto'), ...all('tpl')], (r) => [
   ...links(r.f), ...picked(r.f), ...(r.f.body ? bound(r.f) : []),
@@ -320,7 +367,7 @@ export const duplicates = (): Rec[] => {
       if (!r.f.num || dead(r)) continue;
       const k = `${r.f.num}`;
       const other = seen.get(k);
-      if (other && !(e === 'proto' && (r.f.prev || other.f.prev))) out.push(r);
+      if (other && !((e === 'proto' || e === 'draw') && (r.f.prev || other.f.prev))) out.push(r);
       else seen.set(k, r);
     }
   }

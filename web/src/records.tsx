@@ -12,6 +12,7 @@ import { type By, compare, useSort } from './sort.tsx';
 import { canEdit, guest, find, all, every, freeNumber, get, getLocal, setLocal, history, live, remove, restore, save, STD, isStd, useStore, type Rec } from './store.ts';
 import {
   byOrder, card, ownFields, ownKey, ownShow, recTpls, itemTpls, subjectKind, subjectOf, thingState, day, itemState, links, matches, linkedFrom, mentions, type Mention, numberTaken, nextOf, usesOf, parentsOf, partsOf, personName, signName, protosOf, protosWith, titleOf,
+  curRev, date, drawGroups, itemsBy, nextRev, revName, revsOf, revStage,
   typeGroups, typeName, typeOpts, usedIn, when, works, workName,
   drawing, revision, THING,
   sections,
@@ -19,8 +20,9 @@ import {
 import { isKind, cardFields, titled, inputs, filled, isMoment, isNumber, isSpan, isThing, num, span, type Field, OWN, prefill, KINDS, type Kind, type Thing, type Coded, type Entity, type Fields } from './model.ts';
 import { Inputs } from './fill.tsx';
 import { Who } from './person.tsx';
+import { DRAW_SET, GroupActions, GroupChips, GroupTabs, LOOSE } from './groups.tsx';
 import { PhotoButton } from './gallery.tsx';
-import { type Opt, copyLink, CopyLink, hasPage, type MenuItem, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, PickTabs, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
+import { type Opt, copyLink, CopyLink, hasPage, type MenuItem, Modal, Ask, back, Bar, Btn, CardText, Chip, Chips, Drop, Empty, Files, go, Head, Icon, ICONS, Kv, Link, LinkBox, Long, Menu, NewProto, newPath, pathOf, Photos, Picker, PickTabs, REC_ICON, RecRow, Sec, Select, Tabs, Text, Thumb, useForm, type Form } from './ui.tsx';
 import { hlcTime } from '../../core/src/index.ts';
 import { newProto, reopen, SIGN, signNext, startAt, startRevision } from './proto.tsx';
 
@@ -44,7 +46,7 @@ async function copyTpl(r: Rec): Promise<void> {
 
 /** Усі дії із записом: те саме меню в таблиці й на сторінці запису. На самій сторінці немає лише «Переглянути». */
 export function useActions(r: Rec | null, page = false): Actions {
-  const [ask, setAsk] = useState<'' | 'del' | 'edit' | 'back' | 'share'>('');
+  const [ask, setAsk] = useState<'' | 'del' | 'edit' | 'back' | 'share' | 'group'>('');
   if (!r) return { menu: [], notice: null, edit: null };
   const proto = r.e === 'proto';
   const state = r.f.state ?? 'draft';
@@ -52,7 +54,10 @@ export function useActions(r: Rec | null, page = false): Actions {
   const locked = proto && ['replaced', 'cancelled'].includes(state);
   // Ці підписи ще можна зняти; затверджений протокол міняють лише новою редакцією.
   const review = signed && (state === 'filled' || state === 'checked');
-  const name = titleOf(r);
+  // Ревізії одного креслення архівують разом, а видаляють по одній.
+  const revs = r.e === 'draw' ? revsOf(r) : [];
+  const name = revs.length > 1 ? `${titleOf(r)}, ревізія ${r.f.rev || 'без позначки'}` : titleOf(r);
+  const archive = (archived: boolean) => { for (const x of revs.length ? revs : [r]) if (!!x.f.archived !== archived) void save(x.e, x.id, { archived }); };
   const live1 = !r.deleted && !r.f.archived;
   // Людина з доступом до окремих записів править лише дозволені; створювати, видаляти й архівувати може власник бази.
   const own = !guest();
@@ -70,20 +75,24 @@ export function useActions(r: Rec | null, page = false): Actions {
     if (!page && proto && r.f.body) menu.push({ name: 'Переглянути', go: () => go(pathOf(r)) });
     if (live1 && review && may) menu.push({ name: SIGN[state], go: () => void signNext(r) });
     if (edit) menu.push({ name: 'Редагувати', go: edit });
+    if (own && live1 && r.e === 'draw' && !r.f.draft) menu.push({ name: 'Нова ревізія', go: () => addRev(r) });
+    if (own && live1 && r.e === 'draw' && drawGroups().length) menu.push({ name: 'Змінити групу', go: () => setAsk('group') });
     if (live1 && review && may) menu.push({ name: 'Повернути на доопрацювання', go: () => setAsk('back') });
     if (own && live1 && (proto || isKind(r.e)) && (proto || !r.f.draft)) menu.push({ name: 'Надати доступ', go: () => setAsk('share') });
     if (own && r.e === 'tpl') menu.push({ name: 'Створити копію', go: () => void copyTpl(r) });
     if (hasPage(r)) menu.push({ name: 'Скопіювати посилання', go: () => copyLink(r) });
-    if (!own) { /* решта дій лише у власника */ } else if (r.f.archived) menu.push({ name: 'Повернути з архіву', go: () => void save(r.e, r.id, { archived: false }) });
-    else if (!r.f.draft && !isStd(r.id)) menu.push({ name: 'Архівувати', go: () => void save(r.e, r.id, { archived: true }) });
+    if (!own) { /* решта дій лише у власника */ } else if (r.f.archived) menu.push({ name: 'Повернути з архіву', go: () => archive(false) });
+    else if (!r.f.draft && !isStd(r.id)) menu.push({ name: 'Архівувати', go: () => archive(true) });
     if (own && !(signed && state === 'cancelled') && !isStd(r.id)) menu.push({ name: signed ? 'Скасувати протокол' : 'Видалити', go: () => setAsk('del'), del: true });
   }
   const used = ask !== 'del' ? 0 : r.e === 'item' ? protosOf(r.id).length : isThing(r.e) ? usedIn(r.id).length : 0;
   const no = () => setAsk('');
-  const modal = ask === 'share' ? <ShareBox r={r} onClose={no} /> : ask === 'del' ? (
+  const modal = ask === 'share' ? <ShareBox r={r} onClose={no} /> : ask === 'group' ? (
+    <Modal title={`Група креслення ${titleOf(r)}`} onClose={no}><div class="a-g"><GroupChips s={DRAW_SET} value={r.f.group ?? ''} onPick={(group) => { for (const x of revs) void save('draw', x.id, { group }); }} /><div class="a-cs" data-no><Btn onClick={no}>Готово</Btn></div></div></Modal>
+  ) : ask === 'del' ? (
     <Ask
       title={signed ? `Скасувати протокол ${name}?` : `${r.f.draft ? 'Видалити чернетку' : 'Видалити'} ${name}?`}
-      text={signed ? 'Підписаний протокол не видаляють: він лишиться в списку зі станом «Скасовано» й причиною.' : `${used ? `Запис використано в інших: ${used}. Вони лишаться. ` : ''}Відновити можна через фільтр «Видалені».`}
+      text={signed ? 'Підписаний протокол не видаляють: він лишиться в списку зі станом «Скасовано» й причиною.' : `${used ? `Запис використано в інших: ${used}. Вони лишаться. ` : ''}${revs.length > 1 ? 'Інші ревізії лишаться. ' : ''}Відновити можна через фільтр «Видалені».`}
       yes={signed ? 'Скасувати протокол' : 'Видалити'} no="Не змінювати" why={signed ? 'Причина скасування' : undefined}
       onYes={(why) => {
         no();
@@ -104,7 +113,7 @@ export function useActions(r: Rec | null, page = false): Actions {
   const note = page && r.deleted ? (
     <div class="n-note"><p>{NAMES[r.e]} видалено.</p><div class="a-cs"><Btn second onClick={() => void restore(r)}>Відновити</Btn></div></div>
   ) : page && r.f.archived ? (
-    <div class="n-note"><p>Запис в архіві: його не пропонують для вибору.</p><div class="a-cs"><Btn second onClick={() => void save(r.e, r.id, { archived: false })}>Повернути з архіву</Btn></div></div>
+    <div class="n-note"><p>Запис в архіві: його не пропонують для вибору.</p><div class="a-cs"><Btn second onClick={() => archive(false)}>Повернути з архіву</Btn></div></div>
   ) : null;
   return { menu, notice: <>{modal}{note}</>, edit };
 }
@@ -112,7 +121,7 @@ export function useActions(r: Rec | null, page = false): Actions {
 // ---- списки
 
 const SHOW = [['', 'Усі'], ['draft', 'Чернетки'], ['arch', 'Архів'], ['gone', 'Видалені']].map(([v, name]) => ({ v, name }));
-interface Col { k: string; name: string; get: (r: Rec) => string; /** Значення для сортування, якщо показаний текст для цього не годиться. */ by?: (r: Rec) => By; /** Ключ людини, чию позначку показати поруч. */ who?: (r: Rec) => string }
+interface Col { k: string; name: string; get: (r: Rec, all?: boolean) => string; /** Значення для сортування, якщо показаний текст для цього не годиться. */ by?: (r: Rec) => By; /** Ключ людини, чию позначку показати поруч. */ who?: (r: Rec) => string }
 interface ListDef {
   e: Entity;
   title: string;
@@ -125,7 +134,7 @@ interface ListDef {
   std: string[];
   /** `is` — значення для порівняння, якщо це не саме поле `k`. */
   /** `chips` — вибір вкладками, завжди на видноті; `when` — чи доречний цей вибір за теперішнього стану решти. */
-  drops?: { k: string; label: string; opts: () => { v: string; name: string; icon?: string }[]; is?: (r: Rec) => string; chips?: boolean; when?: (drop: Record<string, string>) => boolean }[];
+  drops?: { k: string; label: string; opts: () => { v: string; name: string; icon?: string }[]; is?: (r: Rec) => string; chips?: boolean; /** Вкладки груп: малюються окремо й не належать до фільтрів. */ tabs?: boolean; when?: (drop: Record<string, string>) => boolean }[];
   more?: preact.ComponentChildren;
 }
 const named = (rs: Rec[]) => rs.map((r) => ({ v: r.id, name: r.f.name as string }));
@@ -174,7 +183,9 @@ export const LISTS: Record<string, ListDef> = {
     ],
     drops: [{ k: 'kind', label: 'Усі типи робіт', opts: () => named(works()) }, { k: 'state', label: 'Усі стани', opts: () => STAGES.map(([v, name]) => ({ v, name })), is: stageOf}],
   },
-  draws: { e: 'draw', title: 'Креслення', add: '+ Нове креслення', first: 'Номер', std: ['name', 'rev', 'date', 'state'], cols: () => thingCols('draw'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('draw')) }] },
+  draws: { e: 'draw', title: 'Креслення', add: '+ Нове креслення', first: 'Номер', std: ['name', 'rev', 'date', 'items', 'state'],
+    cols: () => [...thingCols('draw').slice(0, -2), { ...col('items', 'Вироби', (r, all) => String(new Set((all ? revsOf(r) : [r]).flatMap(itemsBy)).size || '')), by: (r) => new Set(revsOf(r).flatMap(itemsBy)).size }, MADE, STATE],
+    drops: [{ k: 'group', label: 'Група', tabs: true, opts: () => [], is: (r) => r.f.group || LOOSE }, { k: 'state', label: 'Усі стани', opts: () => [{ v: 'cur', name: 'Чинні' }, { v: 'old', name: 'Замінені' }, { v: 'draft', name: 'Чернетки' }], is: revStage }, { k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('draw')) }] },
   lots: { e: 'lot', title: 'Матеріали', add: '+ Новий матеріал', first: 'Номер', std: ['name', 'maker', 'batch', 'state'], cols: () => thingCols('lot'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('lot')) }] },
   tools: { e: 'tool', title: 'Обладнання', add: '+ Нове обладнання', first: 'Номер', std: ['name', 'sort', 'serial', 'state'], cols: () => thingCols('tool'), drops: [{ k: 'tpl', label: 'Усі шаблони', opts: () => named(recTpls('tool')) }] },
   tpls: {
@@ -195,7 +206,7 @@ function bornAt(r: Rec): number {
   return x.f.at ?? 0;
 }
 
-interface Line { r: Rec; depth: number; kids: number; /** Місце в дереві: той самий запис може стояти під кількома. */ at: string }
+interface Line { r: Rec; depth: number; kids: number; /** Рядок ревізії під її кресленням. */ rev?: boolean; /** Рядок «+ Нова ревізія». */ add?: boolean; /** Місце в дереві: той самий запис може стояти під кількома. */ at: string }
 
 /** `shut` — записи, під якими вкладене згорнуто. Те, що входить у виріб чи обладнання, стоїть одразу під ним; якщо верхнього запису в списку немає, то окремо. Запис, що входить у кілька, стоїть під кожним. */
 function nest(rows: Rec[], shut: string[], sorted: boolean): Line[] {
@@ -219,19 +230,42 @@ function nest(rows: Rec[], shut: string[], sorted: boolean): Line[] {
   rows.forEach((r) => seen.has(r.id) || add(r, []));
   return out;
 }
+/** Креслення одним рядком, під ним — його ревізії. `open` — креслення, у яких ревізії розгорнуто. */
+function byRevs(rows: Rec[], open: string[], add: boolean): Line[] {
+  const groups = new Map<Rec, Rec[]>();
+  for (const r of rows) {
+    const k = revsOf(r)[0] ?? r;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  return [...groups.values()].flatMap((list): Line[] => {
+    const cur = curRev(list[0]);
+    const r = list.includes(cur) ? cur : list.sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0))[0];
+    const head: Line = { r, depth: 0, kids: list.length > 1 ? list.length : 0, at: r.id };
+    if (!head.kids || !list.some((x) => open.includes(x.id))) return [head];
+    return [head, ...revsOf(r).filter((x) => list.includes(x)).map((x) => ({ r: x, depth: 1, kids: 0, rev: true, at: `${r.id},${x.id}` })), ...(add ? [{ r, depth: 1, kids: 0, add: true, at: `${r.id}+` }] : [])];
+  });
+}
+/** Відкриває форму нової ревізії; якщо її вже розпочато, то ту саму чернетку. */
+function addRev(r: Rec): void {
+  const begun = revsOf(r).find((x) => x.f.draft);
+  go(begun ? pathOf(begun, '/edit') : newPath('draw', `?prev=${curRev(r).id}`));
+}
+
 /** Лінії рівнів, як у бічному меню: кожна йде від середини фото вищого виробу. */
 const Lines = ({ depth }: { depth: number }) => <>{Array.from({ length: depth }, (_, i) => <i key={i} class="x-tl" style={{ '--i': i }} aria-hidden="true" />)}</>;
 
-function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolean; depth: number; fold: preact.ComponentChildren }) {
+function Row({ r, cols, wide, depth, rev, fold }: { r: Rec; cols: Col[]; wide: boolean; depth: number; rev?: boolean; fold: preact.ComponentChildren }) {
   const a = useActions(r);
-  const c = card(r);
+  const c = rev ? { ...card(r), title: revName(r), l1: '', l2: [r.f.date && date(r.f.date), r.f.changed].filter(Boolean).join(', ') } : card(r);
+  // Назва й ревізія вже стоять у рядку креслення або в першому стовпці.
+  const text = (x: Col) => (rev && (x.k === 'rev' || (x.k === 'name' && r.f.name === curRev(r).f.name)) ? '' : x.get(r, !rev));
   const open = () => go(r.f.draft && !(r.e === 'proto' && r.f.back) ? pathOf(r, '/edit') : pathOf(r));
   const state = r.deleted ? { text: 'Видалено', tone: '' as const } : c.state;
   const menu = <Menu plain label={`Дії: ${c.title}`} items={a.menu} />;
   if (!wide) {
     return (
       <>
-        <div class="a-rw" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} /><button type="button" class="a-row" onClick={r.deleted ? undefined : open}><Thumb c={c} tpl={r.e === 'tpl'} /><CardText c={c} /><Chip s={state} /></button>{fold}{menu}</div>
+        <div class="a-rw" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} /><button type="button" class="a-row" onClick={r.deleted ? undefined : open}>{!rev && <Thumb c={c} tpl={r.e === 'tpl'} />}<CardText c={c} /><Chip s={state} /></button>{fold}{menu}</div>
         {a.notice}
       </>
     );
@@ -239,8 +273,8 @@ function Row({ r, cols, wide, depth, fold }: { r: Rec; cols: Col[]; wide: boolea
   return (
     <>
       <tr>
-        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у запис вище: </span>}<div class="a-tn"><Thumb c={c} />{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}{fold}</div></th>
-        {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : x.who?.(r) ? <Who id={x.who(r)} name={x.get(r)} /> : <Long>{x.get(r)}</Long>}</td>)}
+        <th scope="row" data-in={depth ? 'yes' : undefined} style={{ '--d': depth }}><Lines depth={depth} />{depth > 0 && <span class="a-vh">Входить у запис вище: </span>}<div class="a-tn">{!rev && <Thumb c={c} />}{r.deleted ? c.title : <button type="button" onClick={open}>{c.title}</button>}{fold}</div></th>
+        {cols.map((x) => <td key={x.k}>{x.k === 'state' ? <Chip s={state} /> : x.who?.(r) ? <Who id={x.who(r)} name={text(x)} /> : <Long>{text(x)}</Long>}</td>)}
         <td class="a-tm">{menu}{a.notice}</td>
       </tr>
     </>
@@ -272,19 +306,30 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
   // Вкладку вибрано завжди; решта фільтрів може бути порожня.
   const kinds = def.drops?.find((d) => d.chips);
   const tab = (drop: Record<string, string> = {}) => (kinds ? { [kinds.k]: drop[kinds.k] || kinds.opts()[0].v } : {});
-  const clean = () => ({ q: '', show: '', drop: tab(st.drop) as Record<string, string> });
+  const clean = () => ({ q: '', show: '', drop: { ...tab(st.drop), ...(st.drop.group && { group: st.drop.group }) } as Record<string, string> });
   const [st, set] = useState(() => kept[page] ?? { q: '', show: '', drop: tab() as Record<string, string> });
-  const picked = Object.entries(st.drop).filter(([k, v]) => v && k !== kinds?.k).length + +!!st.show;
+  const picked = Object.entries(st.drop).filter(([k, v]) => v && k !== kinds?.k && k !== 'group').length + +!!st.show;
+  const grouped = page === 'draws';
   const so = useSort(page);
   const put = (x: Partial<typeof st>) => set((kept[page] = { ...st, ...x }));
   const pool = every(base.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
   const fits = (r: Rec, k: string, v: string) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v;
-  const found = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => fits(r, k, v))).map((r) => ({ r, c: card(r) }))
+  // Групу могли видалити або перейменувати на іншому пристрої.
+  const loose = grouped && pool.some((r) => !r.f.group);
+  const group = grouped && (drawGroups().includes(st.drop.group) || (st.drop.group === LOOSE && loose && drawGroups().length)) ? st.drop.group : '';
+  const found = pool.filter((r) => !group || (r.f.group || LOOSE) === group).filter((r) => Object.entries(st.drop).filter(([k]) => k !== 'group').every(([k, v]) => fits(r, k, v))).map((r) => ({ r, c: card(r) }))
     .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => bornAt(b.r) - bornAt(a.r) || (b.r.f.ed ?? 1) - (a.r.f.ed ?? 1) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
   // Знайдене пошуком або фільтром видно завжди, навіть якщо верхній запис згорнуто.
   const narrow = !!st.q.trim() || picked > 0;
   const shut = getLocal<string[]>(`fold.${page}`, []);
+  // Ревізії згорнуто, доки людина їх не розгорне; пам'ятається будь-яка з них, бо чинна змінюється.
+  const opened = getLocal<string[]>('open.draws', []);
   const fold = ({ r, kids }: Line) => {
+    if (kids && grouped) {
+      const ids = revsOf(r).map((x) => x.id);
+      const on = ids.some((x) => opened.includes(x));
+      return <button type="button" class="x-fold" aria-expanded={on} aria-label={`${card(r).title}: ${on ? 'згорнути' : 'розгорнути'} ревізії, ${kids}`} title={on ? 'Згорнути ревізії' : 'Розгорнути ревізії'} onClick={() => void setLocal('open.draws', on ? opened.filter((x) => !ids.includes(x)) : [...opened, r.id])}><Icon d={ACT.fold} />{kids}</button>;
+    }
     if (!kids || narrow) return null;
     const off = shut.includes(r.id);
     const name = `${card(r).title}: ${off ? 'розгорнути' : 'згорнути'} вкладене, ${kids}`;
@@ -302,7 +347,7 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
   // Стовпець, якого зараз не видно, порядку не змінює.
   const by = so.now?.k === '_' ? titleOf : cols.filter((x) => x.k === so.now?.k).map((x) => x.by ?? x.get).at(0);
   const rows = by ? found.map((r) => ({ r, x: by(r) })).sort((a, b) => compare(a.x, b.x, so.now!.down)).map((x) => x.r) : found;
-  const tree = base.e === 'item' || base.e === 'tool' ? nest(rows, narrow ? [] : shut, !!by) : rows.map((r) => ({ r, depth: 0, kids: 0, at: r.id }));
+  const tree: Line[] = grouped ? byRevs(rows, opened, !guest() && !st.show) : base.e === 'item' || base.e === 'tool' ? nest(rows, narrow ? [] : shut, !!by) : rows.map((r) => ({ r, depth: 0, kids: 0, at: r.id }));
   const parts = useParts(tree.length);
   const part = tree.slice(0, parts.max);
   const w = useWidths(page, ['_', ...cols.map((x) => x.k)], 48);
@@ -316,21 +361,23 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
       </>
     )}</Drop>
   );
-  const actions = <div class="a-cs">{wide && columns}{wide && page === 'protos' && !guest() && <Btn second onClick={() => go('/setup/tpls')}>Шаблони</Btn>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && st.drop.tpl ? `?tpl=${st.drop.tpl}` : ''))}>{def.add}</Btn>}</div>;
+  const actions = <div class="a-cs">{wide && columns}{wide && page === 'protos' && !guest() && <Btn second onClick={() => go('/setup/tpls')}>Шаблони</Btn>}{!guest() && <Btn onClick={() => go(newPath(def.e, page === 'tpls' && st.drop.for ? `?for=${st.drop.for}` : page !== 'tpls' && (st.drop.tpl || group.trim()) ? `?${new URLSearchParams({ ...(st.drop.tpl && { tpl: st.drop.tpl }), ...(group.trim() && { group }) })}` : ''))}>{def.add}</Btn>}</div>;
   // Чернетки, архів і видалене — теж стани. У протоколів чернетка вже є серед станів заповнення.
   const stages = def.drops?.find((d) => d.k === 'state')?.opts() ?? [];
   const states = [{ v: '', name: ALL }, ...stages, ...SHOW.filter((x) => x.v && !(x.v === 'draft' && stages.length)).map((x) => ({ v: `show:${x.v}`, name: x.name }))];
   const state = <Select key="state" label={ALL} value={st.show ? `show:${st.show}` : st.drop.state ?? ''} opts={states} onPick={(v) => { const show = v.startsWith('show:') ? v.slice(5) : ''; put({ show, drop: { ...st.drop, state: show ? '' : v } }); }} />;
-  const drops = <>{def.drops?.filter((d) => !d.chips && d.k !== 'state' && (d.when?.(st.drop) ?? true) && d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}{state}</>;
+  const drops = <>{def.drops?.filter((d) => !d.chips && !d.tabs && d.k !== 'state' && (d.when?.(st.drop) ?? true) && d.opts().length > 0).map((d) => <Select key={d.k} label={d.label} value={st.drop[d.k] ?? ''} opts={[{ v: '', name: d.label }, ...d.opts()]} onPick={(v) => put({ drop: { ...st.drop, [d.k]: v } })} />)}{state}</>;
   const tools = (
     <>
       {kinds && <PickTabs label={kinds.label} at={st.drop[kinds.k] ?? ''} tabs={kinds.opts().map((x: Opt) => [x.v, x.name, pool.filter((r) => fits(r, kinds.k, x.v) && (!st.q.trim() || matches(card(r), st.q.trim()))).length, 'calm', x.icon])} onPick={(v) => put({ drop: { [kinds.k]: v } })} />}
+      {grouped && !(guest() && !drawGroups().length) && <GroupTabs s={DRAW_SET} at={group} loose={loose} onPick={(g) => put({ drop: { ...st.drop, group: g } })} count={(g) => byRevs(pool.filter((r) => !g || (r.f.group || LOOSE) === g), [], false).length} />}
       <div class="a-flt">
         <div class="x-q"><input class="a-find" type="search" aria-label="Пошук" placeholder="Номер, назва, опис" value={st.q} onInput={(e) => put({ q: e.currentTarget.value })} />
           {!wide && <Drop id="flt" kind="a-b a-b2 x-cols-b" label={`Фільтри й порядок${picked ? `, вибрано: ${picked}` : ''}`} pan="x-flt" face={<><Icon d={ICONS.filter} />{picked > 0 && <i class="x-dot" />}</>}>{() => (
             <div class="x-fs1">{drops}<Select label="Порядок" value={by ? `${so.now!.k}${so.now!.down ? '-' : '+'}` : ''} opts={[{ v: '', name: 'Спершу нові' }, ...[{ k: '_', name: def.first }, ...cols].flatMap((x) => [{ v: `${x.k}+`, name: `${x.name}: за зростанням` }, { v: `${x.k}-`, name: `${x.name}: за спаданням` }])]} onPick={(v) => so.set(v ? { k: v.slice(0, -1), down: v.endsWith('-') } : null)} /></div>
           )}</Drop>}</div>
         {wide && drops}
+        {group.trim() && !guest() && <GroupActions s={DRAW_SET} at={group} n={pool.filter((r) => r.f.group === group).length} onGo={(g) => put({ drop: { ...st.drop, group: g } })} />}
       </div>
     </>
   );
@@ -338,11 +385,11 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
     <>
       <div class="a-hd"><div class="a-tt"><h1>{def.title}</h1>{actions}</div>{tools}</div>
       {rows.length > 0 && (wide
-        ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col" {...so.th('_')}>{so.button('_', def.first)}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k} {...so.th(x.k)} {...o.head(x.k)}>{o.handle(x.k, x.name, so.face(x.k, x.name), { go: () => so.next(x.k), hint: so.hint(x.k) })}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide depth={x.depth} fold={fold(x)} />)}</tbody></table></div>
-        : <div class="a-box">{part.map((x) => <Row key={x.at} r={x.r} cols={cols} wide={false} depth={x.depth} fold={fold(x)} />)}</div>)}
+        ? <div class={w.on ? 'a-box x-fix' : cols.length > 6 ? 'a-box x-many-c' : 'a-box'}><table class="a-t" ref={w.ref} style={w.style}>{w.cols}<thead><tr><th scope="col" {...so.th('_')}>{so.button('_', def.first)}{w.grip('_', def.first)}</th>{cols.map((x) => <th scope="col" key={x.k} {...so.th(x.k)} {...o.head(x.k)}>{o.handle(x.k, x.name, so.face(x.k, x.name), { go: () => so.next(x.k), hint: so.hint(x.k) })}{w.grip(x.k, x.name)}</th>)}<th scope="col" class="a-tm"><span class="a-vh">Дії</span></th></tr></thead><tbody>{part.map((x) => (x.add ? <tr key={x.at}><td class="x-rva" colSpan={cols.length + 2}><Link onClick={() => addRev(x.r)}>+ Нова ревізія {titleOf(x.r)}</Link></td></tr> : <Row key={x.at} r={x.r} cols={cols} wide depth={x.depth} rev={x.rev} fold={fold(x)} />))}</tbody></table></div>
+        : <div class="a-box">{part.map((x) => (x.add ? <div class="x-rva" key={x.at}><Link onClick={() => addRev(x.r)}>+ Нова ревізія {titleOf(x.r)}</Link></div> : <Row key={x.at} r={x.r} cols={cols} wide={false} depth={x.depth} rev={x.rev} fold={fold(x)} />))}</div>)}
       {parts.end}
-      {!rows.length && ((none || (kinds && !narrow))
-        ? <div class="a-box"><Nothing art={['protos', 'tpls', 'draws', 'cmp'].includes(page) ? 'doc' : 'box'} title={page === 'items' ? 'Виробів ще немає' : page === 'protos' ? 'Протоколів ще немає' : page === 'cmp' ? 'Порівнянь ще немає' : page === 'tpls' ? 'Таких шаблонів ще немає' : 'Записів ще немає'} text={guest() ? undefined : `Натисніть «${def.add}» вгорі сторінки.`} /></div>
+      {!rows.length && ((none || ((kinds || group) && !narrow))
+        ? <div class="a-box"><Nothing art={['protos', 'tpls', 'draws', 'cmp'].includes(page) ? 'doc' : 'box'} title={page === 'items' ? 'Виробів ще немає' : page === 'protos' ? 'Протоколів ще немає' : page === 'cmp' ? 'Порівнянь ще немає' : page === 'tpls' ? 'Таких шаблонів ще немає' : group.trim() ? 'У групі ще немає креслень' : 'Записів ще немає'} text={guest() ? undefined : `Натисніть «${def.add}» вгорі сторінки.`} /></div>
         : <div class="a-box"><Nothing art="find" title="Нічого не знайдено" text={narrow ? 'Перевірте номер або приберіть фільтри.' : undefined}>{narrow && <Link onClick={() => put(clean())}>Прибрати пошук і фільтри</Link>}</Nothing></div>)}
     </>
   );
@@ -350,7 +397,7 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
 
 // ---- історія
 
-const FIELD: Record<string, string> = { num: 'Номер', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', date: 'Дата', author: 'Розробив(-ла)', files: 'Файли', urls: 'Зовнішні посилання', photos: 'Фото', name: 'Назва', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', sort: 'Вид', serial: 'Заводський №', url: 'Посилання', fields: 'Поля', tpl: 'Шаблон', kind: 'Тип робіт', state: 'Стан', archived: 'Архів', body: 'Кроки й поля', item: 'Виріб' };
+const FIELD: Record<string, string> = { num: 'Номер', type: 'Тип', note: 'Опис', drawing: 'Креслення', rev: 'Ревізія', date: 'Дата', author: 'Розробив(-ла)', files: 'Файли', changed: 'Що змінено', group: 'Група', urls: 'Зовнішні посилання', photos: 'Фото', name: 'Назва', maker: 'Постачальник', batch: 'Партія', left: 'Кількість', sort: 'Вид', serial: 'Заводський №', url: 'Посилання', fields: 'Поля', tpl: 'Шаблон', kind: 'Тип робіт', state: 'Стан', archived: 'Архів', body: 'Кроки й поля', item: 'Виріб' };
 export function History({ r, v }: { r: Rec; v: number }) {
   const [rows, set] = useState<[string, string, string, string][]>([]);
   // У людини з доступом до окремих записів історії немає: вона отримує лише поточні значення.
@@ -419,7 +466,7 @@ const protoRow = (p: Rec, own: boolean, extra = '') => <RecRow key={p.id} r={p} 
 interface Rel { id: string; r?: Rec | null; kind?: string; name?: string; note?: string; bad?: string }
 type Group = [title: string, list: Rel[]];
 const TAB: [string, string, string][] = [['', 'Огляд', TAB_ICON.sum], ['protos', 'Протоколи', ICONS.protos], ['log', 'Історія', ICONS.history]];
-function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Rec; tab: string; v: number; sub: string; why?: string; data: [string, preact.ComponentChildren][]; groups: Group[]; files?: preact.ComponentChildren; url?: preact.ComponentChildren; ver: Rec[] }) {
+function RecPage({ r, tab, v, sub, revs, add, why, data, groups, files, url, ver }: { r: Rec; tab: string; v: number; sub: string; /** Перехід між ревізіями. */ revs?: preact.ComponentChildren; add?: preact.ComponentChildren; why?: string; data: [string, preact.ComponentChildren][]; groups: Group[]; files?: preact.ComponentChildren; url?: preact.ComponentChildren; ver: Rec[] }) {
   const a = useActions(r, true);
   const told = new Map(mentions(r).map((m) => [m.p.id, m]));
   const lines = linesOf([...new Set([...ver, ...[...told.values()].map((m) => m.p)])].sort((x, y) => (y.f.at ?? 0) - (x.f.at ?? 0)));
@@ -430,8 +477,8 @@ function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Re
   const made = [find(r.f.tpl ?? '') && `Шаблон «${find(r.f.tpl)!.f.name}»`, r.f.at && `створено ${day(r.f.at)}`].filter(Boolean).join(', ');
   return (
     <>
-      <Head title={titleOf(r)} sub={sub} photos={r.f.photos} below={<>{why && <p>{why}</p>}{a.notice}<Tabs label="Розділи запису" base={pathOf(r).slice(1)} at={at} tabs={TAB.map(([k, name, icon]) => [k, name, k === 'protos' ? lines.length : 0, 'calm', icon])} /></>}>
-        <Chip s={card(r).state} />{fresh && <NewProto second go={() => go(newPath('proto', `?item=${r.id}`))} />}{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
+      <Head title={titleOf(r)} sub={sub} photos={r.f.photos} below={<>{why && <p>{why}</p>}{a.notice}{revs}<Tabs label="Розділи запису" base={pathOf(r).slice(1)} at={at} tabs={TAB.map(([k, name, icon]) => [k, name, k === 'protos' ? lines.length : 0, 'calm', icon])} /></>}>
+        <Chip s={card(r).state} />{fresh && <NewProto second go={() => go(newPath('proto', `?item=${r.id}`))} />}{a.edit && <Btn second onClick={a.edit}>Редагувати</Btn>}{a.edit && add}{!r.deleted && <CopyLink r={r} />}<Menu label="Інші дії" items={a.menu} />
       </Head>
       {at === 'log' ? <div class="a-td a-one"><History r={r} v={v} /></div>
         : at === 'protos' ? (
@@ -459,7 +506,7 @@ function RecPage({ r, tab, v, sub, why, data, groups, files, url, ver }: { r: Re
             </div>
             <div class="a-g">
               {lines[0] && <Sec title="Останній протокол" action={lines.length > 1 && <Link onClick={() => go(pathOf(r, '/protos'))}>{`Усі протоколи: ${lines.length}`}</Link>}><div class="a-box">{protoRow(lines[0].last, mine.has(lines[0].last.id))}</div></Sec>}
-              {some.length > 0 && <Sec title="Зв'язки"><div class="a-box x-rel">{some.map(([t, list]) => <div role="group" aria-label={t} key={t}><h3>{t}</h3>{list.map((x) => (x.r ? <RecRow key={x.id} r={x.r} onClick={() => go(pathOf(x.r!))} extra={x.bad && <span data-bad="bad">{x.bad}</span>} /> : <div class="a-row" key={x.id}><span class="a-rt">{x.name && <strong>{x.name}</strong>}<span>{x.note}</span></span></div>))}</div>)}</div></Sec>}
+              {some.length > 0 && <Sec title="Зв'язки"><div class="a-box x-rel">{some.map(([t, list]) => <div role="group" aria-label={t} key={t}><h3>{t}</h3>{list.map((x) => (x.r ? <RecRow key={x.id} r={x.r} onClick={() => go(pathOf(x.r!))} extra={x.bad ? <span data-bad="bad">{x.bad}</span> : !guest() && x.r.e === 'draw' && revStage(x.r) === 'old' && <span>Чинна ревізія: {curRev(x.r).f.rev || 'без позначки'}</span>} /> : <div class="a-row" key={x.id}><span class="a-rt">{x.name && <strong>{x.name}</strong>}<span>{x.note}</span></span></div>))}</div>)}</div></Sec>}
             </div>
           </div>
         )}
@@ -647,8 +694,19 @@ export function ThingPage({ e, id, tab }: { e: Thing; id: string; tab: string })
   const up = e === 'tool' ? parentsOf(id).map((x) => x.id) : [];
   const other = rels([...links(r.f), ...linkedFrom(id).map((x) => x.id), ...used.filter((x) => x.e !== 'proto').map((x) => x.id)].filter((x) => !inside.includes(x) && !up.includes(x)), r.f);
   const url = r.f.url as string;
-  return <RecPage r={r} v={v} tab={tab} ver={used.filter((x) => x.e === 'proto' && !x.deleted)} sub={r.f.name || THING[e].one} why={thingState(r)?.why}
-    data={ownFields(r.f).map((x) => [x.n, ownShow(r.f, x)] as [string, string])}
+  const draw = e === 'draw';
+  const all1 = draw ? [...revsOf(r)].reverse() : [];
+  const cur = draw ? curRev(r) : r;
+  const old = draw && !r.deleted && revStage(r) === 'old';
+  const revs = draw && (
+    <>
+      {old && <div class="n-note"><p>{guest() ? 'Це замінена ревізія.' : <>Це замінена ревізія. Чинна: <Link onClick={() => go(pathOf(cur))}>{revName(cur)}</Link>. Вироби, зроблені за цією ревізією, лишаються прив'язаними до неї.</>}</p></div>}
+      {all1.length > 1 && <div class="x-revs" role="group" aria-label="Ревізії"><span>Ревізії</span>{all1.map((x) => <button type="button" class="a-ch" key={x.id} aria-pressed={x.id === id} onClick={() => x.id !== id && go(pathOf(x, x.f.draft ? '/edit' : ''))}>{[x.f.rev || 'без позначки', x.f.draft ? 'чернетка' : x.f.date && date(x.f.date)].filter(Boolean).join(', ')}</button>)}</div>}
+    </>
+  );
+  return <RecPage r={r} v={v} tab={tab} ver={used.filter((x) => x.e === 'proto' && !x.deleted)} sub={[r.f.name || THING[e].one, draw && r.f.group].filter(Boolean).join(', ')} why={old ? undefined : thingState(r)?.why}
+    revs={revs} add={draw && !guest() && !r.f.draft && <Btn second onClick={() => addRev(r)}>+ Нова ревізія</Btn>}
+    data={[...ownFields(r.f).map((x) => [x.n, ownShow(r.f, x)] as [string, string]), ['Що змінено', r.f.changed]]}
     groups={[['Входить у', rels(up)], ['Складається з', e === 'tool' ? partRels(r.f, 'tool') : []], ...byKind(other), ['Шаблони', other.filter((x) => x.kind === 'tpl')]]}
     files={e === 'draw' && r.f.files?.length > 0 && <Sec title="Файли"><Files value={r.f.files ?? []} /></Sec>}
     url={url && <Sec title={THING[e].url}><div class="a-box a-pad">{URL_OK.test(url) ? <a class="a-lk" href={url} target="_blank" rel="noopener noreferrer">{host(url)}</a> : <p>{url}</p>}</div></Sec>} />;
@@ -679,15 +737,25 @@ const fieldGap = (f: Fields): string => {
   return lack.length ? `Заповніть: ${lack.map((x) => x.n).join(', ')}.` : wrong ? `${wrong.n}: введіть число.` : '';
 };
 
+/** Нова ревізія: усе, що в попередній, крім того, що в кожної ревізії своє. Вироби лишаються за тією ревізією, за якою зроблені. */
+const revisionFrom = (r: Rec): Fields => ({
+  num: r.f.num, name: r.f.name ?? '', tpl: r.f.tpl, prev: r.id, url: '', photos: [], ...(r.f.numOwn && { numOwn: true }), ...(r.f.group && { group: r.f.group }),
+  ...Object.fromEntries(ownFields(r.f).filter((x) => !['rev', 'date', 'note'].includes(ownKey(x))).map((x) => [ownKey(x), r.f[ownKey(x)]]).filter(([, v]) => filled(v))),
+  ...Object.fromEntries(Object.entries(r.f).filter(([k, v]) => k.startsWith('link.') && v && v !== 'item')),
+  rev: nextRev(r.f.rev ?? ''),
+});
+
 export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSearchParams }) {
   const v = useStore();
   const k = THING[e];
   const form = useForm(e, id, (): Fields => {
+    const was = e === 'draw' ? get('draw', query.get('prev') ?? '') : null;
+    if (was) return revisionFrom(was);
     const list = recTpls(e);
     // Без вибору в списку — шаблон останнього доданого запису.
     const last = live(e).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0))[0]?.f.tpl;
     const t = list.find((x) => x.id === query.get('tpl')) ?? list.find((x) => x.id === last) ?? find(STD[e]);
-    return { num: freeNumber(e, '', id), name: '', url: '', photos: [], tpl: t?.id ?? STD[e], ...ownStart(t) };
+    return { num: freeNumber(e, '', id), name: '', url: '', photos: [], tpl: t?.id ?? STD[e], ...(e === 'draw' && query.get('group') && { group: query.get('group') }), ...ownStart(t) };
   }, v);
   const { f, set } = form;
   const n = useNumber(form, e, id);
@@ -695,14 +763,27 @@ export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSe
   const cur = f.tpl ? find(f.tpl) : null;
   const list = [...recTpls(e), ...(cur && !recTpls(e).includes(cur) ? [cur] : [])];
   const choose = (t: string) => applyTpl(set, f, t);
+  // Номер і група в усіх ревізій креслення спільні.
+  const kin = e === 'draw' ? revsOf({ e, id, f } as unknown as Rec).filter((x) => x.id !== id) : [];
+  const done = async () => {
+    if (!(await form.finish())) return;
+    if (!guest()) for (const x of kin) {
+      const more = Object.fromEntries(['num', 'group'].filter((y) => (x.f[y] ?? '') !== (f[y] ?? '')).map((y) => [y, f[y] ?? '']));
+      if (Object.keys(more).length) await save('draw', x.id, more);
+    }
+    go(pathOf({ e, id }));
+  };
+  const begun = e === 'draw' && form.auto && !!f.prev;
   return (
     <>
-      <div class="a-hd"><div class="a-tt"><div><h1>{form.isNew ? k.add : `Редагувати ${f.num}`}</h1></div>{form.auto && !form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>
+      <div class="a-hd"><div class="a-tt"><div><h1>{begun ? `Нова ревізія ${f.num}` : form.isNew ? k.add : `Редагувати ${f.num}`}</h1></div>{form.auto && !form.isNew && <Chip s={{ text: 'Чернетка', tone: '' }} />}</div></div>
       <div class="a-two">
         <div class="a-g"><Sec title="Дані"><div class="a-box a-pad">
           {list.length > 1 && <div class="n-f"><span>Шаблон</span><Chips label="Шаблон" value={f.tpl ?? ''} opts={list.map((t) => ({ v: t.id, name: t.f.name }))} onPick={choose} /></div>}
-          <Text name="Номер" value={n.value} onInput={n.set} note={n.note} bad={n.bad} />
+          <Text name="Номер" value={n.value} onInput={n.set} note={!n.bad && kin.length ? 'Спільний для всіх ревізій.' : n.note} bad={n.bad} />
+          {e === 'draw' && !guest() && <GroupChips s={DRAW_SET} value={f.group ?? ''} onPick={(g) => set('group', g)} />}
           <ThingFields f={f} set={set} />
+          {e === 'draw' && !!f.prev && <Text name="Що змінено" area value={f.changed ?? ''} onInput={(x) => set('changed', x)} />}
         </div></Sec></div>
         <div class="a-g">
         {e === 'draw' && <Sec title="Файли"><Files value={f.files ?? []} onChange={(x) => set('files', x)} /></Sec>}
@@ -714,7 +795,7 @@ export function ThingForm({ e, id, query }: { e: Thing; id: string; query: URLSe
         </div></Sec>}
         </div>
       </div>
-      <Bar form={form} go={form.auto ? k.save : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : !f.name?.trim() ? 'Вкажіть назву.' : badUrl ? 'Виправте посилання.' : fieldGap(f)} onSave={() => void form.finish().then((ok) => ok && go(pathOf({ e, id })))} onQuit={() => { if (!form.auto) form.drop(); back(`/${e}s`); }} />
+      <Bar form={form} go={begun ? 'Додати ревізію' : form.auto ? k.save : 'Зберегти зміни'} off={!f.num?.trim() ? 'Вкажіть номер.' : !f.name?.trim() ? 'Вкажіть назву.' : badUrl ? 'Виправте посилання.' : fieldGap(f)} onSave={() => void done()} onQuit={() => { if (!form.auto) form.drop(); back(`/${e}s`); }} />
     </>
   );
 }

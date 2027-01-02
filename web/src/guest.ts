@@ -15,7 +15,7 @@ import {
 import { fromHex, sha256 } from '../../core/src/bytes.ts';
 import { canonical } from '../../core/src/canonical.ts';
 import { all, allBlobs, attach, find, get, getLocal, guest, org, rawBlob, refill, save, setLocal, setVault, theVault, type GuestState, type Mode, type Rec } from './store.ts';
-import { deepParts, drawsOf, itemState, links, protoParts, protosOf, usesOf, titleOf } from './domain.ts';
+import { deepParts, drawsOf, drawState, itemState, links, protoParts, protosOf, usesOf, titleOf } from './domain.ts';
 import { isKind, ORG, type Entity, type Fields } from './model.ts';
 import { snapshot } from './used.tsx';
 import { addPerson } from './person.tsx';
@@ -104,8 +104,11 @@ export function scope(p: Rec): Map<string, Mode> {
 
 /** Поля без посилань на записи, яких людина не отримає, і без відкладених відповідей про них. */
 function clean(r: Rec, seen: Map<string, Mode>): Fields {
-  return Object.fromEntries(Object.entries(r.f).filter(([k, v]) => {
-    if (v === undefined || k.startsWith('was.') || k === 'prev') return false;
+  // Ревізії одного креслення впізнаються за попередньою; якщо її не надано, то за найближчою з наданих.
+  let prev = r.e === 'draw' ? r.f.prev as string | undefined : r.f.prev;
+  if (r.e === 'draw') for (let i = 0; i < 99 && prev && !seen.has(prev); i++) prev = find(prev)?.f.prev;
+  return Object.fromEntries(Object.entries({ ...r.f, prev: prev || undefined }).filter(([k, v]) => {
+    if (v === undefined || k.startsWith('was.') || (k === 'prev' && r.e !== 'draw')) return false;
     if (k.startsWith('link.')) return seen.has(k.slice(5));
     if (k.startsWith('part.')) return !v?.i || seen.has(v.i);
     if (k === 'item') return !v || seen.has(v);
@@ -178,7 +181,7 @@ async function makePart(p: Rec): Promise<Bytes> {
     blobs.push({ name, bytes });
   }
   const at = Date.now();
-  const body: Out = { format: FORMAT, dir: 'out', person: p.id, at, rights: Object.fromEntries(seen), states: Object.fromEntries(records.filter((r) => r.e === 'item').map((r) => { const s = itemState(find(r.id)!); return [r.id, { text: s.text, tone: s.tone ?? '' }]; })), records: rename(records, names) };
+  const body: Out = { format: FORMAT, dir: 'out', person: p.id, at, rights: Object.fromEntries(seen), states: Object.fromEntries(records.filter((r) => r.e === 'item' || r.e === 'draw').map((r) => { const s = r.e === 'item' ? itemState(find(r.id)!) : drawState(find(r.id)!) ?? { text: '', tone: '' }; return [r.id, { text: s.text, tone: s.tone ?? '' }]; })), records: rename(records, names) };
   return pack(keys, vault, body, blobs);
 }
 
