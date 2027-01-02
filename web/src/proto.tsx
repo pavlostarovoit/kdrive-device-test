@@ -53,13 +53,17 @@ export async function newProto(id: string, item: string, tpl: string): Promise<v
 }
 
 /** Підписаний протокол не змінюють: правки йдуть у нову редакцію з тим самим номером. */
-export async function startRevision(p: Rec): Promise<void> {
+export function startRevision(p: Rec): void {
   const open = nextOf(p.id)[0];
   if (open) return go(pathOf(open, '/edit'));
   const id = crypto.randomUUID();
+  viewed.set(id, -1);
+  go(`/protos/${id}/edit?of=${p.id}`);
+}
+/** Поля нової редакції: відповіді лишаються, підписи й коментарі ні. */
+function revisionOf(p: Rec): Fields {
   const keep = Object.fromEntries(Object.entries(p.f).filter(([k, v]) => (v != null || k.startsWith('ref.')) && !/^(sign\.|c\.|pre\.|was\.|state$|draft$|back$|parts$|seen$|archived$|cancel$)/.test(k)));
-  await save('proto', id, { ...keep, draft: true, at: Date.now(), ed: (p.f.ed ?? 1) + 1, prev: p.id });
-  go(`/protos/${id}/edit`);
+  return { ...keep, draft: true, at: Date.now(), ed: (p.f.ed ?? 1) + 1, prev: p.id };
 }
 
 const ANSWER = /^(v|ref|tie|try|pre|rep)\./;
@@ -256,15 +260,21 @@ export async function signNext(r: Rec): Promise<void> {
   if (old && old.f.state !== 'cancelled' && canEdit(old.id)) await save('proto', old.id, { state: 'replaced' });
 }
 /** Заповнений або перевірений протокол знову стає чернеткою. */
-export const reopen = (r: Rec, why: string): Promise<void> => save('proto', r.id, { state: 'draft', draft: true, back: why, parts: null, seen: null, 'sign.filled': null, 'sign.checked': null, 'sign.approved': null });
+const REOPEN: Fields = { state: 'draft', draft: true, back: '', parts: null, seen: null, 'sign.filled': null, 'sign.checked': null, 'sign.approved': null };
+export const reopen = (r: Rec, why: string): Promise<void> => save('proto', r.id, { ...REOPEN, back: why });
 
 // ---- заповнення
 
 export function ProtoForm({ id, query }: { id: string; query: URLSearchParams }) {
   const v = useStore();
   const r = get('proto', id);
-  const form = useForm('proto', id, () => ({ num: freeNumber('proto', '', id), item: query.get('item') ?? '', kind: '' }), v);
-  if (r && !r.f.draft) return <ProtoPage id={id} query={query} />;
+  // Готовий протокол відкрито для правок: підписи знімає, а нову редакцію створює лише перша зміна.
+  const was = r ? null : get('proto', query.get('of') ?? '');
+  const signed = !!r && !r.f.draft && query.has('re') && ['filled', 'checked'].includes(r.f.state) && canEdit(id);
+  const form = useForm('proto', id, () => (was ? revisionOf(was) : { num: freeNumber('proto', '', id), item: query.get('item') ?? '', kind: '' }), v, signed ? REOPEN : undefined);
+  if (r && !r.f.draft && !signed) return <ProtoPage id={id} query={query} />;
+  if (was?.f.body) return <Fill key="fill" form={form} r={{ ...was, id, f: form.f }} was={was} />;
+  if (signed) return <Fill key="fill" form={form} r={r} was={r} />;
   if (!r?.f.body) return <Setup key="setup" form={form} id={id} />;
   return <Fill key="fill" form={form} r={r} />;
 }
@@ -278,9 +288,9 @@ const viewed = {
 /** Редагування починається з кроку 0, продовження — з останнього відкритого. */
 export const startAt = (id: string): void => viewed.set(id, -1);
 
-function Fill({ form, r }: { form: Form; r: Rec }) {
+function Fill({ form, r, was }: { form: Form; r: Rec; /** Готовий протокол, у якому ще нічого не змінено. */ was?: Rec }) {
   // Поля, щойно записані кроком «Почати заповнення», уже є в базі, але форма могла їх ще не прочитати.
-  const f = form.f.body ? form.f : { ...form.f, ...r.f };
+  const f: Fields = { ...(form.f.body ? form.f : { ...form.f, ...r.f }), draft: true };
   const { set } = form;
   const body = f.body as Body;
   const one = body.look === 1;
@@ -310,6 +320,7 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
   const steps = mixed(body).steps.filter((_, i) => pageOf(i) === at);
   const pre = steps.flatMap((s) => s.s.flatMap((x) => split(x).flatMap((y) => y.v.f).flatMap(inputs).map((y) => (y.n && !y.no ? y : { ...y, n: [x.t, called(y)].filter(Boolean).join(', ') })))).filter((x) => f[`pre.${x.id}`] === true);
   const finish = async () => {
+    if (was && !form.dirty) return go(pathOf(was));
     if (left.length || !item || !f.num?.trim()) {
       setShow(true);
       setTimeout(() => document.querySelector('.x-miss')?.scrollIntoView({ block: 'center' }), 50);
@@ -318,14 +329,14 @@ function Fill({ form, r }: { form: Form; r: Rec }) {
     const ok = await form.finish({ state: 'filled', back: '', parts: protoParts(f), seen: snapshot(f), 'sign.filled': signer(), 'sign.checked': null, 'sign.approved': null });
     if (ok) go(pathOf(r));
   };
-  const act = useActions(r, true);
-  const quit = () => void form.flush().then(() => go('/protos'));
-  const status = form.dirty ? 'Зберігаю…' : form.savedAt ? `Збережено ${when(form.savedAt)}` : progress(f, left.length);
+  const act = useActions(was ? null : r, true);
+  const quit = () => { const same = was && !form.dirty; void form.flush().then(() => go(same ? pathOf(was) : '/protos')); };
+  const status = form.dirty ? 'Зберігаю…' : form.savedAt ? `Збережено ${when(form.savedAt)}` : was ? (was.id === r.id ? 'Змін ще немає, підписи на місці.' : 'Змін ще немає, нову редакцію не створено.') : progress(f, left.length);
   return (
     <>
       <div class="a-hd">
         <div class="a-tt"><div><h1>{protoName(r)}</h1><p>{[f.name, workName(f.kind), item && titleOf(item), edition(f)].filter(Boolean).join(', ')}</p></div>
-          <div class="a-cs a-ac"><Chip s={protoState(r)} /><Btn second onClick={() => void form.flush().then(() => go(pathOf(r)))}>Переглянути</Btn><Menu label="Інші дії" items={act.menu.filter((m) => m.name !== 'Редагувати')} /></div></div>
+          <div class="a-cs a-ac"><Chip s={protoState(r)} /><Btn second onClick={() => { const to = was && !form.dirty ? was : r; void form.flush().then(() => go(pathOf(to))); }}>Переглянути</Btn>{!was && <Menu label="Інші дії" items={act.menu.filter((m) => m.name !== 'Редагувати')} />}</div></div>
         {act.notice}
         {f.back && <div class="n-note"><p>Повернуто: {f.back}</p></div>}
         <NewRevision form={form} f={f} id={r.id} always={at < 0} />

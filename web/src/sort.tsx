@@ -1,6 +1,6 @@
 /** Сортування таблиць: перше натискання на заголовок — за зростанням, друге — за спаданням, третє повертає звичний порядок. */
 import type { ComponentChildren } from 'preact';
-import { getLocal, setLocal } from './store.ts';
+import { useState } from 'preact/hooks';
 import { ACT } from './icons.ts';
 
 /** Значення для порівняння: порожнє завжди стоїть у кінці. */
@@ -13,11 +13,12 @@ export function compare(a: By, b: By, down = false): number {
   return down ? -n : n;
 }
 
-/** Вибір запам'ятовується на пристрої окремо для кожної таблиці. */
+/** Вибір діє, доки застосунок відкрито. Після запуску таблиця знову має звичний порядок. */
+const picked = new Map<string, Sort | null>();
 export function useSort(table: string) {
-  const at = `sort.${table}`;
-  const now = getLocal<Sort | null>(at, null);
-  const set = (x: Sort | null) => void setLocal(at, x);
+  const [, draw] = useState(0);
+  const now = picked.get(table) ?? null;
+  const set = (x: Sort | null) => { picked.set(table, x); draw((n) => n + 1); };
   const next = (k: string) => set(now?.k !== k ? { k, down: false } : now.down ? null : { k, down: true });
   /** Властивості клітинки шапки. */
   const th = (k: string) => ({ 'aria-sort': now?.k !== k ? undefined : now.down ? 'descending' as const : 'ascending' as const });

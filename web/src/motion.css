@@ -87,7 +87,7 @@ button.a-row:is(:hover,:focus-visible)::after{transform:rotate(45deg);opacity:1}
 .z-to button{min-height:40px;padding:0 12px;border:0;border-radius:4px;background:none;color:#fff;font-weight:600}.z-to button:hover{background:#3A3A3A}
 .a:has(.a-side) .z-to{bottom:24px}
 
-[data-k=item],[data-k=items]{--k:#2456B8}[data-k=lot],[data-k=lots]{--k:#006B66}[data-k=tool],[data-k=tools]{--k:#5F36B3}[data-k=draw],[data-k=draws]{--k:#A32A65}
+[data-k=today]{--k:#1B7A3D}[data-k=proto],[data-k=protos]{--k:#AD4A00}[data-k=study],[data-k=studies]{--k:#776000}[data-k=item],[data-k=items]{--k:#2456B8}[data-k=lot],[data-k=lots]{--k:#006B66}[data-k=tool],[data-k=tools]{--k:#5F36B3}[data-k=draw],[data-k=draws]{--k:#A32A65}
 .a [data-k]>svg,.a svg[data-k]{color:var(--k,currentColor)}
 
 @media (prefers-reduced-motion:reduce){.a *,.a *::before,.a *::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important}}

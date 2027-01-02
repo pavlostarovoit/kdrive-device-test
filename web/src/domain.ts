@@ -326,7 +326,15 @@ export const duplicates = (): Rec[] => {
   }
   return out;
 };
-export const numberTaken = (r: { e: Rec['e']; id: string }, n: string): boolean => every(r.e).some((x) => x.id !== r.id && !x.deleted && x.f.num === n);
+/** Редакції одного протоколу мають спільний номер, тому впізнаються за першою з них. */
+const firstOf = (id: string, prev?: string): string => {
+  for (let i = 0; i < 99 && prev; i++) { id = prev; prev = find(id)?.f.prev; }
+  return id;
+};
+export const numberTaken = (r: { e: Rec['e']; id: string; prev?: string }, n: string): boolean => {
+  const same = every(r.e).filter((x) => x.id !== r.id && !x.deleted && x.f.num === n);
+  return same.length > 0 && same.some((x) => firstOf(x.id, x.f.prev) !== firstOf(r.id, r.prev));
+};
 
 // ---- показ значень
 

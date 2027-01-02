@@ -5,7 +5,7 @@ import { find, get, live, type Rec } from './store.ts';
 import { card, drawsOf, protoParts, usesOf, localTime, subjectOf, THING, titleOf, typeName } from './domain.ts';
 import { attempts, inputs, inName, firstTry, tryKey, whoThing, filled, isNumber, isMoment, isRef, refKind, isSpan, span, showSpan, key, limits, list, num, outside, prefill, rows, rowScope, showNum, sid, type Entity, type Field, type Fields, type Photo, type Place, type Section, type Kind, KINDS, tieKey, tiesOf } from './model.ts';
 import { Under } from './viz.tsx';
-import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, REC_ICON, Optional } from './ui.tsx';
+import { Btn, CardText, Chips, Link, Photos, Picker, Thumb, TextArea, REC_ICON, Optional } from './ui.tsx';
 
 export interface Vals {
   f: Fields;
@@ -193,7 +193,7 @@ export function One({ s, f, scope, v, bare, day, say }: { s: Section; f: Field; 
   const bad = isNum && filled(x) && Number.isNaN(num(x));
   const off = outside(s, f, v.f, scope);
   const lim = limits(s, f, v.f, scope);
-  const input = f.k === 'n' ? <textarea rows={3} aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
+  const input = f.k === 'n' ? <TextArea rows={3} label={name} value={x ?? ''} onInput={put} />
     : isNum ? <NumberIn label={name} value={x} onInput={put} />
     : f.ty === 1 ? <input type="text" autocomplete="off" aria-label={name} value={x ?? ''} onInput={(e) => put(e.currentTarget.value)} />
       : f.ty === 2 ? <Choice f={f} name={name} value={String(x ?? '')} onPick={put} />
@@ -337,7 +337,7 @@ function Input({ p, v }: { p: Place; v: Vals }) {
   if (s.k === 'r') return <div class="x-part x-ref">{sub && <span class="x-l x-sub">{sub}</span>}<p class="x-pre">{s.o}</p></div>;
   if (s.k === 'p') return <div class="x-part">{label}<Photos value={(v.f[k('ph')] as Photo[]) ?? []} onChange={(x) => v.set(k('ph'), x)} /></div>;
   if (s.k === 'd') return <div class="x-part">{label}<Choice f={s} name={name} value={String(v.f[k('d')] ?? '')} onPick={(x) => v.set(k('d'), x)} /></div>;
-  if (s.k === 'n') return <div class="x-part n-f">{label}<textarea rows={3} aria-label={name} value={v.f[k('n')] ?? ''} onInput={(e) => v.set(k('n'), e.currentTarget.value)} /></div>;
+  if (s.k === 'n') return <div class="x-part n-f">{label}<TextArea rows={3} label={name} value={v.f[k('n')] ?? ''} onInput={(x) => v.set(k('n'), x)} /></div>;
   return <div class="x-fs" data-n="1">{s.f.map((f) => (s.k === 'g' && s.sty === 1 ? <Goal key={f.id} s={s} f={f} scope={scope} v={v} /> : f.again ? <Tries key={f.id} s={s} f={f} scope={scope} v={v} /> : <Inputs key={f.id} s={s} f={f} scope={scope} v={v} />))}</div>;
 }
 

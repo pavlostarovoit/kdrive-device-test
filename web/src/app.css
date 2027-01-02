@@ -100,7 +100,7 @@ button.a-row:hover{background:#F7F7F7}
 .n-f{display:flex;flex-direction:column;gap:4px;font-size:var(--f);line-height:var(--l);font-weight:500}
 .n-f input,.n-f textarea{width:100%;min-height:var(--c);padding:var(--iy) var(--ip);border:0;border-radius:4px;background:#EFEFEF;font-family:inherit;font-size:var(--in);line-height:var(--ol);color:#000}
 .n-f input{height:var(--c);padding-top:0;padding-bottom:0}
-.n-f textarea{min-height:var(--ta);resize:vertical}
+.n-f textarea{display:block;min-height:var(--ta);resize:none;overflow:hidden}
 .n-f input:focus-visible,.n-f textarea:focus-visible{outline:2px solid #000;outline-offset:-2px}
 .n-f input::placeholder,.n-f textarea::placeholder{color:#666;opacity:1}
 .n-f small{font-size:var(--s);line-height:18px;font-weight:400;color:#545454}

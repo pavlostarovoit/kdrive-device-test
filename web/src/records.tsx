@@ -92,11 +92,11 @@ export function useActions(r: Rec | null, page = false): Actions {
       onNo={no}
     />
   ) : ask === 'edit' && review ? (
-    <Ask title={`Редагувати протокол ${name}?`} text={`Він повернеться до заповнення, підписи буде знято. Відповіді залишаться.`} yes="Редагувати" no="Не змінювати" onNo={no}
-      onYes={() => { no(); startAt(r.id); void reopen(r, '').then(() => go(pathOf(r, '/edit'))); }} />
+    <Ask title={`Редагувати протокол ${name}?`} text="З першою зміною він повернеться до заповнення, а підписи буде знято. Якщо нічого не зміните, усе лишиться як є." yes="Редагувати" no="Не змінювати" onNo={no}
+      onYes={() => { no(); startAt(r.id); go(pathOf(r, '/edit?re=1')); }} />
   ) : ask === 'edit' && state === 'approved' ? (
-    <Ask title={`Редагувати протокол ${name}?`} text={`Його затверджено, тому правки підуть у його нову редакцію з тим самим номером. Ця редакція діятиме, доки нову не затвердять.`} yes="Редагувати в новій редакції" no="Не змінювати" onNo={no}
-      onYes={() => { no(); void startRevision(r); }} />
+    <Ask title={`Редагувати протокол ${name}?`} text={`Його затверджено, тому з першою зміною з'явиться нова редакція з тим самим номером. Ця діятиме, доки нову не затвердять. Якщо нічого не зміните, нової редакції не буде.`} yes="Редагувати в новій редакції" no="Не змінювати" onNo={no}
+      onYes={() => { no(); startRevision(r); }} />
   ) : ask === 'back' && review ? (
     <Ask title={`Повернути протокол ${name} на доопрацювання?`} text="Він повернеться до заповнення, підписи буде знято." why="Що виправити" yes="Повернути" no="Не змінювати" onNo={no} onYes={(why) => { no(); void reopen(r, why); }} />
   ) : null;
@@ -187,6 +187,13 @@ export const LISTS: Record<string, ListDef> = {
 const kept: Record<string, { q: string; show: string; drop: Record<string, string> }> = {};
 
 /** `kids` — скільки записів безпосередньо входить у цей. */
+/** Коли запис створено. Нова редакція протоколу лишається на місці першої. */
+function bornAt(r: Rec): number {
+  let x = r;
+  for (let i = 0; i < 99 && x.f.prev; i++) { const p = find(x.f.prev); if (!p) break; x = p; }
+  return x.f.at ?? 0;
+}
+
 interface Line { r: Rec; depth: number; kids: number; /** Місце в дереві: той самий запис може стояти під кількома. */ at: string }
 
 /** `shut` — записи, під якими вкладене згорнуто. Те, що входить у виріб чи обладнання, стоїть одразу під ним; якщо верхнього запису в списку немає, то окремо. Запис, що входить у кілька, стоїть під кожним. */
@@ -271,7 +278,7 @@ export function List({ page, wide }: { page: string; wide: boolean }) {
   const pool = every(base.e).filter((r) => (st.show === 'gone' ? r.deleted : !r.deleted && (st.show === 'arch' ? r.f.archived : st.show === 'draft' ? r.f.draft : !r.f.archived)));
   const fits = (r: Rec, k: string, v: string) => !v || (base.drops?.find((d) => d.k === k)?.is?.(r) ?? r.f[k]) === v;
   const found = pool.filter((r) => Object.entries(st.drop).every(([k, v]) => fits(r, k, v))).map((r) => ({ r, c: card(r) }))
-    .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => (b.r.f.at ?? 0) - (a.r.f.at ?? 0) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
+    .filter((x) => !st.q.trim() || matches(x.c, st.q.trim())).sort((a, b) => bornAt(b.r) - bornAt(a.r) || (b.r.f.ed ?? 1) - (a.r.f.ed ?? 1) || b.c.title.localeCompare(a.c.title, 'uk', { numeric: true })).map((x) => x.r);
   // Знайдене пошуком або фільтром видно завжди, навіть якщо верхній запис згорнуто.
   const narrow = !!st.q.trim() || picked > 0;
   const shut = getLocal<string[]>(`fold.${page}`, []);
@@ -504,8 +511,8 @@ export function useNumber(form: Form, e: Coded, id: string) {
     follow: (m: string) => {
       if (form.auto && !own) form.set('num', freeNumber(e, m, id));
     },
-    note: numberTaken({ e, id }, f.num ?? '') ? 'Такий номер уже є.' : form.auto && !own ? 'Надано за правилом, можна змінити.' : '',
-    bad: numberTaken({ e, id }, f.num ?? ''),
+    note: numberTaken({ e, id, prev: f.prev }, f.num ?? '') ? 'Такий номер уже є.' : form.auto && !own ? 'Надано за правилом, можна змінити.' : '',
+    bad: numberTaken({ e, id, prev: f.prev }, f.num ?? ''),
   };
 }
 

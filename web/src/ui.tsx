@@ -1,7 +1,7 @@
 import { TabStrip } from './viz.tsx';
 import type { ComponentChildren } from 'preact';
 import { ACT } from './icons.ts';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Crop } from './crop.tsx';
 import { PhotoButton } from './gallery.tsx';
 import { addFile, addPhoto, CanvasBlocked, MAX_FILE, blobUrl, find, get, guest, getBlob, live, me, save, versions, type Area, type Rec } from './store.ts';
@@ -90,6 +90,28 @@ export const Btn = ({ onClick, children, second, off, danger }: { onClick: () =>
   <button type="button" class={`a-b${second ? ' a-b2' : ''}${danger ? ' a-del' : ''}`} disabled={off} onClick={onClick}>{children}</button>
 );
 
+/** Поле на кілька рядків: висота росте разом із текстом. */
+export function TextArea({ rows, label, value, onInput }: { rows: number; label?: string; value: string; onInput: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const t = ref.current;
+    if (!t?.clientWidth) return;
+    const y = scrollY;
+    t.style.height = 'auto';
+    t.style.height = `${t.scrollHeight}px`;
+    if (scrollY !== y) scrollTo(0, y);
+  };
+  useLayoutEffect(fit, [value]);
+  // Ширина змінюється, коли повертають телефон або відкривають сховану частину сторінки.
+  useEffect(() => {
+    let w = ref.current!.clientWidth;
+    const o = new ResizeObserver(() => { const now = ref.current?.clientWidth ?? w; if (now !== w) { w = now; fit(); } });
+    o.observe(ref.current!);
+    return () => o.disconnect();
+  }, []);
+  return <textarea ref={ref} rows={rows} aria-label={label} value={value} onInput={(e) => onInput(e.currentTarget.value)} />;
+}
+
 export interface Opt {
   /** Група, під назвою якої стоїть варіант. */
   group?: string;
@@ -115,7 +137,7 @@ export const Text = ({ name, opt, value, onInput, note, bad, area, type = 'text'
   <label class="n-f">
     <span>{name}{opt && <Optional />}</span>
     {area
-      ? <textarea rows={2} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+      ? <TextArea rows={2} value={value} onInput={onInput} />
       : <input type={type as any} inputMode={mode as any} autocomplete={(auto ?? 'off') as any} placeholder={placeholder} value={value} onInput={(e) => onInput(e.currentTarget.value)} />}
     {note && <small class={bad ? 'n-e' : ''}>{note}</small>}
   </label>
@@ -622,9 +644,10 @@ export interface Form {
  * Нова форма й чернетка зберігаються самі, завершений запис — лише кнопкою.
  * Запис створюється після першої зміни, тож порожніх чернеток не буває.
  */
-export function useForm(e: Entity, id: string, init: () => Fields, store: number): Form {
+/** wake — що записати разом із першою зміною готового запису. Доки змін немає, запис лишається таким, як був. */
+export function useForm(e: Entity, id: string, init: () => Fields, store: number, wake?: Fields): Form {
   const rec = get(e, id);
-  const auto = !rec || !!rec.f.draft;
+  const auto = !rec || !!rec.f.draft || !!wake;
   const ref = useRef<{ f: Fields; dirty: Set<string>; seen: ReturnType<typeof versions>; timer: any; since: number; off: boolean } | null>(null);
   ref.current ??= { f: rec ? { ...rec.f } : init(), dirty: new Set(), seen: versions(rec), timer: 0, since: 0, off: false };
   const s = ref.current;
@@ -653,6 +676,7 @@ export function useForm(e: Entity, id: string, init: () => Fields, store: number
     const keys = known ? [...s.dirty] : Object.keys(s.f);
     const f = Object.fromEntries(keys.map((k) => [k, s.f[k]]).filter(([, v]) => v !== undefined));
     if (!keys.length && !Object.keys(more).length) return true;
+    if (wake && known && !known.f.draft) more = { ...wake, ...more };
     const sent = new Map(keys.map((k) => [k, s.f[k]]));
     try {
       await save(e, id, { ...f, ...(known ? {} : { draft: true, at: Date.now() }), ...more }, s.seen);
@@ -669,7 +693,7 @@ export function useForm(e: Entity, id: string, init: () => Fields, store: number
     }
   };
   const flush = async () => {
-    if (!s.off && s.dirty.size && (!get(e, id) || get(e, id)!.f.draft)) await write();
+    if (!s.off && s.dirty.size && (!get(e, id) || get(e, id)!.f.draft || wake)) await write();
   };
   const last = useRef(flush);
   last.current = flush;
