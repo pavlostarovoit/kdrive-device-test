@@ -4,8 +4,8 @@ export type Fields = Record<string, any>;
 /** Сторінки заповнення: усе разом, журнал замірів або по одній на крок. */
 export const pagesOf = (b: Body): string[] => (b.look === 1 ? ['Усі дані'] : b.look === 2 && b.steps.length > 1 ? [b.steps[0].t, 'Заміри'] : b.steps.map((s) => s.t));
 export const pageAt = (b: Body, step: number): number => (b.look === 1 ? 0 : b.look === 2 && b.steps.length > 1 ? Math.min(step, 1) : step);
-export type Entity = 'person' | 'type' | 'work' | 'item' | 'draw' | 'lot' | 'tool' | 'tpl' | 'proto' | 'cmp' | 'org';
-export const ENTITIES: Entity[] = ['person', 'type', 'work', 'item', 'draw', 'lot', 'tool', 'tpl', 'proto', 'cmp', 'org'];
+export type Entity = 'person' | 'type' | 'work' | 'item' | 'draw' | 'lot' | 'tool' | 'tpl' | 'proto' | 'study' | 'cmp' | 'org';
+export const ENTITIES: Entity[] = ['person', 'type', 'work', 'item', 'draw', 'lot', 'tool', 'tpl', 'proto', 'study', 'cmp', 'org'];
 /** Спільні налаштування мають сталий id, тож на всіх пристроях це той самий запис. */
 export const ORG = '00000000-0000-4000-8000-000000000001';
 
@@ -575,12 +575,13 @@ export interface CodeRule {
   /** true — лічба одна на всі позначки й дати; інакше вона починається знову, щойно зміниться будь-яка частина номера. */
   through: boolean;
 }
-export type Coded = 'item' | 'proto' | Thing;
+export type Coded = 'item' | 'proto' | 'study' | Thing;
 export const CODE_PARTS = { text: 'Свій текст', mark: 'Позначка', year: 'Рік', month: 'Місяць', day: 'День', count: 'Лічильник' };
 const rule = (...parts: CodeRule['parts']): CodeRule => ({ parts, sep: '-', digits: 4, through: false });
 export const CODES: Record<Coded, CodeRule> = {
   item: rule({ k: 'mark' }, { k: 'count' }),
   proto: rule({ k: 'text', v: 'ПР' }, { k: 'year' }, { k: 'count' }),
+  study: rule({ k: 'text', v: 'Д' }, { k: 'count' }),
   draw: rule({ k: 'text', v: 'КР' }, { k: 'count' }),
   lot: rule({ k: 'text', v: 'М' }, { k: 'count' }),
   tool: rule({ k: 'text', v: 'ОБ' }, { k: 'count' }),

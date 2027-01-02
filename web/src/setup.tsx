@@ -52,9 +52,9 @@ function NewOne({ title, yes, group, onAdd, onClose }: { title: string; yes: str
     </form></Modal>
   );
 }
-const CODED: [Coded, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['lot', 'Матеріали'], ['tool', 'Обладнання'], ['draw', 'Креслення']];
-const codeIcon = (k: Coded): string => (k === 'proto' ? ICONS.protos : REC_ICON[k]);
-/** Усі п'ять правил видно разом із наступним номером; розгортається те, яке змінюють. */
+const CODED: [Coded, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['study', 'Дослідження'], ['lot', 'Матеріали'], ['tool', 'Обладнання'], ['draw', 'Креслення']];
+const codeIcon = (k: Coded): string => (k === 'proto' ? ICONS.protos : k === 'study' ? ICONS.studies : REC_ICON[k]);
+/** Усі правила видно разом із наступним номером; розгортається те, яке змінюють. */
 const Codes = () => {
   const [open, set] = useState<Coded | ''>('');
   return <Sec title="Наступні номери"><div class="a-box">{CODED.map(([k, name]) => <Code key={k} k={k} name={name} open={open === k} onOpen={() => set(open === k ? '' : k)} />)}</div><p>Правило діє для нових записів, наявні номери не зміняться.</p></Sec>;

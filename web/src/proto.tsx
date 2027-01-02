@@ -1,3 +1,4 @@
+import { InStudies, useSeries } from './studies.tsx';
 import { Comments } from './comments.tsx';
 import { Clock } from './clockface.tsx';
 import type { ComponentChildren } from 'preact';
@@ -274,6 +275,7 @@ export function ProtoForm({ id, query }: { id: string; query: URLSearchParams })
   // Готовий протокол відкрито для правок: підписи знімає, а нову редакцію створює лише перша зміна.
   const was = r ? null : get('proto', query.get('of') ?? '');
   const signed = !!r && !r.f.draft && query.has('re') && ['filled', 'checked'].includes(r.f.state) && canEdit(id);
+  useSeries(id, query);
   const form = useForm('proto', id, () => (was ? revisionOf(was) : { num: freeNumber('proto', '', id), item: query.get('item') ?? '', kind: '' }), v, signed ? REOPEN : undefined);
   if (r && !r.f.draft && !signed) return <ProtoPage id={id} query={query} />;
   if (was?.f.body) return <Fill key="fill" form={form} r={{ ...was, id, f: form.f }} was={was} />;
@@ -458,6 +460,7 @@ export function ProtoPage({ id, query }: { id: string; query: URLSearchParams })
           </div>
           <div class="a-g">
             <Sec title={SUBJECT[(item?.e ?? 'item') as Subject].one}><div class="a-box">{item ? <RecRow r={item} onClick={() => go(pathOf(item))} /> : <Empty>Не вибрано</Empty>}{protoParts(f).map((p) => get('item', p.id)).filter((x): x is Rec => !!x).map((x) => <RecRow key={x.id} r={x} onClick={() => go(pathOf(x))} />)}</div></Sec>
+            {!guest() && <InStudies p={r} />}
             <LinkBox items f={f} set={() => {}} fixed />
             <External f={f} />
             <Sec title="Шаблон"><div class="a-box"><button type="button" class="a-row" disabled={!get('tpl', f.tpl ?? '')} onClick={() => go(`/tpls/${f.tpl}`)}><span class="a-rt"><strong>{f.tplName ?? 'Не вибрано'}</strong>{f.tplRev && <span>Редакція {f.tplRev}. {newerTpl(f) ? `Уже є редакція ${newerTpl(f)!.f.rev}: оновити можна під час заповнення.` : f.draft ? 'Це остання редакція.' : 'Пізніші зміни шаблону протоколу не торкаються.'}</span>}</span></button></div></Sec>

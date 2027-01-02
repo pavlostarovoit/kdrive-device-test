@@ -6,7 +6,7 @@ import { card, matches } from './domain.ts';
 import type { Entity } from './model.ts';
 import { CardText, Chip, go, Icon, ICONS, Link, pathOf, Thumb } from './ui.tsx';
 
-const KIND: [Entity, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['lot', 'Матеріали'], ['tool', 'Обладнання'], ['draw', 'Креслення'], ['tpl', 'Шаблони'], ['cmp', 'Порівняння']];
+const KIND: [Entity, string][] = [['item', 'Вироби'], ['proto', 'Протоколи'], ['study', 'Дослідження'], ['lot', 'Матеріали'], ['tool', 'Обладнання'], ['draw', 'Креслення'], ['tpl', 'Шаблони'], ['cmp', 'Порівняння']];
 const MAX = 40;
 
 export function Seek({ onClose }: { onClose: () => void }) {

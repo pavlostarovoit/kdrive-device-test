@@ -286,6 +286,7 @@ function makeCard(r: Rec): Card {
   if (r.e === 'draw') return { ...base, l1: f.name ?? '', l2: join(f.rev && `рев. ${f.rev}`, f.date && date(f.date), f.files?.length && `файлів: ${f.files.length}`), state: plain ?? drawState(r) };
   if (r.e === 'lot') return { ...base, l1: f.name ?? '', l2: join(f.maker, f.batch && `партія ${f.batch}`, f.left), state: plain ?? thingState(r) };
   if (r.e === 'tool') return { ...base, l1: f.name ?? '', l2: join(f.sort, f.serial && `зав. № ${f.serial}`, within(r.id)), state: plain ?? thingState(r) };
+  if (r.e === 'study') { const n = studyCount(r); return { ...base, more: f.goal ?? '', l1: f.name ?? '', l2: n.all ? `затверджено ${n.ok} з ${n.all}` : 'протоколів ще немає', state: plain ?? (f.done ? { text: 'Завершено', tone: 'ok' } : { text: 'Триває', tone: '' }) }; }
   if (r.e === 'tpl' && f.for) return { ...base, title: f.name || 'Без назви', l1: join(THING[f.for as Kind].add, f.type && typeName(f.type)), l2: join(`полів: ${cardFields(f).filter((x) => !x.off).length}`, `ред. ${f.rev ?? 1}`), state: plain };
   if (r.e === 'tpl') return { ...base, title: f.name || 'Без назви', l1: join(workName(f.kind), f.type ? typeName(f.type) : 'усі типи виробів'), l2: `ред. ${f.rev ?? 1}`, state: plain };
   return { ...base, title: f.name || 'Без назви', l1: '', l2: '', state: plain };
@@ -306,6 +307,26 @@ export const drawsOf = (r: Rec): Rec[] => [...new Set([...links(r.f).map((id) =>
 /** Позначення креслень і ревізії виробу; до версії 0.10 їх вводили у виробі текстом. */
 export const drawing = (r: Rec): string => join(r.f.drawing, ...drawsOf(r).map(titleOf));
 export const revision = (r: Rec): string => join(r.f.rev, ...drawsOf(r).map((d) => d.f.rev));
+
+// ---- дослідження
+
+/** Чинна редакція протоколу: замінена веде до тієї, що її замінила. */
+const after = index('after', () => all('proto').filter((p) => !p.f.draft), (p) => (p.f.prev ? [p.f.prev] : []));
+const latest = (p: Rec): Rec => {
+  for (let i = 0; i < 99 && p.f.state === 'replaced'; i++) { const n = after(p.id)[0]; if (!n) break; p = n; }
+  return p;
+};
+/** Протоколи серії за часом створення. */
+export const protosIn = (s: Rec): Rec[] => [...new Set(Object.entries(s.f).filter(([k, v]) => k.startsWith('pr.') && v).map(([k]) => get('proto', k.slice(3))).filter((p): p is Rec => !!p && !p.deleted).map(latest))].sort((a, b) => (a.f.at ?? 0) - (b.f.at ?? 0));
+const inStudies = index('studies', () => all('study'), (s) => protosIn(s).map((p) => p.id));
+export const studiesWith = (p: Rec): Rec[] => inStudies(latest(p).id);
+/** Скільки протоколів серії затверджено, чекає підписів і заповнюється; скасовані окремо. */
+export function studyCount(s: Rec): { all: number; ok: number; mid: number; work: number; off: number } {
+  const list = protosIn(s);
+  const live1 = list.filter((p) => !dead(p));
+  const n = (is: (p: Rec) => boolean) => live1.filter(is).length;
+  return { all: live1.length, ok: n((p) => !p.f.draft && p.f.state === 'approved'), mid: n((p) => !p.f.draft && p.f.state !== 'approved'), work: n((p) => !!p.f.draft), off: list.length - live1.length };
+}
 
 // ---- ревізії креслень: кожна — окремий запис, пов'язаний із попередньою полем prev
 
@@ -361,7 +382,7 @@ const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export const duplicates = (): Rec[] => {
   const out: Rec[] = [];
-  for (const e of ['item', 'proto', ...THINGS] as const) {
+  for (const e of ['item', 'proto', 'study', ...THINGS] as const) {
     const seen = new Map<string, Rec>();
     for (const r of all(e)) {
       if (!r.f.num || dead(r)) continue;
@@ -397,7 +418,7 @@ export function show(s: Section, f: Field, v: unknown): string {
   if (isSpan(f)) return showSpan(v);
   if (isRef(f)) {
     const r = find(String(v));
-    return r ? [r.f.num, r.f.name].filter(Boolean).join(', ') : 'Запис ще не отримано';
+    return r ? [r.f.num, r.f.name, r.e === 'draw' && r.f.rev && `рев. ${r.f.rev}`].filter(Boolean).join(', ') : 'Запис ще не отримано';
   }
   return String(v);
 }

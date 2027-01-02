@@ -19,6 +19,7 @@ import { ProtoForm, ProtoPage } from './proto.tsx';
 import { TemplateForm, TemplatePage } from './build.tsx';
 import { CmpForm, CmpPage } from './cmp.tsx';
 import { Tasks, useInbox, type Inbox } from './tasks.tsx';
+import { StudyForm, StudyPage } from './studies.tsx';
 import { Conflict } from './conflict.tsx';
 import { BasePage } from './exchange.tsx';
 import { useAlerts } from './alerts.ts';
@@ -58,14 +59,14 @@ const useMedia = (q: string) => {
 };
 
 const NAV: Record<string, [string, string]> = {
-  today: ['Завдання', ICONS.tasks], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],
+  today: ['Завдання', ICONS.tasks], items: ['Вироби', ICONS.items], protos: ['Протоколи', ICONS.protos], studies: ['Дослідження', ICONS.studies], draws: ['Креслення', ICONS.draws], lots: ['Матеріали', ICONS.lots], tools: ['Обладнання', ICONS.tools], cmp: ['Порівняння', ICONS.cmp],
 };
 /** Робота: що зробити, протоколи й порівняння за ними. У меню ця група темніша за склад. */
-const WORK = ['today', 'protos', 'cmp'];
+const WORK = ['today', 'protos', 'studies', 'cmp'];
 /** Те, з чого й на чому роблять: рівні між собою розділи, жоден не головний. */
 const STOCK = ['items', 'lots', 'tools', 'draws'];
 /** Розділи, які на телефоні відкриваються зі сторінки «Ще». */
-const UNDER = ['draws', 'lots', 'tools', 'cmp', 'base', 'file', 'setup', 'people', 'profile'];
+const UNDER = ['studies', 'draws', 'lots', 'tools', 'cmp', 'base', 'file', 'setup', 'people', 'profile'];
 /** Сторінка, з якої зайшли до бази: на неї повертає стрілка в бічному меню. */
 let before = '/today';
 
@@ -147,7 +148,7 @@ function Shell({ locked, onLock, onExit }: { locked: boolean; onLock: () => void
   const at = baseAt(page, id);
   if (!at && !['base', 'profile'].includes(page)) before = r.key.replace(/^#/, '') || '/today';
   // Без права редагувати замість форми відкривається сам запис.
-  const tab = ['protos', 'log'].includes(r.act) ? r.act : '';
+  const tab = ['protos', 'log', 'data'].includes(r.act) ? r.act : '';
   const act = canEdit(id) && !tab ? r.act : '';
   const shown = (k: string) => (k === 'cmp' ? cmpOn() : !guest() || k === 'today' || every(LISTS[k].e).length > 0);
   const section = page === 'tpls' ? 'setup' : ['conflict', 'notices'].includes(page) ? 'today' : page;
@@ -175,6 +176,7 @@ function Shell({ locked, onLock, onExit }: { locked: boolean; onLock: () => void
               : page === 'items' ? (act ? <ItemForm key={id} id={id} query={query} /> : <ItemPage key={id} id={id} tab={tab} />)
                 : page === 'protos' ? (act ? <ProtoForm key={id} id={id} query={query} /> : <ProtoPage key={r.key} id={id} query={query} />)
                   : page === 'tpls' ? (act ? <TemplateForm key={id} id={id} query={query} /> : <TemplatePage key={id} id={id} />)
+                    : page === 'studies' ? (act ? <StudyForm key={id} id={id} query={query} /> : <StudyPage key={id} id={id} tab={tab} />)
                     : page === 'cmp' ? (act ? <CmpForm key={id} id={id} /> : <CmpPage key={id} id={id} />)
                       : (act ? <ThingForm key={id} e={LISTS[page].e as Thing} id={id} query={query} /> : <ThingPage key={id} e={LISTS[page].e as Thing} id={id} tab={tab} />);
   const up = parentPage(page, id, act, wide);
@@ -224,7 +226,7 @@ function More({ box, onLock, onSeek }: { box: Inbox; onLock: () => void; onSeek:
       <div class="x-mine"><button type="button" onClick={() => go('/profile')}><Avatar p={me()} /><span class="a-rt"><strong>{me()?.f.name ?? 'Людину не вибрано'}</strong><span>Профіль і цей пристрій</span></span></button>
         {hasPin() && <button type="button" class="x-lockb" aria-label="Заблокувати" title="Заблокувати" onClick={onLock}><Icon d={ICONS.lock} size={24} /></button>}</div>
       <button type="button" class="x-find" onClick={onSeek}><Icon d={ICONS.find} /><span>Знайти запис</span></button>
-      {cmpOn() && <section class="x-idx"><h2>Робота</h2><div class="a-box"><MoreRow k="cmp" /></div></section>}
+      {(!g || cmpOn()) && <section class="x-idx"><h2>Робота</h2><div class="a-box">{!g && <MoreRow k="studies" />}{cmpOn() && <MoreRow k="cmp" />}</div></section>}
       {recs.length > 0 && <section class="x-idx"><h2>Склад</h2><div class="a-box">{recs.map((k) => <MoreRow key={k} k={k} />)}</div></section>}
       <div class="a-box"><button type="button" class="a-row x-mr" onClick={() => go(g ? '/file' : '/base')}><Icon d={ICONS.base} size={24} /><span class="a-rt"><strong>База</strong><span data-t={tone}>{note}</span></span></button></div>
       <Clock />

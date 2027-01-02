@@ -23,7 +23,7 @@ export interface Todo {
   bad?: boolean;
   go: () => void;
 }
-const KIND_NAME: Record<string, string> = { item: 'Виріб', proto: 'Протокол', draw: 'Креслення', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння' };
+const KIND_NAME: Record<string, string> = { item: 'Виріб', proto: 'Протокол', study: 'Дослідження', draw: 'Креслення', lot: 'Матеріал', tool: 'Обладнання', tpl: 'Шаблон', cmp: 'Порівняння' };
 const open = (r: Rec) => go(pathOf(r, r.f.draft ? '/edit' : ''));
 export const about = (p: Rec): string => [p.f.name || p.f.tplName, subjectOf(p.f) && titleOf(subjectOf(p.f)!)].filter(Boolean).join(', ');
 
@@ -40,7 +40,7 @@ export function useInbox() {
   }, [v]);
   const late = lateRule();
   const mine = all('proto').filter((x) => !x.f.archived && canEdit(x.id));
-  const drafts = (['proto', 'item', 'draw', 'lot', 'tool', 'tpl', ...(cmpOn() ? ['cmp'] : [])] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
+  const drafts = (['proto', 'study', 'item', 'draw', 'lot', 'tool', 'tpl', ...(cmpOn() ? ['cmp'] : [])] as Entity[]).flatMap((e) => all(e).filter((r) => r.f.draft && !r.f.archived).sort((a, b) => (b.f.at ?? 0) - (a.f.at ?? 0)));
   /** Останній розпочатий протокол: його найімовірніше й відкриють. */
   const first = drafts.find((r) => r.e === 'proto' && !r.f.back);
   const todo: Todo[] = [];

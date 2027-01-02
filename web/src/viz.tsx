@@ -7,7 +7,7 @@ import { bounds, inputs, isNumber, key, num, showNum, type Body, type Field, typ
 
 const DEAD = ['cancelled', 'replaced'];
 const pct = (x: number): string => `${Math.round(x * 1000) / 10}%`;
-const off = (x: number, [lo, hi]: [number | null, number | null]): boolean => (lo != null && x < lo - 1e-9) || (hi != null && x > hi + 1e-9);
+export const off = (x: number, [lo, hi]: [number | null, number | null]): boolean => (lo != null && x < lo - 1e-9) || (hi != null && x > hi + 1e-9);
 
 // ---- шкала меж
 
@@ -136,11 +136,11 @@ export function TablePlots({ s }: { s: DocSec }) {
 }
 
 interface Row { k: string; name: string; text: string; n: Num }
-const numbers = (secs: DocSec[]): Row[] => secs.flatMap((s) => [
+export const numbers = (secs: DocSec[]): Row[] => secs.flatMap((s) => [
   ...(s.cells ?? []).filter((c) => c.n?.x != null).map((c) => ({ k: c.path, name: [c.of?.name, c.of ? c.of.input : c.called || s.head || s.title].filter(Boolean).join(', '), text: c.value, n: c.n! })),
   ...(s.goal ? s.table?.rows ?? [] : []).filter((r) => r[2]?.n?.x != null).map((r) => ({ k: `${s.id}.${r[0].text}`, name: r[0].text, text: r[2].text, n: r[2].n! })),
 ]);
-const tailOf = (k: string): string => k.split('.').slice(-2).join('.');
+export const tailOf = (k: string): string => k.split('.').slice(-2).join('.');
 
 /** Показники протоколу: числа з межами на шкалах, а повторені заміри — графіками. */
 export function Measures({ f }: { f: Fields }) {
